@@ -68,6 +68,7 @@ Précautions :
 5. Ne pas activer la synchro bidirectionnelle expérimentale (« Two-Way Sync ») du plugin.
 6. Les fichiers de place (`.rbxl`, `.rbxlx`) ne sont pas versionnés : la place est sauvegardée par Studio (fichier local ou cloud). Ne jamais lancer `rojo build -o` vers le fichier de la vraie place.
 7. Sauvegarder la place dans Studio avant toute grosse modification de `default.project.json`.
+8. **Arrêter `rojo serve` (Disconnect + Ctrl+C) avant tout `git switch`, `git checkout`, `git merge` ou `git pull`.** Si les fichiers du projet disparaissent pendant un changement de branche, Rojo 7.7.1 plante (« cannot destroy the root instance of a WeakDom »). Relancer ensuite `rojo serve` et se reconnecter.
 
 Le MCP Roblox Studio et Rojo passent par des canaux séparés (Rojo : HTTP sur `localhost:34872` ; MCP : son propre connecteur Studio) et fonctionnent en même temps sans conflit.
 
