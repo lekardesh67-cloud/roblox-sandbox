@@ -1,0 +1,14 @@
+# Fichiers de place Roblox (la place vit dans Studio / le cloud, pas dans Git)
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.rbxl.lock
+*.rbxlx.lock
+
+# Généré par Rojo pour l'autocomplétion (luau-lsp)
+sourcemap.json
+
+# Divers
+.DS_Store
+Thumbs.db
