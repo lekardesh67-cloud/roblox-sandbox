@@ -111,14 +111,26 @@ function HotelBuilder.getLayout()
 	function layout.rampSide(i: number): "East" | "West"
 		return if i % 2 == 1 then "East" else "West"
 	end
-	-- Bornes X de la rampe (et du trou dans la dalle du dessus) pour un côté donné.
-	function layout.rampX(side: "East" | "West"): (number, number)
+	-- Géométrie de l'escalier d'une cage : trou dans la dalle du dessus (hole),
+	-- volée « aller » côté chambres (inner) et volée « retour » côté façade (outer).
+	function layout.stairX(side: "East" | "West")
+		local x0, x1
 		if side == "East" then
-			local x1 = B.Origin.X + B.RoomBlockLength + B.StairwellLength - B.RampMargin
-			return x1 - B.RampWidth, x1
+			x0 = B.Origin.X + B.RoomBlockLength + B.StairMargin
+			x1 = B.Origin.X + B.RoomBlockLength + B.StairwellLength - B.StairMargin
+			return {
+				hole = { x0, x1 },
+				inner = { x0, x0 + B.FlightWidth },
+				outer = { x1 - B.FlightWidth, x1 },
+			}
 		else
-			local x0 = B.Origin.X - B.StairwellLength + B.RampMargin
-			return x0, x0 + B.RampWidth
+			x0 = B.Origin.X - B.StairwellLength + B.StairMargin
+			x1 = B.Origin.X - B.StairMargin
+			return {
+				hole = { x0, x1 },
+				inner = { x1 - B.FlightWidth, x1 },
+				outer = { x0, x0 + B.FlightWidth },
+			}
 		end
 	end
 	layout.roofY = layout.floorY(floorCount)
@@ -135,40 +147,83 @@ local function buildSlab(parent: Instance, layout, i: number, color: Color3)
 		box(parent, "Slab", Vector3.new(layout.minX, y - t, layout.minZ), Vector3.new(layout.maxX, y, layout.maxZ), props)
 		return
 	end
-	-- Trou au-dessus de la rampe du niveau inférieur.
-	local hx0, hx1 = layout.rampX(layout.rampSide(i - 1))
+	-- Trou au-dessus de l'escalier du niveau inférieur.
+	local stair = layout.stairX(layout.rampSide(i - 1))
+	local hx0, hx1 = stair.hole[1], stair.hole[2]
 	box(parent, "Slab", Vector3.new(layout.minX, y - t, corridorEdge), Vector3.new(layout.maxX, y, layout.maxZ), props)
 	box(parent, "Slab", Vector3.new(layout.minX, y - t, layout.minZ), Vector3.new(hx0, y, corridorEdge), props)
 	box(parent, "Slab", Vector3.new(hx1, y - t, layout.minZ), Vector3.new(layout.maxX, y, corridorEdge), props)
-	-- Garde-corps le long du trou (l'arrivée de la rampe côté couloir reste ouverte).
-	local railProps = { Color = Color3.fromRGB(60, 50, 40) }
-	box(parent, "Rail", Vector3.new(hx0 - 0.4, y, layout.minZ), Vector3.new(hx0, y + B.RailHeight, corridorEdge - 1), railProps)
-	box(parent, "Rail", Vector3.new(hx1, y, layout.minZ), Vector3.new(hx1 + 0.4, y + B.RailHeight, corridorEdge - 1), railProps)
+	-- Garde-corps autour du trou ; seule l'arrivée de la volée retour reste ouverte.
+	local railProps = { Color = Color3.fromRGB(60, 50, 40), Material = Enum.Material.Wood }
+	local r = 0.4
+	box(parent, "Rail", Vector3.new(hx0 - r, y, layout.minZ), Vector3.new(hx0, y + B.RailHeight, corridorEdge), railProps)
+	box(parent, "Rail", Vector3.new(hx1, y, layout.minZ), Vector3.new(hx1 + r, y + B.RailHeight, corridorEdge), railProps)
+	local ix0 = stair.inner[1]
+	local ox0, ox1 = stair.outer[1], stair.outer[2]
+	-- Le long du couloir : on ferme tout sauf la largeur de la volée retour.
+	local closed0 = if ox0 > ix0 then hx0 else ox1
+	local closed1 = if ox0 > ix0 then ox0 else hx1
+	box(parent, "Rail", Vector3.new(closed0, y, corridorEdge - r), Vector3.new(closed1, y + B.RailHeight, corridorEdge), railProps)
 end
 
-local function buildRamp(parent: Instance, layout, i: number)
-	local side = layout.rampSide(i)
-	local x0, x1 = layout.rampX(side)
-	local yLow = layout.floorY(i)
-	local yHigh = layout.floorY(i + 1)
-	local zLow = layout.minZ + 0.5
-	local zHigh = B.Origin.Z - B.CorridorWidth / 2
-	local low = Vector3.new((x0 + x1) / 2, yLow, zLow)
-	local high = Vector3.new((x0 + x1) / 2, yHigh, zHigh)
-	local length = (high - low).Magnitude
-	local cf = CFrame.lookAt((low + high) / 2, high) * CFrame.new(0, -0.5, 0)
-	local ramp = block(parent, "Stairs", Vector3.new(B.RampWidth, 1, length), cf, {
-		Color = Color3.fromRGB(110, 80, 60),
-		Material = Enum.Material.Wood,
+-- Une volée : rampe invisible pour la collision (montée fluide) + marches visibles.
+local function buildFlight(parent: Instance, x0: number, x1: number, zA: number, yA: number, zB: number, yB: number)
+	local cx = (x0 + x1) / 2
+	local width = x1 - x0
+	local a = Vector3.new(cx, yA, zA)
+	local b = Vector3.new(cx, yB, zB)
+	local cf = CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, -0.5, 0)
+	block(parent, "StairCollider", Vector3.new(width, 1, (b - a).Magnitude), cf, {
+		Transparency = 1,
 	})
+	local n = B.StepsPerFlight
+	local dz = (zB - zA) / n
+	local rise = (yB - yA) / n
+	for k = 1, n do
+		local z0 = zA + (k - 1) * dz
+		local z1 = zA + k * dz
+		local top = yA + k * rise
+		box(parent, "Step", Vector3.new(x0, top - rise - 0.2, math.min(z0, z1)), Vector3.new(x1, top, math.max(z0, z1)), {
+			Color = Color3.fromRGB(120, 85, 60),
+			Material = Enum.Material.Wood,
+			CanCollide = false,
+			CanQuery = false,
+		})
+	end
+end
+
+local function buildStairs(parent: Instance, layout, i: number)
+	local stair = layout.stairX(layout.rampSide(i))
+	local yLow = layout.floorY(i)
+	local yMid = yLow + B.FloorHeight / 2
+	local yHigh = layout.floorY(i + 1)
+	local zCorridor = B.Origin.Z - B.CorridorWidth / 2
+	local zLanding = layout.minZ + B.LandingDepth
+	local hx0, hx1 = stair.hole[1], stair.hole[2]
+	local ix0, ix1 = stair.inner[1], stair.inner[2]
+	local ox0, ox1 = stair.outer[1], stair.outer[2]
+	local wood = { Color = Color3.fromRGB(110, 80, 60), Material = Enum.Material.Wood }
+
+	-- Volée aller : depuis le couloir vers le fond de la cage.
+	buildFlight(parent, ix0, ix1, zCorridor, yLow, zLanding, yMid)
+	-- Palier intermédiaire.
+	box(parent, "Landing", Vector3.new(hx0, yMid - 1, layout.minZ), Vector3.new(hx1, yMid, zLanding), wood)
+	-- Volée retour : du palier vers le couloir de l'étage suivant.
+	buildFlight(parent, ox0, ox1, zLanding, yMid, zCorridor, yHigh)
+
+	-- Mur central entre les deux volées, et fermeture sous la volée retour.
+	local d0, d1 = math.min(ix1, ox1), math.max(ix0, ox0)
+	local wallProps = { Color = Color3.fromRGB(170, 160, 150) }
+	box(parent, "StairWall", Vector3.new(d0, yLow, zLanding), Vector3.new(d1, yHigh - B.SlabThickness, zCorridor), wallProps)
+	box(parent, "StairWall", Vector3.new(ox0, yLow, zCorridor - 0.5), Vector3.new(ox1, yHigh - B.SlabThickness - 0.5, zCorridor), wallProps)
+
 	local nextFloor = Floors[i + 1]
 	local text = `↑ Étage {i + 1} · {nextFloor.name}`
 	if Floors[i].commitWarning then
 		text = `↑ Étage {i + 1} · Prochaine sortie : TOIT`
 	end
-	local signAnchor = marker(parent, "StairsSign", "StairsSign", Vector3.new((x0 + x1) / 2, yLow + 1, zLow + 3))
-	sign(signAnchor, text, if Floors[i].commitWarning then Color3.fromRGB(255, 120, 90) else nil, 4)
-	return ramp
+	local signAnchor = marker(parent, "StairsSign", "StairsSign", Vector3.new((ix0 + ix1) / 2, yLow + 1, zCorridor + 2))
+	sign(signAnchor, text, if Floors[i].commitWarning then Color3.fromRGB(255, 120, 90) else nil, 5)
 end
 
 local function buildRooms(parent: Instance, layout, i: number, color: Color3)
@@ -189,7 +244,7 @@ local function buildRooms(parent: Instance, layout, i: number, color: Color3)
 			local doorCenter = ox + (k - 0.5) * roomW
 			local d0, d1 = doorCenter - B.DoorWidth / 2, doorCenter + B.DoorWidth / 2
 			box(parent, "Wall", Vector3.new(x, y0, zWall - w / 2), Vector3.new(d0, y1, zWall + w / 2), wallProps)
-			box(parent, "Lintel", Vector3.new(d0, y0 + 8, zWall - w / 2), Vector3.new(d1, y1, zWall + w / 2), wallProps)
+			box(parent, "Lintel", Vector3.new(d0, y0 + B.DoorHeight, zWall - w / 2), Vector3.new(d1, y1, zWall + w / 2), wallProps)
 			x = d1
 		end
 		box(parent, "Wall", Vector3.new(x, y0, zWall - w / 2), Vector3.new(ox + L, y1, zWall + w / 2), wallProps)
@@ -253,7 +308,7 @@ end
 local function buildMidExit(parent: Instance, layout, i: number)
 	local roomW = B.RoomBlockLength / B.RoomsPerSide
 	local y = layout.floorY(i)
-	local center = Vector3.new(B.Origin.X + roomW * 1.5, y + 0.1, B.Origin.Z + B.CorridorWidth / 2 + B.RoomDepth / 2)
+	local center = Vector3.new(B.Origin.X + roomW * 1.5, y + 0.1, B.Origin.Z + B.CorridorWidth / 2 + 5)
 	local pad = block(parent, "MidExit", Vector3.new(8, 0.2, 8), CFrame.new(center), {
 		Color = Color3.fromRGB(60, 220, 120),
 		Material = Enum.Material.Neon,
@@ -292,7 +347,7 @@ function HotelBuilder.build(): Model
 
 		buildSlab(level, layout, i, color)
 		if i < layout.floorCount then
-			buildRamp(level, layout, i)
+			buildStairs(level, layout, i)
 		end
 		if def.rooms then
 			buildRooms(level, layout, i, color)
@@ -307,8 +362,8 @@ function HotelBuilder.build(): Model
 		local arrivalX = if i == 1
 			then B.Origin.X - B.StairwellLength / 2
 			else (function()
-				local a, b = layout.rampX(layout.rampSide(i - 1))
-				return (a + b) / 2
+				local outer = layout.stairX(layout.rampSide(i - 1)).outer
+				return (outer[1] + outer[2]) / 2
 			end)()
 		local m = marker(level, "FloorSign", "FloorSign", Vector3.new(arrivalX, layout.floorY(i) + 1, B.Origin.Z + 2))
 		sign(m, `Étage {i} · {def.name}`, nil, 5)
