@@ -12,6 +12,8 @@ Net.Names = {
 	Summary = "Summary", -- serveur -> client : bilan de fin d'expédition
 	ChooseReplace = "ChooseReplace", -- serveur -> client : sac plein, choisir l'objet à remplacer
 	ReplaceChoice = "ReplaceChoice", -- client -> serveur : index choisi (ou nil pour annuler)
+	OpenShop = "OpenShop", -- serveur -> client : ouvrir le Comptoir de Récup
+	BuyUpgrade = "BuyUpgrade", -- client -> serveur : id de l'amélioration à acheter
 }
 
 function Net.get(name: string): RemoteEvent

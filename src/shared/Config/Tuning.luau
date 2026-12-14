@@ -13,7 +13,7 @@ Tuning.Lobby = {
 
 Tuning.Water = {
 	PrepTime = 20, -- secondes avant que l'eau commence à monter
-	SecondsPerFloor = 100, -- vitesse de montée : 1 étage toutes les N secondes
+	SecondsPerFloor = 110, -- vitesse de montée : 1 étage toutes les N secondes (fouille des verrous comprise)
 	StartOffset = -1, -- hauteur de départ sous le sol du niveau 1
 	SlowWalkSpeed = 10, -- vitesse quand on a de l'eau à la taille
 	NormalWalkSpeed = 16,
@@ -46,6 +46,12 @@ Tuning.Loot = {
 	GuaranteedCount = 4,
 	GuaranteedFloors = { 1, 2, 3 },
 	PickupHoldTime = 0.25,
+}
+
+
+Tuning.Objectives = {
+	-- Les clés, fusibles et batteries apparaissent au moins à cette distance des escaliers.
+	MinDistanceFromStairs = 28,
 }
 
 return Tuning

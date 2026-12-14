@@ -11,6 +11,7 @@ local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Floors = require(Config:WaitForChild("Floors"))
 local Items = require(Config:WaitForChild("Items"))
 local Tuning = require(Config:WaitForChild("Tuning"))
+local ItemModels = require(script.Parent:WaitForChild("ItemModels"))
 
 export type LootItem = { id: string, name: string, rarity: string, value: number }
 
@@ -68,16 +69,60 @@ end
 function Loot.spawnAt(item: LootItem, position: Vector3): BasePart
 	assert(folder, "Loot.setup doit être appelé avant spawnAt")
 	local style = Items.Rarities[item.rarity] or Items.Rarities.Common
+	-- Zone de saisie invisible (porte les attributs et le prompt) + modèle visible en enfant.
 	local part = Instance.new("Part")
 	part.Name = item.name
-	part.Shape = Enum.PartType.Ball
-	part.Size = Vector3.one * style.size
-	part.Color = style.color
-	part.Material = if item.rarity == "Common" then Enum.Material.SmoothPlastic else Enum.Material.Neon
+	part.Size = Vector3.new(2.4, 2.6, 2.4)
+	part.Transparency = 1
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanTouch = false
-	part.Position = position
+	part.Position = position + Vector3.new(0, 0.3, 0)
+
+	local ground = position - Vector3.new(0, 0.8, 0)
+	local base = CFrame.new(ground) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
+	local visual = ItemModels.build(item.id, style.color)
+	local scale = style.size / 1.4
+	if math.abs(scale - 1) > 0.01 then
+		visual:ScaleTo(scale)
+	end
+	visual:PivotTo(base)
+	visual.Parent = part
+	part:SetAttribute("BaseCFrame", base)
+
+	-- Halo de rareté : anneau lumineux au sol + lumière, étincelles pour Rare et plus
+	local ring = Instance.new("Part")
+	ring.Name = "RarityRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.06, 2.6, 2.6)
+	ring.CFrame = CFrame.new(ground + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Color = style.color
+	ring.Material = Enum.Material.Neon
+	ring.Transparency = if item.rarity == "Common" then 0.6 else 0.25
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Parent = part
+	if item.rarity ~= "Common" then
+		local light = Instance.new("PointLight")
+		light.Color = style.color
+		light.Range = if item.rarity == "Legendary" then 14 else 9
+		light.Brightness = if item.rarity == "Legendary" then 2.5 else 1.4
+		light.Parent = ring
+	end
+	if item.rarity == "Rare" or item.rarity == "Legendary" then
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Rate = if item.rarity == "Legendary" then 14 else 6
+		sparkle.Lifetime = NumberRange.new(0.8, 1.4)
+		sparkle.Speed = NumberRange.new(1, 2.5)
+		sparkle.SpreadAngle = Vector2.new(180, 180)
+		sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0) })
+		sparkle.Color = ColorSequence.new(style.color)
+		sparkle.LightEmission = 1
+		sparkle.Parent = part
+	end
 	part:SetAttribute("ItemId", item.id)
 	part:SetAttribute("ItemName", item.name)
 	part:SetAttribute("Rarity", item.rarity)
@@ -90,6 +135,7 @@ function Loot.spawnAt(item: LootItem, position: Vector3): BasePart
 	prompt.HoldDuration = Tuning.Loot.PickupHoldTime
 	prompt.MaxActivationDistance = 8
 	prompt.RequiresLineOfSight = false
+	prompt.UIOffset = Vector2.new(0, 30)
 	prompt.Parent = part
 	prompt.Triggered:Connect(function(player)
 		if onPickup and part.Parent then
@@ -150,7 +196,7 @@ function Loot.populate(playerCount: number)
 	local function takeSpot(floor: number, freshRoom: boolean): BasePart?
 		for _, spot in spotsByFloor[floor] or {} do
 			local room = spot:GetAttribute("Room") :: string
-			if not usedSpots[spot] and (not freshRoom or not usedRooms[room]) then
+			if not usedSpots[spot] and not spot:GetAttribute("Reserved") and (not freshRoom or not usedRooms[room]) then
 				usedSpots[spot] = true
 				usedRooms[room] = true
 				return spot

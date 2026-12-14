@@ -21,8 +21,13 @@ local Tuning = require(Config:WaitForChild("Tuning"))
 local B = require(Config:WaitForChild("Building"))
 local Net = require(Shared:WaitForChild("Net"))
 
+local Doors = require(script.Parent:WaitForChild("Doors"))
 local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Loot = require(script.Parent:WaitForChild("Loot"))
+local Objectives = require(script.Parent:WaitForChild("Objectives"))
+local Profile = require(script.Parent:WaitForChild("Profile"))
+local Upgrades = require(Config:WaitForChild("Upgrades"))
+local World = require(script.Parent:WaitForChild("World"))
 
 type Status = "lobby" | "active" | "extracted" | "dead" | "drowned" | "late" | "left"
 type PState = {
@@ -32,6 +37,7 @@ type PState = {
 	oxygen: number,
 	oxygenMax: number,
 	maxFloor: number,
+	waterSpeed: number,
 }
 
 local Expedition = {}
@@ -41,6 +47,8 @@ local notify = Net.get(Net.Names.Notify)
 local summaryRemote = Net.get(Net.Names.Summary)
 local chooseReplace = Net.get(Net.Names.ChooseReplace)
 local replaceChoice = Net.get(Net.Names.ReplaceChoice)
+local openShop = Net.get(Net.Names.OpenShop)
+local buyUpgrade = Net.get(Net.Names.BuyUpgrade)
 
 local phase = "Lobby"
 local states: { [Player]: PState } = {}
@@ -177,6 +185,8 @@ function Expedition.extract(player: Player, where: string)
 	s.bag = {}
 	pendingReplace[player] = nil
 	player:SetAttribute("Credits", (player:GetAttribute("Credits") or 0) + value)
+	Profile.markDirty(player)
+	task.spawn(Profile.save, player)
 	setWalkSpeed(player, Tuning.Water.NormalWalkSpeed)
 	syncPlayer(player)
 	teleport(player, lobbyPosition())
@@ -226,6 +236,10 @@ end
 function Expedition.callRadio(player: Player)
 	local s = states[player]
 	if not s or s.status ~= "active" or roofState ~= "Idle" then
+		return
+	end
+	if not Objectives.hasBattery() then
+		say(player, "La radio est morte : trouve sa batterie (cachée au 4e ou au 5e).", "bad")
 		return
 	end
 	setRoof("Calling", Tuning.Extraction.RoofWaitTime)
@@ -297,8 +311,9 @@ end
 
 local function resetWorld()
 	Loot.clear()
+	Doors.clear()
+	Objectives.clear()
 	setRoof("Idle")
-	water.Transparency = 1
 	water.Position = Vector3.new(water.Position.X, WATER_BASE - water.Size.Y / 2, water.Position.Z)
 	ReplicatedStorage:SetAttribute("WaterY", WATER_BASE)
 end
@@ -353,16 +368,20 @@ function Expedition.start()
 
 	runId += 1
 	resetWorld()
+	Objectives.setup() -- avant le butin : les objets d'objectif réservent leurs emplacements
 	Loot.populate(#participants)
-	water.Transparency = 0.35
+	Doors.shuffle(function(player)
+		say(nil, `{player.DisplayName} a forcé une porte condamnée`, "info")
+	end)
 
 	local start = CollectionService:GetTagged("HotelStart")[1] :: BasePart
 	for i, player in participants do
 		local s = states[player]
 		s.status = "active"
 		s.bag = {}
-		s.capacity = Tuning.Bag.BaseCapacity
-		s.oxygenMax = Tuning.Oxygen.Base
+		s.capacity = Tuning.Bag.BaseCapacity + Profile.level(player, "bag") * (Upgrades.get("bag") :: any).effect
+		s.oxygenMax = Tuning.Oxygen.Base + Profile.level(player, "oxygen") * (Upgrades.get("oxygen") :: any).effect
+		s.waterSpeed = Tuning.Water.SlowWalkSpeed + Profile.level(player, "fins") * (Upgrades.get("fins") :: any).effect
 		s.oxygen = s.oxygenMax
 		s.maxFloor = 1
 		player:SetAttribute("Floor", 1)
@@ -428,7 +447,14 @@ local function step(dt: number)
 		end
 
 		-- Étage courant et record (mis à jour dès l'entrée sur le palier).
-		local floor = layout.floorAt(root.Position.Y + 0.5)
+		-- Hors de l'emprise de l'hôtel (balcon exclu), on ignore : juste après la téléportation,
+		-- le client peut encore renvoyer sa position du lobby pendant quelques images.
+		local p = root.Position
+		local inHotel = p.X > layout.minX - 12 and p.X < layout.maxX + 12 and p.Z > layout.minZ - 12 and p.Z < layout.maxZ + 12
+		if not inHotel then
+			continue
+		end
+		local floor = layout.floorAt(p.Y + 0.5)
 		if player:GetAttribute("Floor") ~= floor then
 			player:SetAttribute("Floor", floor)
 		end
@@ -436,13 +462,18 @@ local function step(dt: number)
 			s.maxFloor = floor
 			if floor > (player:GetAttribute("BestFloor") or 1) then
 				player:SetAttribute("BestFloor", floor)
+				Profile.markDirty(player)
+			end
+			local objective = ReplicatedStorage:GetAttribute(`Objective_{floor}`)
+			if objective then
+				say(player, objective, "warn")
 			end
 			local def = Floors[floor]
 			say(player, `Étage {floor} · {def.name}`, "info")
 		end
 
 		-- Eau : ralentissement et oxygène.
-		setWalkSpeed(player, if root.Position.Y < wy then Tuning.Water.SlowWalkSpeed else Tuning.Water.NormalWalkSpeed)
+		setWalkSpeed(player, if root.Position.Y < wy then s.waterSpeed else Tuning.Water.NormalWalkSpeed)
 		local headUnder = head.Position.Y + head.Size.Y / 2 < wy
 		if headUnder then
 			s.oxygen = math.max(0, s.oxygen - dt)
@@ -513,11 +544,12 @@ end
 
 local function onPlayerAdded(player: Player)
 	if player:GetAttribute("Credits") == nil then
-		player:SetAttribute("Credits", 0) -- persistance : lot 3
+		player:SetAttribute("Credits", 0)
 	end
 	if player:GetAttribute("BestFloor") == nil then
 		player:SetAttribute("BestFloor", 1)
 	end
+	task.spawn(Profile.load, player)
 	states[player] = {
 		status = "lobby",
 		bag = {},
@@ -525,6 +557,7 @@ local function onPlayerAdded(player: Player)
 		oxygen = Tuning.Oxygen.Base,
 		oxygenMax = Tuning.Oxygen.Base,
 		maxFloor = 1,
+		waterSpeed = Tuning.Water.SlowWalkSpeed,
 	}
 	syncPlayer(player)
 	player.CharacterAdded:Connect(function(char)
@@ -571,29 +604,31 @@ local function bindPrompt(tag: string, props: { [string]: any }, handler: (Playe
 end
 
 function Expedition.init()
+	World.setup()
 	HotelBuilder.build()
 	HotelBuilder.buildLobby()
-
-	water = Instance.new("Part")
-	water.Name = "FloodWater"
-	water.Anchored = true
-	water.CanCollide = false
-	water.CanQuery = false
-	water.CanTouch = false
-	water.CastShadow = false
-	water.Material = Enum.Material.Glass
-	water.Color = Color3.fromRGB(40, 110, 160)
-	water.Size = Vector3.new(layout.maxX - layout.minX, layout.floorCount * B.FloorHeight + 20, layout.maxZ - layout.minZ)
-	water.Position = Vector3.new((layout.minX + layout.maxX) / 2, WATER_BASE - water.Size.Y / 2, (layout.minZ + layout.maxZ) / 2)
-	water.Transparency = 1
-	water.Parent = workspace
+	water = World.buildWater(WATER_BASE)
 
 	ReplicatedStorage:SetAttribute("FloorCount", layout.floorCount)
 	ReplicatedStorage:SetAttribute("FloorHeight", B.FloorHeight)
 	ReplicatedStorage:SetAttribute("FloorBaseY", layout.floorY(1))
 
 	Loot.setup(onPickup)
+	Objectives.init(say)
+	Profile.init()
 	replaceChoice.OnServerEvent:Connect(onReplaceChoice)
+	buyUpgrade.OnServerEvent:Connect(function(player, id)
+		local s = states[player]
+		if s and s.status == "active" then
+			say(player, "La boutique est au camp : reviens entier d'abord !", "bad")
+			return
+		end
+		local ok, message = Profile.buy(player, id)
+		say(player, message, if ok then "good" else "bad")
+	end)
+	bindPrompt("ShopCounter", { ActionText = "Ouvrir la boutique", ObjectText = "Comptoir de Récup", HoldDuration = 0, MaxActivationDistance = 10 }, function(player)
+		openShop:FireClient(player)
+	end)
 
 	bindPrompt("LobbyStart", { ActionText = "Lancer l'expédition", ObjectText = "Hôtel", HoldDuration = 0.5, MaxActivationDistance = 10 }, Expedition.requestStart)
 	bindPrompt("MidExit", {
@@ -616,11 +651,15 @@ end
 
 -- Accès réservé aux tests automatisés dans Studio.
 function Expedition.debugState()
-	local out = { phase = phase, roof = roofState, waterY = waterY(), players = {} }
+	local out = { phase = phase, roof = roofState, waterY = waterY(), players = {}, objectives = Objectives.debugState() }
 	for player, s in states do
 		out.players[player.Name] = { status = s.status, bag = #s.bag, value = bagValue(s), oxygen = s.oxygen, maxFloor = s.maxFloor }
 	end
 	return out
+end
+
+function Expedition.debugSolveAll()
+	Objectives.debugSolveAll()
 end
 
 function Expedition.debugSkipWater(seconds: number)

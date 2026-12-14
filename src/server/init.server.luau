@@ -25,6 +25,8 @@ if RunService:IsStudio() then
 			Expedition.tryMidExit(player)
 		elseif command == "radio" then
 			Expedition.callRadio(player)
+		elseif command == "solveAll" then
+			Expedition.debugSolveAll()
 		elseif command == "skipWater" then
 			Expedition.debugSkipWater(args[2] or 10)
 		end

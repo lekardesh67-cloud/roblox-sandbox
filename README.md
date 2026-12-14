@@ -36,34 +36,76 @@ src/
 
 Conventions de nommage Rojo : `*.server.luau` = Script, `*.client.luau` = LocalScript, `*.luau` = ModuleScript, `init.*.luau` = le dossier devient ce script.
 
-## Jeu : Escape With the Loot (prototype, lot 1 « Ascension »)
+## Jeu : Escape With the Loot (prototype, lot 1 « Ascension » étendu)
 
-Cahier des charges : GD-001 V1.1. Hôtel de 6 niveaux qui se remplit d'eau ; on fouille, on remplit son sac et on s'extrait au 3e (sortie de secours) ou sur le toit (radio + hélicoptère).
+Cahier des charges : GD-001 V1.1, avec deux ajouts validés par Cyrille le 2026-12-15 : les verrous d'étage et la boutique/sauvegarde (avancée du lot 3).
+
+Le « Grand Hôtel Marée » a 6 niveaux et se remplit d'eau. On fouille, on remplit son sac, puis on s'extrait :
+- soit au 3e, par la sortie de secours du balcon ;
+- soit sur le toit : batterie, puis radio, puis hélicoptère.
+
+Le hub est le camp de « Récup & Fils », installé sur le toit d'une tour engloutie.
+
+### Level design
+
+- **Plan** : un couloir en anneau, des suites d'angle à deux entrées et des chambres communicantes. Des portes sont condamnées au hasard à chaque partie ; on peut les forcer en maintenant 3,5 s.
+- **Cœur d'étage** (zone centrale) : chaque étage a le sien.
+  - 1er : hall de réception, en double hauteur avec mezzanine au 2e.
+  - 3e : spa.
+  - 4e : zone effondrée.
+  - 5e : salle de bal.
+- **Verrous d'étage** : tirés à chaque partie parmi `Floors[i].locks`.
+  - Passe-partout caché dans une pièce.
+  - Coupure de courant : trouver un fusible et le remettre dans le tableau électrique.
+  - Escalier effondré : trouver l'autre escalier.
+- **Toit** : la radio a besoin d'une batterie, cachée au 4e ou au 5e.
 
 ### Modifier le jeu sans toucher au code
 
 | Fichier | Contenu |
 |---|---|
-| `src/shared/Config/Tuning.luau` | Tous les réglages : eau (préparation 20 s, 100 s/étage), oxygène, sac, temps des sorties, garantie de butin, engagement après l'étage 4 |
-| `src/shared/Config/Floors.luau` | Un bloc par niveau (nom, sortie, quantité et rareté du butin). Ajouter un étage = ajouter un bloc ; le dernier est le toit |
-| `src/shared/Config/Items.luau` | Catalogue du butin (nom, rareté, valeurs, étage minimum, tags). Ajouter un objet = ajouter une ligne |
-| `src/shared/Config/Building.luau` | Dimensions du bâtiment généré |
+| `src/shared/Config/Tuning.luau` | Réglages : eau (20 s de préparation, 110 s par étage), oxygène, sac, sorties, garantie de butin, engagement après l'étage 4, distance minimale des objectifs aux escaliers |
+| `src/shared/Config/Floors.luau` | Un bloc par niveau : nom, escaliers, cœur d'étage, verrous possibles, portes condamnées, thème de couleurs, étalonnage, butin. Le dernier bloc est le toit |
+| `src/shared/Config/Items.luau` | Catalogue du butin (les modèles 3D sont dans `src/server/ItemModels.luau`) |
+| `src/shared/Config/Upgrades.luau` | Améliorations de la boutique : effets et coûts par niveau |
+| `src/shared/Config/Building.luau` | Plan de l'hôtel en données : pièces, portes, atrium, balcon, hub |
 
 ### Architecture
 
-- `src/server/Expedition.luau` : machine à états (Lobby → Countdown → Prep → Rising → Ending), eau, oxygène, sac, sorties, bilan. Toute la logique des crédits est côté serveur.
-- `src/server/Loot.luau` : tirage et rendu du butin, avec garantie de 150 cr par joueur avant la 1re sortie.
-- `src/server/HotelBuilder.luau` : génère l'hôtel et le lobby en blocs. Les systèmes retrouvent les points clés par **tags** (`HotelStart`, `LootSpawn`, `FirstItem`, `MidExit`, `Radio`, `Helipad`, `LobbySpawn`, `LobbyStart`) : un hôtel modélisé à la main dans `Workspace.Hotel` avec ces tags remplace le générateur.
-- `src/client/Hud.luau` : interface (étage, sac, valeur à risque, banque, oxygène, bandeau de phase, sac plein, bilan).
-- `src/shared/Net.luau` : noms des RemoteEvents.
+- `src/server/Expedition.luau` : machine à états (Lobby → Countdown → Prep → Rising → Ending). Gère l'eau, l'oxygène, le sac, les sorties et le bilan. Toute la logique des crédits est côté serveur.
+- `src/server/Objectives.luau` : verrous d'étage, grilles d'escalier, clés, fusibles et batterie. L'objectif de chaque étage est publié dans l'attribut `Objective_<n>`.
+- `src/server/Doors.luau` : portes condamnées. Un parcours de graphe garantit que chaque pièce reste accessible.
+- `src/server/Loot.luau` et `ItemModels.luau` : tirage et rendu du butin, avec une garantie de 150 cr par joueur.
+- `src/server/Profile.luau` : sauvegarde DataStore des crédits, du record et des améliorations. Le jeu bascule en mémoire si les DataStores sont inaccessibles (place non publiée).
+- Génération du décor :
+  - `HotelBuilder.luau` : structure de l'hôtel ;
+  - `Decor.luau` : mobilier ;
+  - `CenterRooms.luau` : cœurs d'étage ;
+  - `Hub.luau` : camp ;
+  - `World.luau` : orage, ville engloutie, eau ;
+  - `Geo.luau` : primitives communes.
+- Les systèmes retrouvent les points clés par **tags** : `HotelStart`, `LootSpawn`, `FirstItem`, `MidExit`, `Radio`, `Helipad`, `DoorSlot`, `StairGate`, `FloorLight`, `LobbySpawn`, `LobbyStart`, `ShopCounter`.
+- `src/client/Hud.luau` : interface (étage, objectif, sac, oxygène, boutique, bilan). `src/client/Ambience.luau` : pluie, éclairs, lumières qui grésillent, vue sous l'eau, étalonnage par étage.
 
-⚠️ Si `Workspace.Hotel` ou `Workspace.Lobby` existe déjà dans la place, il est réutilisé tel quel. Après une modification de `Building.luau` ou `Floors.luau`, supprimer ces deux modèles dans Studio pour que le générateur les reconstruise.
+⚠️ Si `Workspace.Hotel` ou `Workspace.Lobby` existe déjà dans la place, il est réutilisé tel quel. Après une modification de la configuration, supprime `Hotel`, `Lobby`, `SunkenCity` et `FloodWater` dans Studio pour que le générateur les reconstruise.
 
 ### Tester dans Studio
 
-Lancer Play, aller sur le tapis vert du lobby et maintenir E. En Studio uniquement, `ServerStorage.DebugHook` (BindableFunction) accepte : `state`, `start`, `midExit`, `radio`, `skipWater` (avance l'eau de N secondes).
+Lance Play, puis monte sur le ponton vert « Navette » du camp et maintiens E. La boutique est au Comptoir de Récup.
 
-Hors périmètre du lot 1 (lots suivants) : monstre, bruit, sprint, consommables et leurre (lot 2), boutique et sauvegarde (lot 3), coopération avancée (lot 4). Les crédits ne sont pas encore sauvegardés entre deux sessions.
+En Studio uniquement, `ServerStorage.DebugHook` (BindableFunction) accepte ces commandes :
+- `state`
+- `start`
+- `midExit`
+- `radio`
+- `solveAll` : ouvre tous les verrous et donne la batterie ;
+- `skipWater` : avance l'eau de N secondes.
+
+Pour un meilleur rendu, règle `Lighting.Technology` sur **Future**, dans les propriétés de Lighting.
+
+Hors périmètre pour l'instant :
+- lot 2 : monstre, bruit, sprint, consommables et leurre ;
+- lot 4 : coopération avancée.
 
 ## Travailler au quotidien
 
