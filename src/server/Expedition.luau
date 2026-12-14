@@ -1,0 +1,630 @@
+--!strict
+-- Machine à états d'une expédition (une à la fois par serveur, 1 à 4 joueurs).
+--   Lobby -> Countdown -> Prep (eau immobile) -> Rising (eau qui monte) -> Ending -> Lobby
+-- Toute la logique qui touche aux crédits et au sac est exécutée ici, côté serveur.
+--
+-- État répliqué :
+--   ReplicatedStorage attributs : Phase, PhaseEndsAt, WaterY, RoofState, RoofEndsAt, FloorCount
+--   Player attributs : Credits, BestFloor, Status, Floor, Oxygen, OxygenMax,
+--                      BagCapacity, BagValue, BagJson
+
+local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = Shared:WaitForChild("Config")
+local Floors = require(Config:WaitForChild("Floors"))
+local Tuning = require(Config:WaitForChild("Tuning"))
+local B = require(Config:WaitForChild("Building"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
+local Loot = require(script.Parent:WaitForChild("Loot"))
+
+type Status = "lobby" | "active" | "extracted" | "dead" | "drowned" | "late" | "left"
+type PState = {
+	status: Status,
+	bag: { Loot.LootItem },
+	capacity: number,
+	oxygen: number,
+	oxygenMax: number,
+	maxFloor: number,
+}
+
+local Expedition = {}
+
+local layout = HotelBuilder.getLayout()
+local notify = Net.get(Net.Names.Notify)
+local summaryRemote = Net.get(Net.Names.Summary)
+local chooseReplace = Net.get(Net.Names.ChooseReplace)
+local replaceChoice = Net.get(Net.Names.ReplaceChoice)
+
+local phase = "Lobby"
+local states: { [Player]: PState } = {}
+local pendingReplace: { [Player]: BasePart } = {}
+local riseStart = 0
+local roofState = "Idle" -- Idle | Calling | Open | Closed
+local roofTimer = 0
+local water: Part
+local runId = 0
+
+local WATER_BASE = layout.floorY(1) + Tuning.Water.StartOffset
+local WATER_RATE = B.FloorHeight / Tuning.Water.SecondsPerFloor
+
+---------------------------------------------------------------------------
+-- Utilitaires
+---------------------------------------------------------------------------
+
+local function setPhase(name: string, duration: number?)
+	phase = name
+	ReplicatedStorage:SetAttribute("Phase", name)
+	ReplicatedStorage:SetAttribute("PhaseEndsAt", if duration then workspace:GetServerTimeNow() + duration else 0)
+end
+
+local function setRoof(state: string, duration: number?)
+	roofState = state
+	ReplicatedStorage:SetAttribute("RoofState", state)
+	ReplicatedStorage:SetAttribute("RoofEndsAt", if duration then workspace:GetServerTimeNow() + duration else 0)
+	local pad = CollectionService:GetTagged("Helipad")[1] :: BasePart?
+	if pad then
+		local open = state == "Open"
+		pad.Material = if open then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		pad.Color = if open then Color3.fromRGB(255, 230, 120) else Color3.fromRGB(70, 70, 80)
+		local light = pad:FindFirstChildOfClass("SpotLight")
+		if light then
+			light.Brightness = if open then 8 else 0
+		end
+	end
+end
+
+local function bagValue(s: PState): number
+	local total = 0
+	for _, it in s.bag do
+		total += it.value
+	end
+	return total
+end
+
+local function syncPlayer(player: Player)
+	local s = states[player]
+	if not s then
+		return
+	end
+	player:SetAttribute("Status", s.status)
+	player:SetAttribute("BagCapacity", s.capacity)
+	player:SetAttribute("BagValue", bagValue(s))
+	player:SetAttribute("BagJson", HttpService:JSONEncode(s.bag))
+	player:SetAttribute("Oxygen", s.oxygen)
+	player:SetAttribute("OxygenMax", s.oxygenMax)
+end
+
+local function say(player: Player?, text: string, kind: string?)
+	if player then
+		notify:FireClient(player, { text = text, kind = kind or "info" })
+	else
+		notify:FireAllClients({ text = text, kind = kind or "info" })
+	end
+end
+
+local function rootOf(player: Player): BasePart?
+	local char = player.Character
+	return if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+end
+
+local function humanoidOf(player: Player): Humanoid?
+	local char = player.Character
+	return if char then char:FindFirstChildOfClass("Humanoid") else nil
+end
+
+local function teleport(player: Player, position: Vector3)
+	local char = player.Character
+	if char then
+		char:PivotTo(CFrame.new(position + Vector3.new(0, 3, 0)))
+	end
+end
+
+local function lobbyPosition(): Vector3
+	local spot = CollectionService:GetTagged("LobbySpawn")[1] :: BasePart?
+	return if spot then spot.Position else layout.lobbyCenter + Vector3.new(0, 4, 0)
+end
+
+local function activeCount(): number
+	local n = 0
+	for _, s in states do
+		if s.status == "active" then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function setWalkSpeed(player: Player, speed: number)
+	-- Point unique de réglage de la vitesse : à migrer vers le Character Controller
+	-- Library quand le sprint et l'accroupissement arrivent (lot 2).
+	local h = humanoidOf(player)
+	if h and h.WalkSpeed ~= speed then
+		h.WalkSpeed = speed
+	end
+end
+
+---------------------------------------------------------------------------
+-- Fin de parcours d'un joueur
+---------------------------------------------------------------------------
+
+local function sendSummary(player: Player, result: string, gained: number, lost: number, where: string?)
+	local s = states[player]
+	summaryRemote:FireClient(player, {
+		result = result,
+		where = where,
+		gained = gained,
+		lost = lost,
+		credits = player:GetAttribute("Credits") or 0,
+		bestFloor = player:GetAttribute("BestFloor") or 1,
+		maxFloor = if s then s.maxFloor else 1,
+	})
+end
+
+function Expedition.extract(player: Player, where: string)
+	local s = states[player]
+	if not s or s.status ~= "active" then
+		return
+	end
+	local value = bagValue(s)
+	s.status = "extracted"
+	s.bag = {}
+	pendingReplace[player] = nil
+	player:SetAttribute("Credits", (player:GetAttribute("Credits") or 0) + value)
+	setWalkSpeed(player, Tuning.Water.NormalWalkSpeed)
+	syncPlayer(player)
+	teleport(player, lobbyPosition())
+	sendSummary(player, "extracted", value, 0, where)
+	say(nil, `{player.DisplayName} s'est extrait ({where}) avec {value} cr`, "good")
+end
+
+local function fail(player: Player, reason: Status)
+	local s = states[player]
+	if not s or s.status ~= "active" then
+		return
+	end
+	local lost = bagValue(s)
+	s.status = reason
+	s.bag = {}
+	pendingReplace[player] = nil
+	syncPlayer(player)
+	sendSummary(player, reason, 0, lost)
+	if player.Parent then
+		local text = if reason == "drowned"
+			then `{player.DisplayName} s'est noyé`
+			elseif reason == "late" then `{player.DisplayName} a raté l'hélicoptère`
+			else `{player.DisplayName} n'a pas survécu`
+		say(nil, text, "bad")
+	end
+end
+
+---------------------------------------------------------------------------
+-- Sorties
+---------------------------------------------------------------------------
+
+function Expedition.tryMidExit(player: Player)
+	local s = states[player]
+	if not s or s.status ~= "active" then
+		return
+	end
+	local commitFloor = Tuning.Extraction.CommitAfterFloor
+	if commitFloor and s.maxFloor >= commitFloor then
+		say(player, "Tu es engagé : la prochaine sortie est sur le toit.", "bad")
+		return
+	end
+	local root = rootOf(player)
+	local floor = if root then layout.floorAt(root.Position.Y + 0.5) else s.maxFloor
+	Expedition.extract(player, `étage {floor}`)
+end
+
+function Expedition.callRadio(player: Player)
+	local s = states[player]
+	if not s or s.status ~= "active" or roofState ~= "Idle" then
+		return
+	end
+	setRoof("Calling", Tuning.Extraction.RoofWaitTime)
+	roofTimer = Tuning.Extraction.RoofWaitTime
+	say(nil, `{player.DisplayName} a appelé les secours ! Hélicoptère dans {Tuning.Extraction.RoofWaitTime} s`, "warn")
+end
+
+local function onHelipad(player: Player): boolean
+	local root = rootOf(player)
+	local pad = CollectionService:GetTagged("Helipad")[1] :: BasePart?
+	if not root or not pad then
+		return false
+	end
+	local flat = Vector3.new(root.Position.X - pad.Position.X, 0, root.Position.Z - pad.Position.Z)
+	return flat.Magnitude <= Tuning.Extraction.HelipadRadius and root.Position.Y >= layout.roofY - 1
+end
+
+---------------------------------------------------------------------------
+-- Sac
+---------------------------------------------------------------------------
+
+local function onPickup(player: Player, part: BasePart)
+	local s = states[player]
+	if phase ~= "Prep" and phase ~= "Rising" then
+		return
+	end
+	if not s or s.status ~= "active" then
+		return
+	end
+	local item = Loot.readItem(part)
+	if #s.bag < s.capacity then
+		part:Destroy()
+		table.insert(s.bag, item)
+		syncPlayer(player)
+		say(player, `+ {item.name} ({item.value} cr)`, "good")
+	else
+		pendingReplace[player] = part
+		chooseReplace:FireClient(player, { bag = s.bag, item = item })
+	end
+end
+
+local function onReplaceChoice(player: Player, index: any)
+	local part = pendingReplace[player]
+	pendingReplace[player] = nil
+	local s = states[player]
+	if not part or not part.Parent or not s or s.status ~= "active" then
+		return
+	end
+	if typeof(index) ~= "number" or index ~= index // 1 or index < 1 or index > #s.bag then
+		return -- annulation ou valeur invalide
+	end
+	local root = rootOf(player)
+	if not root or (root.Position - part.Position).Magnitude > 14 then
+		say(player, "Trop loin de l'objet.", "bad")
+		return
+	end
+	local newItem = Loot.readItem(part)
+	local dropped = table.remove(s.bag, index) :: Loot.LootItem
+	part:Destroy()
+	table.insert(s.bag, newItem)
+	Loot.spawnAt(dropped, root.Position - Vector3.new(0, 2, 0))
+	syncPlayer(player)
+	say(player, `{dropped.name} déposé, {newItem.name} ramassé`, "info")
+end
+
+---------------------------------------------------------------------------
+-- Cycle de vie
+---------------------------------------------------------------------------
+
+local function resetWorld()
+	Loot.clear()
+	setRoof("Idle")
+	water.Transparency = 1
+	water.Position = Vector3.new(water.Position.X, WATER_BASE - water.Size.Y / 2, water.Position.Z)
+	ReplicatedStorage:SetAttribute("WaterY", WATER_BASE)
+end
+
+local function backToLobby()
+	runId += 1
+	resetWorld()
+	for player, s in states do
+		if s.status ~= "left" then
+			s.status = "lobby"
+			s.bag = {}
+			s.oxygen = s.oxygenMax
+			syncPlayer(player)
+		else
+			states[player] = nil
+		end
+	end
+	setPhase("Lobby")
+end
+
+local function endRun()
+	if phase == "Ending" then
+		return
+	end
+	setPhase("Ending", Tuning.Lobby.EndScreenDelay)
+	local myRun = runId
+	task.delay(Tuning.Lobby.EndScreenDelay, function()
+		if runId == myRun and phase == "Ending" then
+			backToLobby()
+		end
+	end)
+end
+
+function Expedition.start()
+	if phase ~= "Lobby" and phase ~= "Countdown" then
+		return
+	end
+	local participants = {}
+	for _, player in Players:GetPlayers() do
+		if #participants >= Tuning.MaxPlayers then
+			break
+		end
+		local s = states[player]
+		if s and player.Character then
+			table.insert(participants, player)
+		end
+	end
+	if #participants == 0 then
+		setPhase("Lobby")
+		return
+	end
+
+	runId += 1
+	resetWorld()
+	Loot.populate(#participants)
+	water.Transparency = 0.35
+
+	local start = CollectionService:GetTagged("HotelStart")[1] :: BasePart
+	for i, player in participants do
+		local s = states[player]
+		s.status = "active"
+		s.bag = {}
+		s.capacity = Tuning.Bag.BaseCapacity
+		s.oxygenMax = Tuning.Oxygen.Base
+		s.oxygen = s.oxygenMax
+		s.maxFloor = 1
+		player:SetAttribute("Floor", 1)
+		syncPlayer(player)
+		teleport(player, start.Position + Vector3.new(0, 0, (i - 2.5) * 3))
+	end
+
+	setPhase("Prep", Tuning.Water.PrepTime)
+	say(nil, `L'eau monte dans {Tuning.Water.PrepTime} s. Fouille et grimpe !`, "warn")
+	local myRun = runId
+	task.delay(Tuning.Water.PrepTime, function()
+		if runId == myRun and phase == "Prep" then
+			riseStart = os.clock()
+			setPhase("Rising")
+		end
+	end)
+end
+
+function Expedition.requestStart(player: Player)
+	if phase ~= "Lobby" then
+		return
+	end
+	setPhase("Countdown", Tuning.Lobby.StartCountdown)
+	say(nil, `{player.DisplayName} lance l'expédition !`, "info")
+	local myRun = runId
+	task.delay(Tuning.Lobby.StartCountdown, function()
+		if runId == myRun and phase == "Countdown" then
+			Expedition.start()
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Boucle de simulation
+---------------------------------------------------------------------------
+
+local function waterY(): number
+	if phase == "Rising" then
+		return WATER_BASE + (os.clock() - riseStart) * WATER_RATE
+	end
+	return WATER_BASE
+end
+
+local function step(dt: number)
+	if phase ~= "Prep" and phase ~= "Rising" then
+		return
+	end
+
+	local wy = waterY()
+	water.Position = Vector3.new(water.Position.X, wy - water.Size.Y / 2, water.Position.Z)
+	ReplicatedStorage:SetAttribute("WaterY", wy)
+
+	for player, s in states do
+		if s.status ~= "active" then
+			continue
+		end
+		local char = player.Character
+		local root = rootOf(player)
+		local head = char and char:FindFirstChild("Head") :: BasePart?
+		local hum = humanoidOf(player)
+		if not root or not head or not hum or hum.Health <= 0 then
+			continue
+		end
+
+		-- Étage courant et record (mis à jour dès l'entrée sur le palier).
+		local floor = layout.floorAt(root.Position.Y + 0.5)
+		if player:GetAttribute("Floor") ~= floor then
+			player:SetAttribute("Floor", floor)
+		end
+		if floor > s.maxFloor then
+			s.maxFloor = floor
+			if floor > (player:GetAttribute("BestFloor") or 1) then
+				player:SetAttribute("BestFloor", floor)
+			end
+			local def = Floors[floor]
+			say(player, `Étage {floor} · {def.name}`, "info")
+		end
+
+		-- Eau : ralentissement et oxygène.
+		setWalkSpeed(player, if root.Position.Y < wy then Tuning.Water.SlowWalkSpeed else Tuning.Water.NormalWalkSpeed)
+		local headUnder = head.Position.Y + head.Size.Y / 2 < wy
+		if headUnder then
+			s.oxygen = math.max(0, s.oxygen - dt)
+		else
+			s.oxygen = math.min(s.oxygenMax, s.oxygen + Tuning.Oxygen.RefillPerSecond * dt)
+		end
+		local rounded = math.floor(s.oxygen * 10 + 0.5) / 10
+		if player:GetAttribute("Oxygen") ~= rounded then
+			player:SetAttribute("Oxygen", rounded)
+		end
+		if s.oxygen <= 0 then
+			fail(player, "drowned")
+			hum.Health = 0
+		end
+	end
+
+	-- Toit : appel radio -> attente -> embarquement -> départ.
+	if roofState == "Calling" or roofState == "Open" then
+		roofTimer -= dt
+		if roofState == "Calling" and roofTimer <= 0 then
+			setRoof("Open", Tuning.Extraction.RoofOpenTime)
+			roofTimer = Tuning.Extraction.RoofOpenTime
+			say(nil, "L'hélicoptère est là ! Monte dans la zone éclairée !", "warn")
+		elseif roofState == "Open" then
+			for player, s in states do
+				if s.status == "active" and onHelipad(player) then
+					Expedition.extract(player, "toit")
+				end
+			end
+			if roofTimer <= 0 then
+				setRoof("Closed")
+				for player, s in states do
+					if s.status == "active" then
+						fail(player, "late")
+						teleport(player, lobbyPosition())
+					end
+				end
+			end
+		end
+	end
+
+	if activeCount() == 0 then
+		endRun()
+	end
+end
+
+---------------------------------------------------------------------------
+-- Joueurs
+---------------------------------------------------------------------------
+
+local function onCharacter(player: Player, char: Model)
+	local hum = char:WaitForChild("Humanoid") :: Humanoid
+	hum.Died:Connect(function()
+		local s = states[player]
+		if s and s.status == "active" then
+			fail(player, if s.oxygen <= 0 then "drowned" else "dead")
+		end
+	end)
+	local s = states[player]
+	if not s or s.status ~= "active" then
+		task.defer(function()
+			if char.Parent then
+				char:PivotTo(CFrame.new(lobbyPosition() + Vector3.new(0, 3, 0)))
+			end
+		end)
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	if player:GetAttribute("Credits") == nil then
+		player:SetAttribute("Credits", 0) -- persistance : lot 3
+	end
+	if player:GetAttribute("BestFloor") == nil then
+		player:SetAttribute("BestFloor", 1)
+	end
+	states[player] = {
+		status = "lobby",
+		bag = {},
+		capacity = Tuning.Bag.BaseCapacity,
+		oxygen = Tuning.Oxygen.Base,
+		oxygenMax = Tuning.Oxygen.Base,
+		maxFloor = 1,
+	}
+	syncPlayer(player)
+	player.CharacterAdded:Connect(function(char)
+		onCharacter(player, char)
+	end)
+	if player.Character then
+		onCharacter(player, player.Character)
+	end
+end
+
+local function onPlayerRemoving(player: Player)
+	local s = states[player]
+	if s and s.status == "active" then
+		s.status = "left" -- butin non sécurisé perdu, sans effet sur les autres
+	elseif s then
+		states[player] = nil
+		return
+	end
+	pendingReplace[player] = nil
+end
+
+---------------------------------------------------------------------------
+-- Initialisation
+---------------------------------------------------------------------------
+
+local function bindPrompt(tag: string, props: { [string]: any }, handler: (Player) -> ())
+	local function attach(part: Instance)
+		if not part:IsA("BasePart") or part:FindFirstChild("GamePrompt") then
+			return
+		end
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "GamePrompt"
+		prompt.RequiresLineOfSight = false
+		for k, v in props do
+			(prompt :: any)[k] = v
+		end
+		prompt.Triggered:Connect(handler)
+		prompt.Parent = part
+	end
+	for _, part in CollectionService:GetTagged(tag) do
+		attach(part)
+	end
+	CollectionService:GetInstanceAddedSignal(tag):Connect(attach)
+end
+
+function Expedition.init()
+	HotelBuilder.build()
+	HotelBuilder.buildLobby()
+
+	water = Instance.new("Part")
+	water.Name = "FloodWater"
+	water.Anchored = true
+	water.CanCollide = false
+	water.CanQuery = false
+	water.CanTouch = false
+	water.CastShadow = false
+	water.Material = Enum.Material.Glass
+	water.Color = Color3.fromRGB(40, 110, 160)
+	water.Size = Vector3.new(layout.maxX - layout.minX, layout.floorCount * B.FloorHeight + 20, layout.maxZ - layout.minZ)
+	water.Position = Vector3.new((layout.minX + layout.maxX) / 2, WATER_BASE - water.Size.Y / 2, (layout.minZ + layout.maxZ) / 2)
+	water.Transparency = 1
+	water.Parent = workspace
+
+	ReplicatedStorage:SetAttribute("FloorCount", layout.floorCount)
+	ReplicatedStorage:SetAttribute("FloorHeight", B.FloorHeight)
+	ReplicatedStorage:SetAttribute("FloorBaseY", layout.floorY(1))
+
+	Loot.setup(onPickup)
+	replaceChoice.OnServerEvent:Connect(onReplaceChoice)
+
+	bindPrompt("LobbyStart", { ActionText = "Lancer l'expédition", ObjectText = "Hôtel", HoldDuration = 0.5, MaxActivationDistance = 10 }, Expedition.requestStart)
+	bindPrompt("MidExit", {
+		ActionText = "S'extraire",
+		ObjectText = "Sortie de secours",
+		HoldDuration = Tuning.Extraction.MidHoldTime,
+		MaxActivationDistance = 6,
+	}, Expedition.tryMidExit)
+	bindPrompt("Radio", { ActionText = "Appeler les secours", ObjectText = "Radio", HoldDuration = 1, MaxActivationDistance = 8 }, Expedition.callRadio)
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in Players:GetPlayers() do
+		onPlayerAdded(player)
+	end
+
+	backToLobby()
+	RunService.Heartbeat:Connect(step)
+end
+
+-- Accès réservé aux tests automatisés dans Studio.
+function Expedition.debugState()
+	local out = { phase = phase, roof = roofState, waterY = waterY(), players = {} }
+	for player, s in states do
+		out.players[player.Name] = { status = s.status, bag = #s.bag, value = bagValue(s), oxygen = s.oxygen, maxFloor = s.maxFloor }
+	end
+	return out
+end
+
+function Expedition.debugSkipWater(seconds: number)
+	riseStart -= seconds
+end
+
+return Expedition

@@ -1,0 +1,37 @@
+--!strict
+-- Noms des remotes partagés entre serveur et client. Le serveur les crée au démarrage
+-- dans ReplicatedStorage.Remotes (dossier d'exécution, hors zone Rojo).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Net = {}
+
+Net.Names = {
+	Notify = "Notify", -- serveur -> client : message court { text, kind }
+	Summary = "Summary", -- serveur -> client : bilan de fin d'expédition
+	ChooseReplace = "ChooseReplace", -- serveur -> client : sac plein, choisir l'objet à remplacer
+	ReplaceChoice = "ReplaceChoice", -- client -> serveur : index choisi (ou nil pour annuler)
+}
+
+function Net.get(name: string): RemoteEvent
+	local folder = ReplicatedStorage:FindFirstChild("Remotes")
+	if RunService:IsServer() then
+		if not folder then
+			folder = Instance.new("Folder")
+			folder.Name = "Remotes"
+			folder.Parent = ReplicatedStorage
+		end
+		local remote = (folder :: Folder):FindFirstChild(name)
+		if not remote then
+			remote = Instance.new("RemoteEvent")
+			remote.Name = name
+			remote.Parent = folder
+		end
+		return remote :: RemoteEvent
+	end
+	folder = ReplicatedStorage:WaitForChild("Remotes")
+	return (folder :: Folder):WaitForChild(name) :: RemoteEvent
+end
+
+return Net

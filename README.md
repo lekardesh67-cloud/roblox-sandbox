@@ -36,6 +36,35 @@ src/
 
 Conventions de nommage Rojo : `*.server.luau` = Script, `*.client.luau` = LocalScript, `*.luau` = ModuleScript, `init.*.luau` = le dossier devient ce script.
 
+## Jeu : Escape With the Loot (prototype, lot 1 « Ascension »)
+
+Cahier des charges : GD-001 V1.1. Hôtel de 6 niveaux qui se remplit d'eau ; on fouille, on remplit son sac et on s'extrait au 3e (sortie de secours) ou sur le toit (radio + hélicoptère).
+
+### Modifier le jeu sans toucher au code
+
+| Fichier | Contenu |
+|---|---|
+| `src/shared/Config/Tuning.luau` | Tous les réglages : eau (préparation 20 s, 100 s/étage), oxygène, sac, temps des sorties, garantie de butin, engagement après l'étage 4 |
+| `src/shared/Config/Floors.luau` | Un bloc par niveau (nom, sortie, quantité et rareté du butin). Ajouter un étage = ajouter un bloc ; le dernier est le toit |
+| `src/shared/Config/Items.luau` | Catalogue du butin (nom, rareté, valeurs, étage minimum, tags). Ajouter un objet = ajouter une ligne |
+| `src/shared/Config/Building.luau` | Dimensions du bâtiment généré |
+
+### Architecture
+
+- `src/server/Expedition.luau` : machine à états (Lobby → Countdown → Prep → Rising → Ending), eau, oxygène, sac, sorties, bilan. Toute la logique des crédits est côté serveur.
+- `src/server/Loot.luau` : tirage et rendu du butin, avec garantie de 150 cr par joueur avant la 1re sortie.
+- `src/server/HotelBuilder.luau` : génère l'hôtel et le lobby en blocs. Les systèmes retrouvent les points clés par **tags** (`HotelStart`, `LootSpawn`, `FirstItem`, `MidExit`, `Radio`, `Helipad`, `LobbySpawn`, `LobbyStart`) : un hôtel modélisé à la main dans `Workspace.Hotel` avec ces tags remplace le générateur.
+- `src/client/Hud.luau` : interface (étage, sac, valeur à risque, banque, oxygène, bandeau de phase, sac plein, bilan).
+- `src/shared/Net.luau` : noms des RemoteEvents.
+
+⚠️ Si `Workspace.Hotel` ou `Workspace.Lobby` existe déjà dans la place, il est réutilisé tel quel. Après une modification de `Building.luau` ou `Floors.luau`, supprimer ces deux modèles dans Studio pour que le générateur les reconstruise.
+
+### Tester dans Studio
+
+Lancer Play, aller sur le tapis vert du lobby et maintenir E. En Studio uniquement, `ServerStorage.DebugHook` (BindableFunction) accepte : `state`, `start`, `midExit`, `radio`, `skipWater` (avance l'eau de N secondes).
+
+Hors périmètre du lot 1 (lots suivants) : monstre, bruit, sprint, consommables et leurre (lot 2), boutique et sauvegarde (lot 3), coopération avancée (lot 4). Les crédits ne sont pas encore sauvegardés entre deux sessions.
+
 ## Travailler au quotidien
 
 1. Dans le dossier du projet : `rojo serve` (port 34872).
