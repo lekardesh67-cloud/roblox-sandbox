@@ -3,6 +3,7 @@
 -- jauge de bruit et blessures (à gauche), alertes du monstre (centre).
 -- Même palette et même échelle que Hud.luau.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -88,9 +89,17 @@ local function viewport(parent: Instance, id: string)
 		LightColor = Color3.fromRGB(255, 245, 230),
 		LightDirection = Vector3.new(-0.6, -1, -0.8),
 	}, parent)
-	local templates = ReplicatedStorage:WaitForChild("ItemTemplates", 10)
-	local template = templates and templates:WaitForChild(id, 10)
-	if template and template:IsA("Model") then
+	-- Remplissage différé : un MeshPart cloné avant la fin de son téléchargement
+	-- reste invisible dans un ViewportFrame, d'où le préchargement.
+	task.spawn(function()
+		local templates = ReplicatedStorage:WaitForChild("ItemTemplates", 10)
+		local template = templates and templates:WaitForChild(id, 10)
+		if not (template and template:IsA("Model")) then
+			return
+		end
+		pcall(function()
+			ContentProvider:PreloadAsync({ template })
+		end)
 		local m = template:Clone()
 		m:PivotTo(CFrame.Angles(0, math.rad(-30), 0))
 		m.Parent = vp
@@ -99,7 +108,7 @@ local function viewport(parent: Instance, id: string)
 		local dist = math.max(size.X, size.Y, size.Z) * 2.3
 		cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0.35, -1).Unit * dist, cf.Position)
 		vp.CurrentCamera = cam
-	end
+	end)
 	return vp
 end
 

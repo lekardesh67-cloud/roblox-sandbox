@@ -44,8 +44,9 @@ local function stringLights(parent: Instance, a: Vector3, b: Vector3, count: num
 			Material = Enum.Material.Neon,
 			CanCollide = false,
 		})
-		if k % 3 == 0 then
-			Geo.light(bulb, Color3.fromRGB(255, 200, 140), 0.9, 10)
+		-- Le hub est la zone sûre : guirlandes chaudes et généreuses, en contraste avec l'hôtel
+		if k % 2 == 0 then
+			Geo.light(bulb, Color3.fromRGB(255, 200, 140), 1.3, 15)
 		end
 	end
 	Geo.part(parent, "Wire", Vector3.new(0.06, 0.06, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b) - Vector3.new(0, 1, 0), { Color = Color3.fromRGB(20, 20, 20), CanCollide = false })

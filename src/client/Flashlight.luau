@@ -26,8 +26,8 @@ local current: CFrame? = nil
 local walkPhase = 0
 local rng = Random.new()
 
-local BEAM_BRIGHTNESS = 2.6
-local HOT_BRIGHTNESS = 1.5
+local BEAM_BRIGHTNESS = 1.7
+local HOT_BRIGHTNESS = 1.25
 
 local changed = Instance.new("BindableEvent")
 Flashlight.Changed = changed.Event
@@ -80,7 +80,7 @@ function Flashlight.start()
 	beam = Instance.new("SpotLight")
 	beam.Face = Enum.NormalId.Front
 	beam.Angle = 58
-	beam.Range = 46
+	beam.Range = 40
 	beam.Brightness = BEAM_BRIGHTNESS
 	beam.Color = Color3.fromRGB(255, 238, 210)
 	beam.Shadows = true

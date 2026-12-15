@@ -527,8 +527,8 @@ local function powerCut(level: Instance, theme, rng: Random)
 			fixture.Color = fixture.Color:Lerp(Color3.fromRGB(20, 20, 22), 0.75)
 			fixture:RemoveTag("Flicker")
 		else
-			d.Brightness *= 1.8
-			d.Range *= 1.1
+			-- Avec LightingStyle Realistic, chaque lampe porte plus loin : on reste sobre.
+			d.Brightness *= 1.3
 			d.Shadows = rng:NextNumber() < 0.5
 			if rng:NextNumber() < 0.45 then
 				fixture:AddTag("Flicker")

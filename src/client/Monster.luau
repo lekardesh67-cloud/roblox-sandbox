@@ -17,6 +17,7 @@ local Monster = {}
 local player = Players.LocalPlayer
 
 local SKIN = Color3.fromRGB(150, 158, 150)
+local FACE = Color3.fromRGB(176, 178, 170)
 local JACKET = Color3.fromRGB(110, 18, 22)
 local TROUSERS = Color3.fromRGB(22, 20, 26)
 local BRASS = Color3.fromRGB(190, 150, 70)
@@ -48,6 +49,14 @@ local function part(model: Model, name: string, size: Vector3, color: Color3, pr
 	return p
 end
 
+-- Ellipsoïde : la taille de la pièce donne les trois demi-axes (tête, orbites, bouche).
+local function ellipsoid(p: BasePart): BasePart
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = p
+	return p
+end
+
 local function build(): Rig
 	local m = Instance.new("Model")
 	m.Name = "GroomBody"
@@ -65,10 +74,14 @@ local function build(): Rig
 		parts[`ButtonR{i}`] = part(m, `ButtonR{i}`, Vector3.new(0.16, 0.16, 0.1), BRASS, { Material = Enum.Material.Metal, Reflectance = 0.3 })
 	end
 	parts.Neck = part(m, "Neck", Vector3.new(0.36, 1, 0.36), SKIN, skin)
-	parts.Head = part(m, "Head", Vector3.new(0.95, 1.45, 1), SKIN, skin)
-	parts.EyeL = part(m, "EyeL", Vector3.new(0.24, 0.14, 0.06), Color3.new(0, 0, 0))
-	parts.EyeR = part(m, "EyeR", Vector3.new(0.24, 0.14, 0.06), Color3.new(0, 0, 0))
-	parts.Mouth = part(m, "Mouth", Vector3.new(0.5, 0.42, 0.06), Color3.fromRGB(8, 4, 4))
+	-- Tête : crâne ovale, peau grise et mouillée, orbites noires creusées avec des yeux
+	-- laiteux d'aveugle, bouche béante qui s'étire pendant la poursuite.
+	parts.Head = ellipsoid(part(m, "Head", Vector3.new(0.95, 1.5, 1.05), FACE, { Material = Enum.Material.SmoothPlastic, Reflectance = 0.12 }))
+	parts.EyeL = ellipsoid(part(m, "EyeL", Vector3.new(0.3, 0.24, 0.14), Color3.new(0, 0, 0)))
+	parts.EyeR = ellipsoid(part(m, "EyeR", Vector3.new(0.27, 0.22, 0.14), Color3.new(0, 0, 0)))
+	parts.PupilL = ellipsoid(part(m, "PupilL", Vector3.new(0.08, 0.08, 0.05), Color3.fromRGB(210, 220, 205), { Material = Enum.Material.Neon, CastShadow = false }))
+	parts.PupilR = ellipsoid(part(m, "PupilR", Vector3.new(0.07, 0.07, 0.05), Color3.fromRGB(210, 220, 205), { Material = Enum.Material.Neon, CastShadow = false }))
+	parts.Mouth = ellipsoid(part(m, "Mouth", Vector3.new(0.34, 0.4, 0.14), Color3.fromRGB(6, 3, 3)))
 	parts.Hat = part(m, "Hat", Vector3.new(0.45, 0.8, 0.8), JACKET, { Shape = Enum.PartType.Cylinder, Material = Enum.Material.Fabric })
 	parts.HatBand = part(m, "HatBand", Vector3.new(0.12, 0.82, 0.82), BRASS, { Shape = Enum.PartType.Cylinder, Material = Enum.Material.Metal })
 	for _, side in { "L", "R" } do
@@ -185,13 +198,15 @@ function Monster.start()
 		local headPitch = if chasing then 0.35 else 0.2
 		local head = neck * CFrame.new(0, 0.45, 0) * CFrame.Angles(headPitch + twitch.X, twitch.Y, twitch.Z) * CFrame.new(0, 0.7, 0)
 		P.Head.CFrame = head
-		P.EyeL.CFrame = head * CFrame.new(-0.22, 0.2, -0.49)
-		P.EyeR.CFrame = head * CFrame.new(0.22, 0.2, -0.49)
+		P.EyeL.CFrame = head * CFrame.new(-0.21, 0.2, -0.42) * CFrame.Angles(0, 0, 0.12)
+		P.EyeR.CFrame = head * CFrame.new(0.21, 0.17, -0.42) * CFrame.Angles(0, 0, -0.08)
+		P.PupilL.CFrame = head * CFrame.new(-0.2, 0.19, -0.48)
+		P.PupilR.CFrame = head * CFrame.new(0.22, 0.16, -0.48)
 		local jaw = if chasing then 0.25 + math.abs(math.sin(now * 9)) * 0.15 else 0.1
-		P.Mouth.CFrame = head * CFrame.new(0, -0.3 - jaw * 0.5, -0.49)
-		P.Mouth.Size = Vector3.new(0.5, 0.2 + jaw * 1.2, 0.06)
-		P.Hat.CFrame = head * CFrame.new(0.1, 0.9, 0.05) * CFrame.Angles(0, 0, math.rad(90) + 0.22)
-		P.HatBand.CFrame = head * CFrame.new(0.1, 0.72, 0.05) * CFrame.Angles(0, 0, math.rad(90) + 0.22)
+		P.Mouth.CFrame = head * CFrame.new(0, -0.34 - jaw * 0.25, -0.43)
+		P.Mouth.Size = Vector3.new(0.3 + jaw * 0.15, 0.36 + jaw * 1.1, 0.14)
+		P.Hat.CFrame = head * CFrame.new(0.08, 0.78, 0.05) * CFrame.Angles(0, 0, math.rad(90) + 0.22)
+		P.HatBand.CFrame = head * CFrame.new(0.08, 0.6, 0.05) * CFrame.Angles(0, 0, math.rad(90) + 0.22)
 
 		-- Bras : ballants à l'errance, tendus vers l'avant pendant la poursuite
 		for k, side in { "L", "R" } do

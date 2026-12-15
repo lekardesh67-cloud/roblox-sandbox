@@ -308,7 +308,7 @@ function Decor.chandelier(parent: Instance, center: Vector3)
 			CanCollide = false,
 		})
 	end
-	Geo.light(hub, Color3.fromRGB(255, 220, 170), 3, 60)
+	Geo.light(hub, Color3.fromRGB(255, 210, 160), 2, 40)
 	hub:AddTag("Flicker")
 end
 

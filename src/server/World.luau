@@ -28,10 +28,10 @@ function World.setupLighting()
 	Lighting.GeographicLatitude = 30
 	Lighting.Brightness = 1.2
 	Lighting.Ambient = Color3.fromRGB(7, 8, 12)
-	Lighting.OutdoorAmbient = Color3.fromRGB(58, 66, 88)
+	Lighting.OutdoorAmbient = Color3.fromRGB(26, 30, 42)
 	Lighting.ColorShift_Top = Color3.fromRGB(150, 170, 220)
 	Lighting.ColorShift_Bottom = Color3.fromRGB(0, 0, 0)
-	Lighting.EnvironmentDiffuseScale = 0.25
+	Lighting.EnvironmentDiffuseScale = 0.08
 	Lighting.EnvironmentSpecularScale = 0.7
 	Lighting.GlobalShadows = true
 	Lighting.ExposureCompensation = 0.1

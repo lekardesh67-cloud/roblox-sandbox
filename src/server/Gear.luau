@@ -27,7 +27,7 @@ local function equip(char: Model)
 	beam.Face = Enum.NormalId.Front
 	beam.Angle = 50
 	beam.Range = 38
-	beam.Brightness = 2.2
+	beam.Brightness = 1.6
 	beam.Color = Color3.fromRGB(255, 236, 205)
 	beam.Shadows = true
 	beam.Enabled = false
