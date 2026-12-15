@@ -104,7 +104,7 @@ En Studio uniquement, `ServerStorage.DebugHook` (BindableFunction) accepte ces c
 - `monsterTo` : place le Groom à une position (Vector3) ;
 - `noise` : fait un bruit de N studs de portée aux pieds du joueur.
 
-Pour un meilleur rendu, règle `Lighting.Technology` sur **Future**, dans les propriétés de Lighting.
+L'éclairage utilise `Lighting.LightingStyle = Realistic` (remplaçant de l'ancien `Technology = Future`), réglé par `World.setupLighting` et enregistré dans la place.
 
 ### Commandes (lot 2 « Survie »)
 

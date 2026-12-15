@@ -35,6 +35,13 @@ function World.setupLighting()
 	Lighting.EnvironmentSpecularScale = 0.7
 	Lighting.GlobalShadows = true
 	Lighting.ExposureCompensation = 0.1
+	-- Ombres nettes pour chaque lumière (lampe torche, fusée, appliques) : c'est le
+	-- remplaçant de l'ancien Lighting.Technology = Future. Protégé au cas où un
+	-- script de jeu n'aurait pas le droit de l'écrire : la place le garde aussi.
+	pcall(function()
+		Lighting.LightingStyle = Enum.LightingStyle.Realistic
+		Lighting.PrioritizeLightingQuality = true
+	end)
 
 	local atmo = ensure(Lighting, "Atmosphere", "StormAtmosphere") :: Atmosphere
 	atmo.Density = 0.4
