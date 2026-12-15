@@ -26,7 +26,8 @@ Items.Rarities = {
 Items.List = {
 	-- Communs (10 à 30)
 	{ id = "phone", name = "Téléphone fêlé", rarity = "Common", minValue = 10, maxValue = 30 },
-	{ id = "duck", name = "Canard en plastique", rarity = "Common", minValue = 10, maxValue = 25, tags = { "noisy" } },
+	-- (Le canard jaune n'est plus un butin : c'est le canard leurre de la ceinture.)
+	{ id = "snow_globe", name = "Boule à neige de l'hôtel", rarity = "Common", minValue = 10, maxValue = 25 },
 	{ id = "energy_can", name = "Canette « Énergie Douteuse »", rarity = "Common", minValue = 12, maxValue = 28 },
 	{ id = "selfie_stick", name = "Perche à selfie", rarity = "Common", minValue = 15, maxValue = 30 },
 	{ id = "whoopee", name = "Coussin péteur", rarity = "Common", minValue = 10, maxValue = 20, tags = { "noisy" } },

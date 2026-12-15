@@ -1,7 +1,7 @@
 --!strict
 -- Verrous d'étage : monter n'est jamais gratuit. À chaque partie, chaque étage tire
 -- un verrou parmi Floors[i].locks :
---   key    : les grilles d'escalier sont fermées ; le passe-partout est caché dans une pièce.
+--   key    : les grilles d'escalier sont fermées ; la clé de l'étage est cachée dans une pièce.
 --   fuse   : coupure de courant (lumières du couloir éteintes, grilles bloquées) ; il faut
 --            trouver un fusible et le remettre dans le tableau électrique près de l'escalier.
 --   rubble : un des escaliers est effondré ; il faut trouver l'autre (exige 2 escaliers).
@@ -29,13 +29,14 @@ local rng = Random.new()
 local folder: Folder? = nil
 local floors: { [number]: FloorState } = {}
 local hasBattery = false
+local batteryHint: { floor: number, text: string }? = nil
 local say: (Player?, string, string?) -> () = function() end
 
 local HAZARD = Color3.fromRGB(240, 190, 30)
 local STEEL = Color3.fromRGB(95, 100, 108)
 
 local TEXT = {
-	key = "Grille verrouillée : trouve le passe-partout de l'étage",
+	key = "Escalier fermé : trouve la clé de l'étage",
 	fuse = "Coupure de courant : trouve un fusible pour le tableau électrique",
 	rubble = "Un escalier s'est effondré : trouve l'autre escalier",
 	open = "Escalier ouvert : monte !",
@@ -103,7 +104,7 @@ local function makeGate(slot: BasePart, kind: string): Model
 	Geo.part(model, "Hazard", Vector3.new(width, 0.8, 0.5), frame * CFrame.new(0, -height / 2 + 0.4, 0), { Color = HAZARD, Material = Enum.Material.SmoothPlastic, CanCollide = false })
 	local lamp = Geo.part(model, "StatusLamp", Vector3.new(0.6, 0.6, 0.3), frame * CFrame.new(width / 2 - 1, height / 2 - 1.5, -0.35), { Color = Color3.fromRGB(255, 50, 40), Material = Enum.Material.Neon, CanCollide = false })
 	Geo.light(lamp, Color3.fromRGB(255, 50, 40), 1.5, 8)
-	local text = if kind == "key" then "PASSE-PARTOUT REQUIS" else "HORS TENSION"
+	local text = if kind == "key" then "CLÉ DE L'ÉTAGE REQUISE" else "HORS TENSION"
 	Geo.plate(model, "Sign", center + out * 0.35 + Vector3.new(0, 1.8, 0), out, Vector2.new(7, 1.2), text, Color3.fromRGB(255, 220, 80), Color3.fromRGB(30, 28, 25))
 	if kind == "key" then
 		Geo.part(model, "Padlock", Vector3.new(1, 1.2, 0.5), frame * CFrame.new(0, -height / 2 + 3, -0.4), { Color = Color3.fromRGB(200, 170, 60), Material = Enum.Material.Metal })
@@ -155,7 +156,12 @@ local function solve(floor: number, player: Player?)
 	if st.lock == "fuse" then
 		setFloorPower(floor, true)
 	end
-	publish(floor, TEXT.open)
+	local hint = batteryHint
+	if hint and hint.floor == floor and not hasBattery then
+		publish(floor, `{TEXT.open} · {hint.text}`)
+	else
+		publish(floor, TEXT.open)
+	end
 	local who = if player then player.DisplayName else "Quelqu'un"
 	say(nil, `{who} a ouvert l'escalier de l'étage {floor} !`, "good")
 end
@@ -202,18 +208,85 @@ local function objectModel(kind: string, at: Vector3): BasePart
 		Geo.part(hit, "BatteryHandle", Vector3.new(1.2, 0.2, 0.2), CFrame.new(base + Vector3.new(0, 1.9, 0)), { Color = Color3.fromRGB(30, 30, 34), CanCollide = false })
 		light = color
 	end
-	-- Halo vertical repérable de loin
-	local beam = Geo.part(hit, "Beam", Vector3.new(0.4, 7, 0.4), CFrame.new(base + Vector3.new(0, 3.5, 0)), {
+	-- Halo vertical repérable de loin : colonne douce, cœur fin, étincelles et lumière
+	local beam = Geo.part(hit, "Beam", Vector3.new(0.35, 9, 0.35), CFrame.new(base + Vector3.new(0, 4.5, 0)), {
 		Color = light,
 		Material = Enum.Material.Neon,
-		Transparency = 0.6,
+		Transparency = 0.35,
 		CanCollide = false,
 		CastShadow = false,
 	})
-	Geo.light(beam, light, 2.5, 12)
+	Geo.part(hit, "Aura", Vector3.new(9, 1.6, 1.6), CFrame.new(base + Vector3.new(0, 4.5, 0)) * CFrame.Angles(0, 0, math.rad(90)), {
+		Color = light,
+		Material = Enum.Material.Neon,
+		Transparency = 0.86,
+		Shape = Enum.PartType.Cylinder,
+		CanCollide = false,
+		CastShadow = false,
+	})
+	Geo.light(beam, light, 3, 16)
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(light)
+	sparks.LightEmission = 1
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Transparency = NumberSequence.new(0.2)
+	sparks.Rate = 12
+	sparks.Lifetime = NumberRange.new(1.2, 2)
+	sparks.Speed = NumberRange.new(1.5, 3)
+	sparks.SpreadAngle = Vector2.new(25, 25)
+	sparks.EmissionDirection = Enum.NormalId.Top
+	sparks.Parent = hit
+
+	-- Repère au-dessus de l'objet : visible à travers les murs quand on est proche, puis
+	-- de partout sur l'étage au bout d'un moment (géré par le client, Hud).
+	local label = if kind == "key" then "CLÉ" elseif kind == "fuse" then "FUSIBLE" else "BATTERIE"
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Marker"
+	bb.Size = UDim2.fromOffset(90, 44)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 4.2, 0)
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.MaxDistance = 45
+	bb.Enabled = false
+	bb.Parent = hit
+	local dot = Instance.new("Frame")
+	dot.AnchorPoint = Vector2.new(0.5, 0)
+	dot.Position = UDim2.fromScale(0.5, 0)
+	dot.Size = UDim2.fromOffset(16, 16)
+	dot.Rotation = 45
+	dot.BackgroundColor3 = light
+	dot.BorderSizePixel = 0
+	dot.Parent = bb
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.new(0, 0, 0)
+	stroke.Transparency = 0.4
+	stroke.Thickness = 2
+	stroke.Parent = dot
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Position = UDim2.fromOffset(0, 20)
+	t.Size = UDim2.new(1, 0, 0, 20)
+	t.Text = label
+	t.TextColor3 = light
+	t.TextStrokeTransparency = 0.3
+	t.TextSize = 16
+	t.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
+	t.Parent = bb
+
 	hit:AddTag("ObjectiveItem")
 	return hit
 end
+
+-- Où chercher : libellé lisible de la pièce d'un point d'apparition
+local ROOM_LABEL = {
+	Suite = "dans une suite",
+	Standard = "dans une chambre",
+	Small = "dans une petite chambre",
+	Core = "dans un local de service",
+	Center = "dans la grande pièce centrale",
+	Hall = "dans le hall",
+}
 
 local function spotsFor(floor: number, minDistFrom: { Vector3 }, roomKinds: { [string]: boolean }?): { BasePart }
 	local list = {}
@@ -237,19 +310,20 @@ local function spotsFor(floor: number, minDistFrom: { Vector3 }, roomKinds: { [s
 	return list
 end
 
-local function placeObject(floor: number, kind: string, avoid: { Vector3 }, roomKinds: { [string]: boolean }?, onTaken: (Player) -> ())
+local function placeObject(floor: number, kind: string, avoid: { Vector3 }, roomKinds: { [string]: boolean }?, onTaken: (Player) -> ()): string?
 	local candidates = spotsFor(floor, avoid, roomKinds)
 	if #candidates == 0 then
 		candidates = spotsFor(floor, {}, nil)
 	end
 	if #candidates == 0 then
-		return
+		return nil
 	end
 	local spot = candidates[rng:NextInteger(1, #candidates)]
 	spot:SetAttribute("Reserved", true)
 	local obj = objectModel(kind, spot.Position)
+	obj:SetAttribute("Floor", floor)
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = if kind == "key" then "Prendre le passe-partout" elseif kind == "fuse" then "Prendre le fusible" else "Prendre la batterie"
+	prompt.ActionText = if kind == "key" then "Prendre la clé de l'étage" elseif kind == "fuse" then "Prendre le fusible" else "Prendre la batterie"
 	prompt.ObjectText = "Objectif"
 	prompt.HoldDuration = 0.4
 	prompt.MaxActivationDistance = 8
@@ -264,6 +338,7 @@ local function placeObject(floor: number, kind: string, avoid: { Vector3 }, room
 		obj:Destroy()
 		onTaken(player)
 	end)
+	return ROOM_LABEL[(spot:GetAttribute("RoomKind") :: string?) or ""]
 end
 
 ---------------------------------------------------------------------------
@@ -286,6 +361,7 @@ function Objectives.clear()
 	end
 	floors = {}
 	hasBattery = false
+	batteryHint = nil
 	for i = 1, #Floors do
 		ReplicatedStorage:SetAttribute(`Objective_{i}`, nil)
 	end
@@ -344,10 +420,13 @@ function Objectives.setup()
 			end
 			publish(floor, TEXT[lock])
 			if lock == "key" then
-				placeObject(floor, "key", stairPositions, nil, function(player)
-					say(nil, `{player.DisplayName} a trouvé le passe-partout de l'étage {floor}`, "good")
+				local where = placeObject(floor, "key", stairPositions, nil, function(player)
+					say(nil, `{player.DisplayName} a trouvé la clé de l'étage {floor}`, "good")
 					solve(floor, player)
 				end)
+				if where then
+					publish(floor, `{TEXT.key} ({where})`)
+				end
 			else
 				setFloorPower(floor, false)
 				-- Tableau électrique à côté de la première grille
@@ -385,10 +464,14 @@ function Objectives.setup()
 						say(player, "Il te faut un fusible : fouille les pièces de l'étage.", "bad")
 					end
 				end)
-				placeObject(floor, "fuse", stairPositions, nil, function(player)
+				local where = placeObject(floor, "fuse", stairPositions, nil, function(player)
 					fuseFound = true
+					publish(floor, "Fusible trouvé : remets-le dans le tableau électrique près de l'escalier")
 					say(nil, `{player.DisplayName} a trouvé un fusible (étage {floor}) : direction le tableau électrique !`, "good")
 				end)
+				if where then
+					publish(floor, `{TEXT.fuse} ({where})`)
+				end
 			end
 		end
 	end
@@ -397,11 +480,24 @@ function Objectives.setup()
 	local roof = #Floors
 	publish(roof, TEXT.battery)
 	local batteryFloor = rng:NextInteger(math.max(1, roof - 2), roof - 1)
-	placeObject(batteryFloor, "battery", {}, { Suite = true, Center = true }, function(player)
+	local where = placeObject(batteryFloor, "battery", {}, { Suite = true, Center = true }, function(player)
 		hasBattery = true
 		publish(roof, TEXT.batteryOk)
+		local bst = floors[batteryFloor]
+		if not bst or bst.solved then
+			publish(batteryFloor, "Batterie récupérée : monte jusqu'au toit !")
+		end
 		say(nil, `{player.DisplayName} a récupéré la batterie de la radio !`, "good")
 	end)
+	-- L'étage de la batterie le signale aussi (une fois l'escalier ouvert, sinon il garde son verrou)
+	if where then
+		batteryHint = { floor = batteryFloor, text = `La batterie de la radio est ici, {where}` }
+		local st = floors[batteryFloor]
+		if not st or st.solved then
+			local current = (ReplicatedStorage:GetAttribute(`Objective_{batteryFloor}`) :: string?) or TEXT.open
+			publish(batteryFloor, `{current} · La batterie de la radio est ici, {where}`)
+		end
+	end
 end
 
 -- Debug : ouvre tout (tests automatisés).

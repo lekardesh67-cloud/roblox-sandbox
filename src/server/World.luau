@@ -190,9 +190,13 @@ function World.buildWater(baseY: number): Part
 	water.CanQuery = false
 	water.CanTouch = false
 	water.CastShadow = false
-	water.Material = Enum.Material.Glass
-	water.Color = Color3.fromRGB(52, 110, 120)
-	water.Transparency = 0.22
+	-- Pas de Glass : ce matériau masque tout objet transparent ou lumineux placé dessous
+	-- (le butin noyé et sa lueur devenaient invisibles).
+	water.Material = Enum.Material.SmoothPlastic
+	water.Color = Color3.fromRGB(40, 92, 100)
+	-- Assez transparente pour deviner le butin noyé (et sa lueur de rareté) : plonger
+	-- le chercher devient un choix risqué plutôt qu'un objet perdu sans le savoir.
+	water.Transparency = 0.45
 	water.Reflectance = 0.12
 	local height = 200
 	water.Size = Vector3.new(B.WaterSize.X, height, B.WaterSize.Z)

@@ -23,6 +23,16 @@ local Builders: { [string]: (add: Add) -> () } = {
 		add("Eye", Vector3.new(0.15, 0.15, 0.15), CFrame.new(0.25, 1.5, -0.95), BLACK, nil, Enum.PartType.Ball)
 		add("Eye", Vector3.new(0.15, 0.15, 0.15), CFrame.new(-0.25, 1.5, -0.95), BLACK, nil, Enum.PartType.Ball)
 	end,
+	snow_globe = function(add)
+		local wood = Color3.fromRGB(70, 42, 28)
+		add("Base", Vector3.new(0.45, 1.3, 1.3), CFrame.new(0, 0.22, 0) * CFrame.Angles(0, 0, math.rad(90)), wood, Enum.Material.Wood, Enum.PartType.Cylinder)
+		add("Plaque", Vector3.new(0.5, 0.18, 0.05), CFrame.new(0, 0.24, -0.64), GOLD, Enum.Material.Metal)
+		add("Hotel", Vector3.new(0.5, 0.6, 0.35), CFrame.new(0, 0.75, 0), Color3.fromRGB(170, 40, 45))
+		add("Roof", Vector3.new(0.6, 0.08, 0.45), CFrame.new(0, 1.08, 0), Color3.fromRGB(230, 230, 235))
+		add("Snow", Vector3.new(0.12, 1.05, 1.05), CFrame.new(0, 0.48, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(245, 248, 255), Enum.Material.Snow, Enum.PartType.Cylinder)
+		local glass = add("Glass", Vector3.new(1.25, 1.25, 1.25), CFrame.new(0, 1.05, 0), Color3.fromRGB(200, 230, 255), Enum.Material.Glass, Enum.PartType.Ball)
+		glass.Transparency = 0.55
+	end,
 	energy_can = function(add)
 		add("Can", Vector3.new(1.6, 0.8, 0.8), CFrame.new(0, 0.8, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(40, 40, 45), Enum.Material.Metal, Enum.PartType.Cylinder)
 		add("Band", Vector3.new(0.5, 0.82, 0.82), CFrame.new(0, 0.9, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 255, 60), Enum.Material.Neon, Enum.PartType.Cylinder)

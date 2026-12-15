@@ -6,6 +6,7 @@
 --   fenêtres : sac plein, boutique, bilan animé.
 -- Tailles en pixels sur une base 1080p, mises à l'échelle de l'écran par un UIScale.
 
+local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -182,6 +183,22 @@ function Hud.start()
 	local info = new("Frame", { Position = UDim2.fromOffset(18, 14), Size = UDim2.fromOffset(520, 60), BackgroundTransparency = 1 }, canvas)
 	local floorTitle = text(info, { Size = UDim2.fromOffset(520, 28), FontFace = HEAVY, TextSize = 26 })
 	local objectiveLine = text(info, { Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(620, 22), TextSize = 18, TextColor3 = ACCENT })
+	-- But du jeu, affiché au camp : trois étapes courtes
+	local goalCard = new("Frame", { Position = UDim2.fromOffset(0, 66), Size = UDim2.fromOffset(430, 104), BackgroundColor3 = PANEL, BackgroundTransparency = 0.35, Visible = false }, info)
+	corner(goalCard, 10)
+	stroke(goalCard, LINE, 1, 0.4)
+	new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingTop = UDim.new(0, 10), PaddingRight = UDim.new(0, 12) }, goalCard)
+	text(goalCard, { Size = UDim2.new(1, 0, 0, 18), FontFace = BOLD, TextSize = 14, TextColor3 = ACCENT, Text = "TON BUT" })
+	text(goalCard, {
+		Position = UDim2.fromOffset(0, 22),
+		Size = UDim2.new(1, 0, 0, 72),
+		TextSize = 15,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		RichText = true,
+		LineHeight = 1.15,
+		Text = "<b>1.</b> Monte dans la navette verte : direction l'hôtel inondé.\n<b>2.</b> Remplis ton sac et trouve la <b>clé de chaque étage</b> pour grimper.\n<b>3.</b> Fuis par le toit avant l'eau, puis revends ton butin ici.",
+	})
 
 	---------------------------------------------------------------------------
 	-- Haut centre : minuteur ponctuel, aide du camp, messages
@@ -550,7 +567,15 @@ function Hud.start()
 		for i, it in data.bag do
 			local s = makeSlot(row, i)
 			fillSlot(s, it)
-			local hit = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 14 }, s.frame)
+			-- L'interface trie les ZIndex globalement : sans ce décalage, les cases
+			-- (ZIndex 1 à 3) passaient sous le panneau (11) et restaient invisibles.
+			s.frame.ZIndex += 12
+			for _, d in s.frame:GetDescendants() do
+				if d:IsA("GuiObject") then
+					d.ZIndex += 12
+				end
+			end
+			local hit = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 16 }, s.frame)
 			hit.MouseEnter:Connect(function()
 				s.pop.Scale = 1.08
 			end)
@@ -737,6 +762,15 @@ function Hud.start()
 			gaugeAlertUntil = os.clock() + 4
 		elseif data.type == "intro" then
 			titleCard("Expédition", B.HotelName, `Remplis ton sac et grimpe : l'eau monte dans {data.prep} s`, 3.5)
+			-- Caméra replacée derrière le joueur, tournée vers l'intérieur de l'hôtel
+			task.delay(0.15, function()
+				local char = player.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if root then
+					local cam = workspace.CurrentCamera
+					cam.CFrame = CFrame.lookAt(root.Position - root.CFrame.LookVector * 10 + Vector3.new(0, 4, 0), root.Position + root.CFrame.LookVector * 6)
+				end
+			end)
 		end
 	end)
 
@@ -747,8 +781,56 @@ function Hud.start()
 		return math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
 	end
 
+	-- Repères des objets d'objectif (clé, fusible, batterie) : seulement ceux de l'étage du
+	-- joueur ; visibles à travers les murs de près, puis de partout sur l'étage après un
+	-- moment passé à chercher (aide pour ne pas rester bloqué).
+	local HELP_AFTER = 40
+	local floorSince = os.clock()
+	player:GetAttributeChangedSignal("Floor"):Connect(function()
+		floorSince = os.clock()
+	end)
+	local nextMarkers = 0
+	local function updateMarkers(inRun: boolean, floor: number)
+		local now = os.clock()
+		if now < nextMarkers then
+			return
+		end
+		nextMarkers = now + 0.4
+		local help = now - floorSince > HELP_AFTER
+		for _, item in CollectionService:GetTagged("ObjectiveItem") do
+			local bb = item:FindFirstChild("Marker") :: BillboardGui?
+			if bb then
+				bb.Enabled = inRun and item:GetAttribute("Floor") == floor
+				bb.MaxDistance = if help then 1000 else 45
+			end
+		end
+		-- Butin noyé : une lueur douce de sa couleur de rareté traverse l'eau trouble,
+		-- pour qu'on sache qu'il y a quelque chose à aller chercher (au risque de se noyer).
+		local water = workspace:FindFirstChild("FloodWater") :: BasePart?
+		local waterTop = if water then water.Position.Y + water.Size.Y / 2 else -math.huge
+		for _, loot in CollectionService:GetTagged("Loot") do
+			if not loot:IsA("BasePart") then
+				continue
+			end
+			local ring = loot:FindFirstChild("RarityRing") :: BasePart?
+			local glow = loot:FindFirstChild("UnderwaterGlow") :: PointLight?
+			local under = loot.Position.Y < waterTop - 0.3
+			if under and not glow and ring then
+				glow = new("PointLight", { Name = "UnderwaterGlow", Color = ring.Color, Range = 9, Brightness = 1.6, Shadows = false }, loot)
+				ring:SetAttribute("DryTransparency", ring.Transparency)
+				ring.Transparency = 0.05
+			elseif not under and glow then
+				glow:Destroy()
+				if ring then
+					ring.Transparency = (ring:GetAttribute("DryTransparency") :: number?) or ring.Transparency
+				end
+			end
+		end
+	end
+
 	RunService.RenderStepped:Connect(function()
 		local inRun = player:GetAttribute("Status") == "active"
+		updateMarkers(inRun, (player:GetAttribute("Floor") :: number?) or 1)
 		local floor = (player:GetAttribute("Floor") :: number?) or 1
 		local phase = ReplicatedStorage:GetAttribute("Phase")
 		local endsAt = (ReplicatedStorage:GetAttribute("PhaseEndsAt") :: number?) or 0
@@ -767,6 +849,7 @@ function Hud.start()
 			objectiveLine.Text = `Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
 			objectiveLine.TextColor3 = DIM
 		end
+		goalCard.Visible = not inRun
 
 		-- Minuteur ponctuel
 		local pillMessage: string? = nil

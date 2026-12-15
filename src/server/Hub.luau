@@ -146,7 +146,7 @@ function Hub.build(): Model
 	Geo.part(lobby, "Shelf", Vector3.new(16, 0.3, 2), shopCF * CFrame.new(0, -0.5, 3.2), { Color = WOOD, Material = Enum.Material.Wood })
 	Geo.part(lobby, "Shelf", Vector3.new(16, 0.3, 2), shopCF * CFrame.new(0, 2, 3.2), { Color = WOOD, Material = Enum.Material.Wood })
 	-- Trouvailles exposées (les vrais modèles du butin)
-	local display = { "golden_toilet", "rgb_headset", "duck", "singing_fish", "viral_plush", "energy_can", "jewel" }
+	local display = { "golden_toilet", "rgb_headset", "snow_globe", "singing_fish", "viral_plush", "energy_can", "jewel" }
 	for k, id in display do
 		local m = ItemModels.build(id, Color3.new(1, 1, 1))
 		local shelfY = if k <= 4 then -0.35 else 2.15

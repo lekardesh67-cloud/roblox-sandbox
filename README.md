@@ -46,6 +46,8 @@ Le « Grand Hôtel Marée » a 6 niveaux et se remplit d'eau. On fouille, on rem
 
 Le hub est le camp de « Récup & Fils », installé sur le toit d'une tour engloutie.
 
+À l'arrivée, un menu d'accueil présente le jeu : choix de la carte (seul le Grand Hôtel Marée est jouable, une 2e carte est annoncée « bientôt ») et bouton « Commencer ». Au camp, un encart « Ton but » résume la partie en trois étapes.
+
 ### Level design
 
 - **Plan** : un couloir en anneau, des suites d'angle à deux entrées et des chambres communicantes. Des portes sont condamnées au hasard à chaque partie ; on peut les forcer en maintenant 3,5 s.
@@ -55,10 +57,11 @@ Le hub est le camp de « Récup & Fils », installé sur le toit d'une tour engl
   - 4e : zone effondrée.
   - 5e : salle de bal.
 - **Verrous d'étage** : tirés à chaque partie parmi `Floors[i].locks`.
-  - Passe-partout caché dans une pièce.
-  - Coupure de courant : trouver un fusible et le remettre dans le tableau électrique.
+  - Clé de l'étage cachée dans une pièce. L'objectif indique le type de pièce, et un repère « CLÉ » se voit à travers les murs de près, puis de partout sur l'étage après 40 s de recherche.
+  - Coupure de courant : trouver un fusible et le remettre dans le tableau électrique. Même aide que pour la clé.
   - Escalier effondré : trouver l'autre escalier.
 - **Toit** : la radio a besoin d'une batterie, cachée au 4e ou au 5e.
+- **Butin noyé** : l'eau est trouble mais laisse passer la lueur de rareté des objets submergés. On sait qu'il y a quelque chose à repêcher, au risque de manquer d'air.
 
 ### Modifier le jeu sans toucher au code
 
@@ -85,7 +88,7 @@ Le hub est le camp de « Récup & Fils », installé sur le toit d'une tour engl
   - `World.luau` : orage, ville engloutie, eau ;
   - `Geo.luau` : primitives communes.
 - Les systèmes retrouvent les points clés par **tags** : `HotelStart`, `LootSpawn`, `FirstItem`, `MidExit`, `Radio`, `Helipad`, `DoorSlot`, `StairGate`, `FloorLight`, `LobbySpawn`, `LobbyStart`, `ShopCounter`.
-- `src/client/Hud.luau` : interface (étage, objectif, sac, oxygène, boutique, bilan). `src/client/Ambience.luau` : pluie, éclairs, lumières qui grésillent, vue sous l'eau, étalonnage par étage.
+- `src/client/MainMenu.luau` : menu d'accueil. `src/client/Hud.luau` : interface (étage, objectif, repères d'objectif, sac, oxygène, boutique, bilan). `src/client/Ambience.luau` : pluie, éclairs, lumières qui grésillent, vue sous l'eau, étalonnage par étage.
 
 ⚠️ Si `Workspace.Hotel` ou `Workspace.Lobby` existe déjà dans la place, il est réutilisé tel quel. Après une modification de la configuration, supprime `Hotel`, `Lobby`, `SunkenCity` et `FloodWater` dans Studio pour que le générateur les reconstruise.
 

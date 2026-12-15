@@ -133,10 +133,11 @@ local function humanoidOf(player: Player): Humanoid?
 	return if char then char:FindFirstChildOfClass("Humanoid") else nil
 end
 
-local function teleport(player: Player, position: Vector3)
+local function teleport(player: Player, position: Vector3, look: Vector3?)
 	local char = player.Character
 	if char then
-		char:PivotTo(CFrame.new(position + Vector3.new(0, 3, 0)))
+		local at = position + Vector3.new(0, 3, 0)
+		char:PivotTo(if look and look.Magnitude > 0 then CFrame.lookAt(at, at + look) else CFrame.new(at))
 	end
 end
 
@@ -392,6 +393,23 @@ function Expedition.start()
 	end)
 
 	local start = CollectionService:GetTagged("HotelStart")[1] :: BasePart
+	-- Regard d'arrivée : vers l'intérieur de l'hôtel (pas vers la porte de sortie)
+	local lookX, lookZ = start:GetAttribute("LookX") :: number?, start:GetAttribute("LookZ") :: number?
+	local look = Vector3.new(0, 0, -1)
+	if lookX and lookZ then
+		look = Vector3.new(lookX, 0, lookZ)
+	else
+		-- Hôtel généré avant l'ajout de l'attribut : on vise le centre du bâtiment
+		local hotel = workspace:FindFirstChild("Hotel")
+		if hotel and hotel:IsA("Model") then
+			local toCenter = hotel:GetBoundingBox().Position - start.Position
+			toCenter = Vector3.new(toCenter.X, 0, toCenter.Z)
+			if toCenter.Magnitude > 1 then
+				look = toCenter.Unit
+			end
+		end
+	end
+	local side = Vector3.new(-look.Z, 0, look.X)
 	for i, player in participants do
 		local s = states[player]
 		s.status = "active"
@@ -404,7 +422,7 @@ function Expedition.start()
 		player:SetAttribute("Floor", 1)
 		Survival.begin(player)
 		syncPlayer(player)
-		teleport(player, start.Position + Vector3.new(0, 0, (i - 2.5) * 3))
+		teleport(player, start.Position + side * ((i - 2.5) * 3), look)
 	end
 
 	setPhase("Prep", Tuning.Water.PrepTime)

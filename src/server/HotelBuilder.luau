@@ -691,7 +691,8 @@ local function buildLevel(i: number): Folder
 			elseif entranceId == room.id then
 				Geo.lbox(level, f, "EntranceFloor", 0, 0, y, f.W, f.D, y + 0.08, { Color = MARBLE, Material = Enum.Material.Marble })
 				Geo.lbox(level, f, "RedCarpet", f.W / 2 - 3, 0, y + 0.08, f.W / 2 + 3, f.D - 1, y + 0.12, { Color = Color3.fromRGB(150, 20, 30), Material = Enum.Material.Fabric })
-				Geo.marker(level, "HotelStart", "HotelStart", f.toWorld(f.W / 2, f.D - 8, y + 3))
+				-- Regard vers l'intérieur de l'hôtel (et non vers la porte de sortie)
+					Geo.marker(level, "HotelStart", "HotelStart", f.toWorld(f.W / 2, f.D - 8, y + 3), { LookX = -f.dirIn.X, LookZ = -f.dirIn.Z })
 				Geo.plate(level, "Welcome", f.toWorld(f.W / 2, 0.6, y + 10.5), f.dirIn, Vector2.new(12, 1.6), "BIENVENUE", Color3.fromRGB(255, 215, 140))
 			else
 				spots = Decor.storage(level, f, y, theme, rng)
