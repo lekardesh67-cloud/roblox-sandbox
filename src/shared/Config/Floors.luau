@@ -12,6 +12,7 @@ export type Theme = {
 	carpet: Color3,
 	light: Color3,
 	lightBrightness: number,
+	lightsOn: number, -- part des plafonniers encore alimentés (0 à 1)
 }
 
 export type FloorDef = {
@@ -24,7 +25,7 @@ export type FloorDef = {
 	debris: boolean?,
 	center: ("hall" | "mezzanine" | "spa" | "ruins" | "ballroom")?, -- cœur d'étage (zone centrale)
 	locks: { string }?, -- verrous possibles pour monter : "key", "fuse", "rubble" (tirés au hasard)
-	grade: { tint: Color3, brightness: number, saturation: number }?, -- étalonnage client sur cet étage
+	grade: { tint: Color3, brightness: number, saturation: number, contrast: number?, fog: number? }?, -- étalonnage client sur cet étage (fog : densité du brouillard intérieur)
 	lockedDoors: number,
 	theme: Theme?,
 	lootCount: number,
@@ -38,6 +39,7 @@ local Floors: { FloorDef } = {
 		rooms = true,
 		center = "hall",
 		locks = { "key", "fuse" },
+		grade = { tint = Color3.fromRGB(255, 228, 195), brightness = -0.02, saturation = -0.25, contrast = 0.12, fog = 0.42 },
 		stairsUp = { "cE", "cN" },
 		lockedDoors = 2,
 		theme = {
@@ -46,7 +48,8 @@ local Floors: { FloorDef } = {
 			floor = Color3.fromRGB(150, 110, 80),
 			carpet = Color3.fromRGB(130, 30, 40),
 			light = Color3.fromRGB(255, 214, 160),
-			lightBrightness = 1.4,
+			lightBrightness = 1.1,
+			lightsOn = 0.45,
 		},
 		lootCount = 5,
 		lootPerExtraPlayer = 2,
@@ -57,6 +60,7 @@ local Floors: { FloorDef } = {
 		rooms = true,
 		center = "mezzanine",
 		locks = { "key", "fuse", "rubble" },
+		grade = { tint = Color3.fromRGB(200, 215, 255), brightness = -0.03, saturation = -0.35, contrast = 0.15, fog = 0.45 },
 		stairsUp = { "cW", "cS" },
 		bridge = true,
 		lockedDoors = 3,
@@ -66,7 +70,8 @@ local Floors: { FloorDef } = {
 			floor = Color3.fromRGB(120, 90, 70),
 			carpet = Color3.fromRGB(40, 70, 110),
 			light = Color3.fromRGB(255, 220, 180),
-			lightBrightness = 1.2,
+			lightBrightness = 0.9,
+			lightsOn = 0.3,
 		},
 		lootCount = 6,
 		lootPerExtraPlayer = 2,
@@ -77,7 +82,7 @@ local Floors: { FloorDef } = {
 		rooms = true,
 		center = "spa",
 		locks = { "key", "fuse" },
-		grade = { tint = Color3.fromRGB(225, 245, 245), brightness = 0, saturation = 0 },
+		grade = { tint = Color3.fromRGB(185, 245, 240), brightness = -0.02, saturation = -0.2, contrast = 0.14, fog = 0.48 },
 		stairsUp = { "cE" },
 		exit = "mid",
 		commitWarning = true,
@@ -88,7 +93,8 @@ local Floors: { FloorDef } = {
 			floor = Color3.fromRGB(130, 100, 70),
 			carpet = Color3.fromRGB(48, 78, 62),
 			light = Color3.fromRGB(255, 225, 170),
-			lightBrightness = 1.1,
+			lightBrightness = 0.8,
+			lightsOn = 0.3,
 		},
 		lootCount = 6,
 		lootPerExtraPlayer = 2,
@@ -99,7 +105,7 @@ local Floors: { FloorDef } = {
 		rooms = true,
 		center = "ruins",
 		locks = { "fuse", "key", "rubble" },
-		grade = { tint = Color3.fromRGB(255, 205, 200), brightness = -0.05, saturation = -0.25 },
+		grade = { tint = Color3.fromRGB(255, 175, 165), brightness = -0.05, saturation = -0.4, contrast = 0.25, fog = 0.55 },
 		stairsUp = { "cN", "cW" },
 		debris = true,
 		lockedDoors = 4,
@@ -110,6 +116,7 @@ local Floors: { FloorDef } = {
 			carpet = Color3.fromRGB(70, 40, 70),
 			light = Color3.fromRGB(200, 220, 255),
 			lightBrightness = 0.6,
+			lightsOn = 0.12,
 		},
 		lootCount = 7,
 		lootPerExtraPlayer = 2,
@@ -120,7 +127,7 @@ local Floors: { FloorDef } = {
 		rooms = true,
 		center = "ballroom",
 		locks = { "key", "rubble" },
-		grade = { tint = Color3.fromRGB(255, 240, 215), brightness = 0, saturation = 0.08 },
+		grade = { tint = Color3.fromRGB(255, 220, 170), brightness = -0.02, saturation = -0.12, contrast = 0.16, fog = 0.44 },
 		stairsUp = { "cE", "cS" },
 		lockedDoors = 3,
 		theme = {
@@ -129,7 +136,8 @@ local Floors: { FloorDef } = {
 			floor = Color3.fromRGB(200, 190, 175),
 			carpet = Color3.fromRGB(150, 110, 40),
 			light = Color3.fromRGB(255, 230, 190),
-			lightBrightness = 1.3,
+			lightBrightness = 1,
+			lightsOn = 0.35,
 		},
 		lootCount = 7,
 		lootPerExtraPlayer = 2,

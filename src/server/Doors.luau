@@ -11,6 +11,7 @@ local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local B = require(Config:WaitForChild("Building"))
 local Floors = require(Config:WaitForChild("Floors"))
 local Geo = require(script.Parent:WaitForChild("Geo"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local Doors = {}
 
@@ -119,12 +120,14 @@ local function barricade(slot: BasePart, onBroken: ((Player) -> ())?)
 		if not model.Parent then
 			return
 		end
+		Sfx.at("PlanksRip", door.Position)
 		model:Destroy()
 		if onBroken then
 			onBroken(player)
 		end
 	end)
 	model.Parent = folder
+	Geo.cleanZFighting(model)
 end
 
 function Doors.clear()

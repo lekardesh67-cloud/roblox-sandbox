@@ -165,6 +165,20 @@ function Loot.setup(pickupHandler: (Player, BasePart) -> ())
 		f.Parent = workspace
 	end
 	folder = f :: Folder
+	-- Modèles de référence pour l'interface (cases du sac), un par objet du catalogue.
+	ItemModels.preload()
+	local templates = ReplicatedStorage:FindFirstChild("ItemTemplates")
+	if not templates then
+		templates = Instance.new("Folder")
+		templates.Name = "ItemTemplates"
+		for _, def in Items.List do
+			local style = Items.Rarities[def.rarity] or Items.Rarities.Common
+			local m = ItemModels.build(def.id, style.color)
+			m.Name = def.id
+			m.Parent = templates
+		end
+		templates.Parent = ReplicatedStorage
+	end
 end
 
 function Loot.clear()

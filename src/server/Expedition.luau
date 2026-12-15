@@ -21,11 +21,13 @@ local Tuning = require(Config:WaitForChild("Tuning"))
 local B = require(Config:WaitForChild("Building"))
 local Net = require(Shared:WaitForChild("Net"))
 
+local Gear = require(script.Parent:WaitForChild("Gear"))
 local Doors = require(script.Parent:WaitForChild("Doors"))
 local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Loot = require(script.Parent:WaitForChild("Loot"))
 local Objectives = require(script.Parent:WaitForChild("Objectives"))
 local Profile = require(script.Parent:WaitForChild("Profile"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
 local World = require(script.Parent:WaitForChild("World"))
 
@@ -58,6 +60,7 @@ local roofState = "Idle" -- Idle | Calling | Open | Closed
 local roofTimer = 0
 local water: Part
 local runId = 0
+local waterFloor = 1 -- dernier étage atteint par l'eau (pour les grondements)
 
 local WATER_BASE = layout.floorY(1) + Tuning.Water.StartOffset
 local WATER_RATE = B.FloorHeight / Tuning.Water.SecondsPerFloor
@@ -243,6 +246,10 @@ function Expedition.callRadio(player: Player)
 		return
 	end
 	setRoof("Calling", Tuning.Extraction.RoofWaitTime)
+	local radio = CollectionService:GetTagged("Radio")[1] :: BasePart?
+	if radio then
+		Sfx.at("RadioStatic", radio.Position)
+	end
 	roofTimer = Tuning.Extraction.RoofWaitTime
 	say(nil, `{player.DisplayName} a appelé les secours ! Hélicoptère dans {Tuning.Extraction.RoofWaitTime} s`, "warn")
 end
@@ -274,7 +281,7 @@ local function onPickup(player: Player, part: BasePart)
 		part:Destroy()
 		table.insert(s.bag, item)
 		syncPlayer(player)
-		say(player, `+ {item.name} ({item.value} cr)`, "good")
+		Sfx.event(player, { type = "pickup", id = item.id, name = item.name, value = item.value, rarity = item.rarity })
 	else
 		pendingReplace[player] = part
 		chooseReplace:FireClient(player, { bag = s.bag, item = item })
@@ -390,12 +397,15 @@ function Expedition.start()
 	end
 
 	setPhase("Prep", Tuning.Water.PrepTime)
-	say(nil, `L'eau monte dans {Tuning.Water.PrepTime} s. Fouille et grimpe !`, "warn")
+	waterFloor = 1
+	Sfx.event(nil, { type = "intro", prep = Tuning.Water.PrepTime, players = #participants })
 	local myRun = runId
 	task.delay(Tuning.Water.PrepTime, function()
 		if runId == myRun and phase == "Prep" then
 			riseStart = os.clock()
 			setPhase("Rising")
+			Sfx.all("StructureCrack", 0.8)
+			Sfx.event(nil, { type = "rising" })
 		end
 	end)
 end
@@ -433,6 +443,12 @@ local function step(dt: number)
 	local wy = waterY()
 	water.Position = Vector3.new(water.Position.X, wy - water.Size.Y / 2, water.Position.Z)
 	ReplicatedStorage:SetAttribute("WaterY", wy)
+	local wf = layout.floorAt(wy)
+	if wf > waterFloor then
+		waterFloor = wf
+		Sfx.all("MetalGroan")
+		Sfx.event(nil, { type = "water", floor = wf })
+	end
 
 	for player, s in states do
 		if s.status ~= "active" then
@@ -464,12 +480,8 @@ local function step(dt: number)
 				player:SetAttribute("BestFloor", floor)
 				Profile.markDirty(player)
 			end
-			local objective = ReplicatedStorage:GetAttribute(`Objective_{floor}`)
-			if objective then
-				say(player, objective, "warn")
-			end
 			local def = Floors[floor]
-			say(player, `Étage {floor} · {def.name}`, "info")
+			Sfx.event(player, { type = "floor", floor = floor, name = def.name, objective = ReplicatedStorage:GetAttribute(`Objective_{floor}`) })
 		end
 
 		-- Eau : ralentissement et oxygène.
@@ -496,6 +508,10 @@ local function step(dt: number)
 		if roofState == "Calling" and roofTimer <= 0 then
 			setRoof("Open", Tuning.Extraction.RoofOpenTime)
 			roofTimer = Tuning.Extraction.RoofOpenTime
+			local pad = CollectionService:GetTagged("Helipad")[1] :: BasePart?
+			if pad then
+				Sfx.at("Helicopter", pad.Position + Vector3.new(0, 20, 0))
+			end
 			say(nil, "L'hélicoptère est là ! Monte dans la zone éclairée !", "warn")
 		elseif roofState == "Open" then
 			for player, s in states do
@@ -613,6 +629,7 @@ function Expedition.init()
 	ReplicatedStorage:SetAttribute("FloorHeight", B.FloorHeight)
 	ReplicatedStorage:SetAttribute("FloorBaseY", layout.floorY(1))
 
+	Gear.init()
 	Loot.setup(onPickup)
 	Objectives.init(say)
 	Profile.init()

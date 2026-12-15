@@ -14,6 +14,9 @@ Net.Names = {
 	ReplaceChoice = "ReplaceChoice", -- client -> serveur : index choisi (ou nil pour annuler)
 	OpenShop = "OpenShop", -- serveur -> client : ouvrir le Comptoir de Récup
 	BuyUpgrade = "BuyUpgrade", -- client -> serveur : id de l'amélioration à acheter
+	Sfx = "Sfx", -- serveur -> clients : son d'événement (clé Config.Sounds, position?, volume?)
+	Event = "Event", -- serveur -> client : événement de jeu pour l'interface { type, ... }
+	Flashlight = "Flashlight", -- client -> serveur : lampe allumée ou éteinte (visible des autres)
 }
 
 function Net.get(name: string): RemoteEvent

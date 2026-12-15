@@ -151,14 +151,19 @@ local function buildSpa(parent: Instance, a: { number }, y: number, height: numb
 	Geo.light(stove, Color3.fromRGB(255, 120, 60), 1.8, 10)
 	Geo.plate(parent, "SaunaSign", Vector3.new(sx0 + 7, fy + 6.5, sz0 - 0.1), Vector3.new(0, 0, -1), Vector2.new(4, 1), "SAUNA 90°", Color3.fromRGB(255, 170, 90), Color3.fromRGB(110, 70, 40))
 	table.insert(spots, Vector3.new((sx0 + sx1) / 2, fy + 2.4, sz1 - 1.8))
-	-- Palmiers en pot aux angles
+	-- Palmiers en pot aux angles : palmes déployées vers la pièce, jamais dans les murs
+	local acx, acz = (a[1] + a[3]) / 2, (a[2] + a[4]) / 2
 	for _, p in { Vector3.new(a[1] + 2.5, fy, a[2] + 2.5), Vector3.new(a[3] - 2.5, fy, a[4] - 2.5), Vector3.new(a[1] + 2.5, fy, a[4] - 2.5) } do
 		Geo.cylinder(parent, "Pot", p + Vector3.new(0, 1, 0), 1.2, 2, { Color = WHITE, Material = Enum.Material.Marble })
+		Geo.cylinder(parent, "Soil", p + Vector3.new(0, 1.98, 0), 1.05, 0.1, { Color = Color3.fromRGB(60, 42, 30), Material = Enum.Material.Ground })
 		Geo.box(parent, "Trunk", p + Vector3.new(-0.3, 2, -0.3), p + Vector3.new(0.3, 7, 0.3), { Color = Color3.fromRGB(120, 90, 60), Material = Enum.Material.Wood })
-		for k = 0, 4 do
-			local ang = k / 5 * math.pi * 2
-			Geo.part(parent, "Frond", Vector3.new(0.6, 0.2, 4.5), CFrame.new(p + Vector3.new(0, 7.2, 0)) * CFrame.Angles(0, ang, 0) * CFrame.Angles(math.rad(-25), 0, 0) * CFrame.new(0, 0, -2), {
-				Color = Color3.fromRGB(50, 140, 70),
+		local top = p + Vector3.new(0, 7.1, 0)
+		local toCenter = Vector3.new(acx - p.X, 0, acz - p.Z).Unit
+		for k = -2, 2 do
+			local dir = CFrame.Angles(0, math.rad(k * 22), 0):VectorToWorldSpace(toCenter)
+			local droop = if k == 0 then -12 else -24
+			Geo.part(parent, "Frond", Vector3.new(0.7, 0.15, 3.6), CFrame.lookAt(top, top + dir) * CFrame.Angles(math.rad(droop), 0, 0) * CFrame.new(0, 0, -1.7), {
+				Color = Color3.fromRGB(50, 130, 65),
 				Material = Enum.Material.Grass,
 				CanCollide = false,
 			})
@@ -309,8 +314,9 @@ local function buildBallroom(parent: Instance, a: { number }, y: number, height:
 		Geo.box(parent, "StageStep", Vector3.new(ne[1] + 2 + k * 0.01, fy, ne[2] + 1.6 - k * 0), Vector3.new(ne[1] + 8, fy + 0.9, ne[2] + 3), { Color = Color3.fromRGB(60, 35, 25), Material = Enum.Material.Wood })
 	end
 	Geo.box(parent, "Curtain", Vector3.new(ne[1] + 2, fy + 1.8, ne[4] - 0.8), Vector3.new(ne[3], y + height - 0.5, ne[4]), { Color = Color3.fromRGB(140, 20, 35), Material = Enum.Material.Fabric })
-	Geo.box(parent, "Piano", Vector3.new(ne[3] - 9, fy + 1.8, ne[2] + 5), Vector3.new(ne[3] - 3, fy + 5, ne[2] + 9), { Color = Color3.fromRGB(12, 12, 14), Reflectance = 0.2 })
-	Geo.box(parent, "PianoKeys", Vector3.new(ne[3] - 8.8, fy + 4, ne[2] + 4.5), Vector3.new(ne[3] - 3.2, fy + 4.2, ne[2] + 5), { Color = WHITE })
+	-- Piano à queue de profil sur la scène, clavier tourné vers le micro (ouest)
+	local pianoPos = Vector3.new(ne[3] - 9.5, fy + 1.8, ne[2] + 8.5)
+	Decor.grandPiano(parent, CFrame.lookAt(pianoPos, pianoPos + Vector3.new(-1, 0, 0)))
 	Geo.box(parent, "Microphone", Vector3.new(ne[1] + 6, fy + 1.8, ne[2] + 6), Vector3.new(ne[1] + 6.2, fy + 6.5, ne[2] + 6.2), { Color = Color3.fromRGB(200, 200, 205), Material = Enum.Material.Metal })
 	local spotlight = Geo.box(parent, "StageLight", Vector3.new(ne[1] + 8, y + height - 1, ne[2] + 6), Vector3.new(ne[1] + 9, y + height - 0.4, ne[2] + 7), { Color = Color3.fromRGB(255, 220, 170), Material = Enum.Material.Neon, CanCollide = false }) :: Part
 	local sl = Instance.new("SpotLight")
@@ -320,7 +326,7 @@ local function buildBallroom(parent: Instance, a: { number }, y: number, height:
 	sl.Brightness = 2
 	sl.Color = Color3.fromRGB(255, 200, 150)
 	sl.Parent = spotlight
-	table.insert(spots, Vector3.new(ne[3] - 6, fy + 5.9, ne[2] + 7))
+	table.insert(spots, Vector3.new(ne[3] - 11.7, fy + 4.4, ne[2] + 8.5)) -- sur le banc du piano
 	table.insert(spots, Vector3.new(ne[1] + 5, fy + 2.6, ne[4] - 3))
 	-- Tables rondes dans les trois autres quarts
 	for _, k in { 1, 2, 3 } do

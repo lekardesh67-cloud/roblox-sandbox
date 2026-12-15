@@ -92,6 +92,56 @@ local Builders: { [string]: (add: Add) -> () } = {
 	end,
 }
 
+-- Modèles texturés (Config.ItemMeshes) : chargés une fois, puis clonés.
+local AssetService = game:GetService("AssetService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ItemMeshes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("ItemMeshes"))
+
+local meshCache: { [string]: MeshPart | false } = {}
+
+local function meshTemplate(id: string): MeshPart?
+	local cached = meshCache[id]
+	if cached ~= nil then
+		return cached or nil
+	end
+	local def = ItemMeshes[id]
+	if not def then
+		meshCache[id] = false
+		return nil
+	end
+	local ok, part = pcall(function()
+		return AssetService:CreateMeshPartAsync(Content.fromUri(`rbxassetid://{def.mesh}`), {
+			CollisionFidelity = Enum.CollisionFidelity.Box,
+			RenderFidelity = Enum.RenderFidelity.Automatic,
+		})
+	end)
+	if not ok or not part then
+		warn(`[ItemModels] modèle {id} indisponible, repli sur les pièces : {part}`)
+		meshCache[id] = false
+		return nil
+	end
+	local mp = part :: MeshPart
+	mp.TextureID = `rbxassetid://{def.texture}`
+	local s = mp.Size
+	local k = def.size / math.max(s.X, s.Y, s.Z)
+	mp.Size = s * k
+	mp.Anchored = true
+	mp.CanCollide = false
+	mp.CanQuery = false
+	mp.CanTouch = false
+	mp.CastShadow = true
+	mp.Name = "Mesh"
+	meshCache[id] = mp
+	return mp
+end
+
+-- Précharge tous les modèles (appelé au démarrage du serveur, avant la première partie).
+function ItemModels.preload()
+	for id in ItemMeshes do
+		meshTemplate(id)
+	end
+end
+
 -- Construit le modèle d'un objet ; renvoie un Model dont le pivot est à l'origine locale.
 function ItemModels.build(id: string, rarityColor: Color3): Model
 	local model = Instance.new("Model")
@@ -113,6 +163,14 @@ function ItemModels.build(id: string, rarityColor: Color3): Model
 		end
 		p.Parent = model
 		return p
+	end
+	local mesh = meshTemplate(id)
+	if mesh then
+		local p = mesh:Clone()
+		p.CFrame = CFrame.new(0, p.Size.Y / 2, 0)
+		p.Parent = model
+		model.WorldPivot = CFrame.new()
+		return model
 	end
 	local builder = Builders[id]
 	if builder then

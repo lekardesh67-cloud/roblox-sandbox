@@ -22,43 +22,46 @@ local function ensure<T>(parent: Instance, className: string, name: string): T
 end
 
 function World.setupLighting()
-	Lighting.ClockTime = 17.9
+	-- Nuit d'orage : l'extérieur reste lisible (lune, ville), l'intérieur est noir
+	-- hors des rares lampes encore alimentées. La lampe torche fait le reste.
+	Lighting.ClockTime = 0.4
 	Lighting.GeographicLatitude = 30
-	Lighting.Brightness = 1.6
-	Lighting.Ambient = Color3.fromRGB(38, 40, 52)
-	Lighting.OutdoorAmbient = Color3.fromRGB(95, 100, 120)
-	Lighting.ColorShift_Top = Color3.fromRGB(255, 200, 160)
-	Lighting.EnvironmentDiffuseScale = 0.6
-	Lighting.EnvironmentSpecularScale = 0.8
+	Lighting.Brightness = 1.2
+	Lighting.Ambient = Color3.fromRGB(7, 8, 12)
+	Lighting.OutdoorAmbient = Color3.fromRGB(58, 66, 88)
+	Lighting.ColorShift_Top = Color3.fromRGB(150, 170, 220)
+	Lighting.ColorShift_Bottom = Color3.fromRGB(0, 0, 0)
+	Lighting.EnvironmentDiffuseScale = 0.25
+	Lighting.EnvironmentSpecularScale = 0.7
 	Lighting.GlobalShadows = true
-	Lighting.ExposureCompensation = -0.15
+	Lighting.ExposureCompensation = 0.1
 
 	local atmo = ensure(Lighting, "Atmosphere", "StormAtmosphere") :: Atmosphere
-	atmo.Density = 0.36
-	atmo.Offset = 0.15
-	atmo.Color = Color3.fromRGB(150, 158, 178)
-	atmo.Decay = Color3.fromRGB(92, 98, 120)
-	atmo.Glare = 0.2
-	atmo.Haze = 1.8
+	atmo.Density = 0.4
+	atmo.Offset = 0.05
+	atmo.Color = Color3.fromRGB(44, 50, 64)
+	atmo.Decay = Color3.fromRGB(22, 26, 36)
+	atmo.Glare = 0
+	atmo.Haze = 1.6
 
 	local clouds = ensure(workspace.Terrain, "Clouds", "StormClouds") :: Clouds
-	clouds.Cover = 0.82
-	clouds.Density = 0.75
-	clouds.Color = Color3.fromRGB(110, 112, 125)
+	clouds.Cover = 0.88
+	clouds.Density = 0.85
+	clouds.Color = Color3.fromRGB(58, 62, 76)
 
 	local cc = ensure(Lighting, "ColorCorrectionEffect", "Grade") :: ColorCorrectionEffect
-	cc.Contrast = 0.12
-	cc.Saturation = -0.08
-	cc.TintColor = Color3.fromRGB(235, 238, 255)
+	cc.Contrast = 0.16
+	cc.Saturation = -0.18
+	cc.Brightness = 0
+	cc.TintColor = Color3.fromRGB(220, 228, 248)
 
 	local bloom = ensure(Lighting, "BloomEffect", "Glow") :: BloomEffect
-	bloom.Intensity = 0.5
-	bloom.Size = 28
-	bloom.Threshold = 1.3
+	bloom.Intensity = 0.85
+	bloom.Size = 30
+	bloom.Threshold = 0.9
 
 	local rays = ensure(Lighting, "SunRaysEffect", "Rays") :: SunRaysEffect
-	rays.Intensity = 0.04
-	rays.Spread = 0.6
+	rays.Enabled = false
 end
 
 -- Silhouettes d'immeubles à moitié engloutis, fenêtres éclairées au hasard.

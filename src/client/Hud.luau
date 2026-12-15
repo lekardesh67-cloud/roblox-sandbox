@@ -1,33 +1,48 @@
 --!strict
--- Interface joueur du lot 1 : état de l'expédition, sac, oxygène, messages,
--- choix de remplacement quand le sac est plein, bilan de fin.
--- Tout est construit en code (tailles relatives) pour rester lisible sur mobile.
+-- Interface épurée : rien de permanent au centre de l'écran.
+--   Haut gauche : étage et objectif.      Gauche : jauge d'eau verticale (étages, eau, toi).
+--   Bas centre : sac en cases (modèle 3D de chaque objet, valeur, rareté).
+--   Messages brefs qui s'effacent, cartes de titre (entrée dans l'hôtel, nouvel étage),
+--   fenêtres : sac plein, boutique, bilan animé.
+-- Tailles en pixels sur une base 1080p, mises à l'échelle de l'écran par un UIScale.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = Shared:WaitForChild("Config")
+local B = require(Config:WaitForChild("Building"))
 local Floors = require(Config:WaitForChild("Floors"))
 local Items = require(Config:WaitForChild("Items"))
 local Tuning = require(Config:WaitForChild("Tuning"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
 local Net = require(Shared:WaitForChild("Net"))
 
+local Audio = require(script.Parent:WaitForChild("Audio"))
+local Controls = require(script.Parent:WaitForChild("Controls"))
+
 local player = Players.LocalPlayer
 
 local Hud = {}
 
-local DARK = Color3.fromRGB(18, 20, 28)
-local TEXT = Color3.fromRGB(240, 240, 245)
-local KIND_COLORS = {
-	info = Color3.fromRGB(70, 90, 130),
-	good = Color3.fromRGB(40, 140, 80),
-	warn = Color3.fromRGB(190, 120, 30),
-	bad = Color3.fromRGB(170, 50, 50),
-}
+local PANEL = Color3.fromRGB(12, 13, 18)
+local LINE = Color3.fromRGB(70, 74, 88)
+local TEXT = Color3.fromRGB(236, 237, 242)
+local DIM = Color3.fromRGB(150, 156, 172)
+local ACCENT = Color3.fromRGB(255, 196, 90)
+local WATER = Color3.fromRGB(55, 140, 215)
+local DANGER = Color3.fromRGB(235, 72, 60)
+local GOOD = Color3.fromRGB(110, 220, 140)
+local KIND_COLORS = { info = Color3.fromRGB(120, 150, 210), good = GOOD, warn = ACCENT, bad = DANGER }
+
+local FAMILY = "rbxasset://fonts/families/GothamSSm.json"
+local MEDIUM = Font.new(FAMILY, Enum.FontWeight.Medium)
+local BOLD = Font.new(FAMILY, Enum.FontWeight.Bold)
+local HEAVY = Font.new(FAMILY, Enum.FontWeight.Heavy)
 
 local function new(className: string, props: { [string]: any }, parent: Instance?): any
 	local inst = Instance.new(className)
@@ -40,364 +55,780 @@ local function new(className: string, props: { [string]: any }, parent: Instance
 	return inst
 end
 
-local function round(inst: Instance, px: number?)
-	new("UICorner", { CornerRadius = UDim.new(0, px or 10) }, inst)
+local function corner(inst: Instance, px: number)
+	new("UICorner", { CornerRadius = UDim.new(0, px) }, inst)
 end
 
-local function label(parent: Instance, props: { [string]: any }): TextLabel
+local function stroke(inst: Instance, color: Color3, thickness: number, transparency: number?): UIStroke
+	return new("UIStroke", { Color = color, Thickness = thickness, Transparency = transparency or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, inst)
+end
+
+local function text(parent: Instance, props: { [string]: any }): TextLabel
 	local l = new("TextLabel", {
 		BackgroundTransparency = 1,
 		TextColor3 = TEXT,
-		Font = Enum.Font.GothamBold,
-		TextScaled = true,
+		FontFace = MEDIUM,
+		TextSize = 16,
 		TextXAlignment = Enum.TextXAlignment.Left,
-	}, parent)
+		TextStrokeTransparency = 0.75,
+		TextStrokeColor3 = Color3.new(0, 0, 0),
+	})
 	for k, v in props do
 		(l :: any)[k] = v
 	end
-	new("UITextSizeConstraint", { MaxTextSize = 26, MinTextSize = 10 }, l)
+	l.Parent = parent
 	return l
+end
+
+local function button(parent: Instance, label: string, color: Color3, props: { [string]: any }?): TextButton
+	local b = new("TextButton", {
+		BackgroundColor3 = color,
+		TextColor3 = TEXT,
+		FontFace = BOLD,
+		TextSize = 18,
+		Text = label,
+		AutoButtonColor = true,
+	})
+	for k, v in props or {} do
+		(b :: any)[k] = v
+	end
+	corner(b, 8)
+	b.Parent = parent
+	b.Activated:Connect(function()
+		Audio.play("UIClick")
+	end)
+	return b
+end
+
+local function fade(inst: GuiObject, visible: boolean, duration: number?)
+	local info = TweenInfo.new(duration or 0.35)
+	for _, d in { inst, table.unpack(inst:GetDescendants()) } do
+		local goal: { [string]: number } = {}
+		if d:IsA("TextLabel") or d:IsA("TextButton") then
+			goal.TextTransparency = if visible then 0 else 1
+			goal.TextStrokeTransparency = if visible then 0.75 else 1
+		end
+		if d:IsA("UIStroke") then
+			goal.Transparency = if visible then 0 else 1
+		end
+		if next(goal) then
+			TweenService:Create(d, info, goal):Play()
+		end
+	end
+end
+
+-- Majuscules avec accents (string.upper ignore les lettres accentuées en UTF-8).
+local ACCENTS = { ["é"] = "É", ["è"] = "È", ["ê"] = "Ê", ["ë"] = "Ë", ["à"] = "À", ["â"] = "Â", ["î"] = "Î", ["ï"] = "Ï", ["ô"] = "Ô", ["ù"] = "Ù", ["û"] = "Û", ["ü"] = "Ü", ["ç"] = "Ç" }
+local function upper(s: string): string
+	local out = string.upper(s)
+	for lower, up in ACCENTS do
+		out = string.gsub(out, lower, up)
+	end
+	return out
+end
+
+-- Contenu d'un sac : liste { id, name, rarity, value }.
+local function bagItems(): { any }
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("BagJson") or "[]")
+	return if ok and type(data) == "table" then data else {}
+end
+
+-- Vignette 3D d'un objet (modèle de référence publié par le serveur).
+local function itemViewport(parent: Instance, id: string): ViewportFrame
+	local vp = new("ViewportFrame", {
+		Size = UDim2.new(1, -8, 1, -8),
+		Position = UDim2.fromOffset(4, 4),
+		BackgroundTransparency = 1,
+		Ambient = Color3.fromRGB(175, 175, 185),
+		LightColor = Color3.fromRGB(255, 245, 230),
+		LightDirection = Vector3.new(-0.6, -1, -0.8),
+	}, parent)
+	local templates = ReplicatedStorage:FindFirstChild("ItemTemplates")
+	local template = templates and templates:FindFirstChild(id)
+	if template and template:IsA("Model") then
+		local m = template:Clone()
+		m:PivotTo(CFrame.Angles(0, math.rad(-30), 0))
+		m.Parent = vp
+		local cf, size = m:GetBoundingBox()
+		local cam = new("Camera", { FieldOfView = 30 }, vp)
+		local dist = math.max(size.X, size.Y, size.Z) * 2.2
+		cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0.35, -1).Unit * dist, cf.Position)
+		vp.CurrentCamera = cam
+	end
+	return vp
 end
 
 function Hud.start()
 	local gui = new("ScreenGui", { Name = "ExpeditionHud", ResetOnSpawn = false, IgnoreGuiInset = false }, player:WaitForChild("PlayerGui"))
+	-- Cadre « virtuel » : fait 1/échelle de l'écran, puis l'UIScale le ramène à la taille de
+	-- l'écran. Les enfants travaillent en pixels d'une base 860 px de haut.
+	local canvas = new("Frame", { Name = "Canvas", BackgroundTransparency = 1 }, gui)
+	local scale = new("UIScale", {}, canvas)
+	local function rescale()
+		local vy = workspace.CurrentCamera.ViewportSize.Y
+		scale.Scale = math.clamp(vy / 860, 0.6, 1.3)
+	end
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	rescale()
+	local function resizeCanvas()
+		canvas.Size = UDim2.fromScale(1 / scale.Scale, 1 / scale.Scale)
+	end
+	scale:GetPropertyChangedSignal("Scale"):Connect(resizeCanvas)
+	resizeCanvas()
 
-	-- Panneau d'état (haut gauche).
-	local panel = new("Frame", {
-		Position = UDim2.new(0, 12, 0, 12),
-		Size = UDim2.new(0.22, 0, 0.2, 0),
-		BackgroundColor3 = DARK,
-		BackgroundTransparency = 0.25,
-	}, gui)
-	new("UISizeConstraint", { MinSize = Vector2.new(190, 120), MaxSize = Vector2.new(320, 190) }, panel)
-	round(panel)
-	new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }, panel)
-	new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, panel)
-	local floorLabel = label(panel, { Size = UDim2.new(1, 0, 0.24, 0), LayoutOrder = 1 })
-	local bagLabel = label(panel, { Size = UDim2.new(1, 0, 0.24, 0), LayoutOrder = 2 })
-	local riskLabel = label(panel, { Size = UDim2.new(1, 0, 0.24, 0), LayoutOrder = 3, TextColor3 = Color3.fromRGB(255, 200, 110) })
-	local bankLabel = label(panel, { Size = UDim2.new(1, 0, 0.24, 0), LayoutOrder = 4, TextColor3 = Color3.fromRGB(150, 230, 160) })
+	---------------------------------------------------------------------------
+	-- Haut gauche : étage et objectif
+	---------------------------------------------------------------------------
+	local info = new("Frame", { Position = UDim2.fromOffset(18, 14), Size = UDim2.fromOffset(520, 60), BackgroundTransparency = 1 }, canvas)
+	local floorTitle = text(info, { Size = UDim2.fromOffset(520, 28), FontFace = HEAVY, TextSize = 26 })
+	local objectiveLine = text(info, { Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(620, 22), TextSize = 18, TextColor3 = ACCENT })
 
-	-- Bandeau de phase (haut centre).
-	local banner = label(gui, {
+	---------------------------------------------------------------------------
+	-- Haut centre : minuteur ponctuel, aide du camp, messages
+	---------------------------------------------------------------------------
+	local pill = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 12),
-		Size = UDim2.new(0.42, 0, 0.065, 0),
-		BackgroundColor3 = DARK,
-		BackgroundTransparency = 0.25,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	round(banner)
-
-	-- Objectif de l'étage (sous le bandeau).
-	local objective = label(gui, {
+		Size = UDim2.fromOffset(300, 36),
+		BackgroundColor3 = PANEL,
+		BackgroundTransparency = 0.3,
+		Visible = false,
+	}, canvas)
+	corner(pill, 18)
+	local pillStroke = stroke(pill, LINE, 1, 0.3)
+	local pillText = text(pill, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, FontFace = BOLD, TextSize = 18 })
+	local hint = text(canvas, {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0.065, 18),
-		Size = UDim2.new(0.42, 0, 0.045, 0),
-		BackgroundColor3 = Color3.fromRGB(60, 45, 15),
-		BackgroundTransparency = 0.15,
-		TextColor3 = Color3.fromRGB(255, 215, 120),
+		Position = UDim2.new(0.5, 0, 0, 16),
+		Size = UDim2.fromOffset(700, 22),
 		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = DIM,
+		TextSize = 15,
 		Visible = false,
 	})
-	round(objective, 8)
-	new("UIStroke", { Color = Color3.fromRGB(255, 190, 70), Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, objective)
 
-	-- Oxygène (bas centre).
-	local oxyFrame = new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 0.88, 0),
-		Size = UDim2.new(0.3, 0, 0.035, 0),
-		BackgroundColor3 = DARK,
-		Visible = false,
-	}, gui)
-	round(oxyFrame, 8)
-	local oxyFill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(80, 180, 255) }, oxyFrame)
-	round(oxyFill, 8)
-	local oxyText = label(oxyFrame, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Text = "Oxygène" })
-
-	-- Messages.
-	local toastList = new("Frame", {
+	local toasts = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0.1, 0),
-		Size = UDim2.new(0.42, 0, 0.3, 0),
+		Position = UDim2.new(0.5, 0, 0, 58),
+		Size = UDim2.fromOffset(600, 200),
 		BackgroundTransparency = 1,
-	}, gui)
-	new("UIListLayout", { Padding = UDim.new(0, 4), HorizontalAlignment = Enum.HorizontalAlignment.Center }, toastList)
+	}, canvas)
+	new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, toasts)
+	local toastOrder = 0
 
-	local function toast(text: string, kind: string)
-		local t = label(toastList, {
-			Size = UDim2.new(1, 0, 0, 30),
-			BackgroundColor3 = KIND_COLORS[kind] or KIND_COLORS.info,
-			BackgroundTransparency = 0.1,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Text = text,
-		})
-		round(t, 8)
-		task.delay(3.5, function()
-			t:Destroy()
+	local function toast(message: string, kind: string?)
+		toastOrder += 1
+		local live = {}
+		for _, c in toasts:GetChildren() do
+			if c:IsA("Frame") then
+				table.insert(live, c)
+			end
+		end
+		if #live >= 4 then
+			live[1]:Destroy()
+		end
+		local color = KIND_COLORS[kind or "info"] or KIND_COLORS.info
+		local t = new("Frame", {
+			Size = UDim2.fromOffset(0, 32),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundColor3 = PANEL,
+			BackgroundTransparency = 0.25,
+			LayoutOrder = toastOrder,
+		}, toasts)
+		corner(t, 8)
+		new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }, t)
+		local bar = new("Frame", { Size = UDim2.new(0, 3, 1, -12), Position = UDim2.fromOffset(-8, 6), BackgroundColor3 = color, BorderSizePixel = 0 }, t)
+		corner(bar, 2)
+		local l = text(t, { Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, Text = message, TextSize = 16 })
+		l.TextTransparency = 1
+		TweenService:Create(l, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
+		task.delay(3.2, function()
+			if t.Parent then
+				TweenService:Create(l, TweenInfo.new(0.4), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+				TweenService:Create(t, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(bar, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+				task.wait(0.45)
+				t:Destroy()
+			end
 		end)
 	end
 
-	-- Fenêtre modale générique.
-	local function modal(title: string, lines: { string }, buttons: { { text: string, color: Color3?, onClick: () -> () } })
-		local overlay = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, ZIndex = 10 }, gui)
-		local box = new("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.42, 0.6),
-			BackgroundColor3 = DARK,
-			ZIndex = 11,
-		}, overlay)
-		new("UISizeConstraint", { MinSize = Vector2.new(280, 240), MaxSize = Vector2.new(520, 520) }, box)
-		round(box, 14)
-		new("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16), PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12) }, box)
-		new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, box)
-		local n = 0
-		local function nextOrder()
-			n += 1
-			return n
-		end
-		label(box, { Size = UDim2.new(1, 0, 0, 40), Text = title, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 12, LayoutOrder = nextOrder() })
-		for _, line in lines do
-			label(box, { Size = UDim2.new(1, 0, 0, 28), Text = line, Font = Enum.Font.Gotham, ZIndex = 12, LayoutOrder = nextOrder() })
-		end
-		for _, b in buttons do
-			local btn = new("TextButton", {
-				Size = UDim2.new(1, 0, 0, 40),
-				BackgroundColor3 = b.color or Color3.fromRGB(60, 120, 200),
-				TextColor3 = TEXT,
-				Font = Enum.Font.GothamBold,
-				TextScaled = true,
-				Text = b.text,
-				ZIndex = 12,
-				LayoutOrder = nextOrder(),
-			}, box)
-			new("UITextSizeConstraint", { MaxTextSize = 22 }, btn)
-			round(btn, 8)
-			btn.Activated:Connect(function()
-				overlay:Destroy()
-				b.onClick()
-			end)
-		end
-		return overlay
+	---------------------------------------------------------------------------
+	-- Carte de titre (entrée dans l'hôtel, nouvel étage)
+	---------------------------------------------------------------------------
+	local card = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.32),
+		Size = UDim2.fromOffset(900, 130),
+		BackgroundTransparency = 1,
+	}, canvas)
+	local cardKicker = text(card, { Size = UDim2.new(1, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Center, FontFace = BOLD, TextSize = 17, TextColor3 = ACCENT, TextTransparency = 1, TextStrokeTransparency = 1 })
+	local cardTitle = text(card, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 56), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 50, TextTransparency = 1, TextStrokeTransparency = 1 })
+	local cardSub = text(card, { Position = UDim2.fromOffset(0, 84), Size = UDim2.new(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 18, TextColor3 = DIM, TextTransparency = 1, TextStrokeTransparency = 1 })
+	local cardToken = 0
+	local function titleCard(kicker: string, title: string, sub: string?, hold: number?)
+		cardToken += 1
+		local my = cardToken
+		cardKicker.Text = upper(kicker)
+		cardTitle.Text = title
+		cardSub.Text = sub or ""
+		card.Position = UDim2.fromScale(0.5, 0.34)
+		TweenService:Create(card, TweenInfo.new(0.8, Enum.EasingStyle.Quint), { Position = UDim2.fromScale(0.5, 0.32) }):Play()
+		fade(card, true, 0.5)
+		task.delay(hold or 2.6, function()
+			if cardToken == my then
+				fade(card, false, 0.8)
+			end
+		end)
 	end
 
-	-- Mise à jour continue.
-	local function bag(): { any }
-		local ok, data = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("BagJson") or "[]")
-		return if ok and type(data) == "table" then data else {}
-	end
-
-	local function fmtTime(endsAt: number): string
-		return tostring(math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow())))
-	end
-
-	RunService.RenderStepped:Connect(function()
-		local status = player:GetAttribute("Status")
-		local floor = player:GetAttribute("Floor") or 1
-		local floorCount = #Floors
-		local inRun = status == "active"
-
-		floorLabel.Text = if inRun then `Étage {floor}/{floorCount} · {Floors[floor].name}` else `Record : étage {player:GetAttribute("BestFloor") or 1}`
-		bagLabel.Text = `Sac {#bag()}/{player:GetAttribute("BagCapacity") or Tuning.Bag.BaseCapacity}`
-		riskLabel.Text = `À risque : {player:GetAttribute("BagValue") or 0} cr`
-		bankLabel.Text = `Banque : {player:GetAttribute("Credits") or 0} cr`
-		riskLabel.Visible = inRun
-
-		local phase = ReplicatedStorage:GetAttribute("Phase")
-		local endsAt = ReplicatedStorage:GetAttribute("PhaseEndsAt") or 0
-		local roof = ReplicatedStorage:GetAttribute("RoofState")
-		local roofEnds = ReplicatedStorage:GetAttribute("RoofEndsAt") or 0
-		local text
-		local objText = if inRun then ReplicatedStorage:GetAttribute(`Objective_{floor}`) else nil
-		objective.Visible = objText ~= nil
-		if objText then
-			objective.Text = `🎯 {objText}`
+	---------------------------------------------------------------------------
+	-- Jauge d'eau (gauche)
+	---------------------------------------------------------------------------
+	local gaugeHeight = 300
+	local gauge = new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 22, 0.5, 0),
+		Size = UDim2.fromOffset(12, gaugeHeight),
+		BackgroundColor3 = PANEL,
+		BackgroundTransparency = 0.35,
+		ClipsDescendants = false,
+		Visible = false,
+	}, canvas)
+	corner(gauge, 6)
+	local gaugeStroke = stroke(gauge, LINE, 1, 0.2)
+	local waterClip = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true }, gauge)
+	corner(waterClip, 6)
+	local waterFill = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0), BackgroundColor3 = WATER, BorderSizePixel = 0 }, waterClip)
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(120, 200, 255), Color3.fromRGB(30, 90, 170)) }, waterFill)
+	local floorCount = #Floors
+	for i = 1, floorCount do
+		local y = 1 - (i - 1) / floorCount
+		if i > 1 then
+			new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, y, 0), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = LINE, BorderSizePixel = 0, ZIndex = 2 }, gauge)
 		end
-
-		if phase == "Lobby" then
-			text = "Camp de Récup · Navette verte = expédition · Comptoir = boutique"
-		elseif phase == "Countdown" then
-			text = `Départ dans {fmtTime(endsAt)}`
-		elseif phase == "Ending" then
-			text = "Fin de l'expédition…"
-		elseif not inRun then
-			text = "Expédition en cours · attends la prochaine"
-		elseif roof == "Calling" then
-			text = `Hélicoptère dans {fmtTime(roofEnds)} s`
-		elseif roof == "Open" then
-			text = `EMBARQUEMENT ! {fmtTime(roofEnds)} s`
-		elseif phase == "Prep" then
-			text = `L'eau monte dans {fmtTime(endsAt)} s`
-		else
-			local wy = ReplicatedStorage:GetAttribute("WaterY") or 0
-			local base = ReplicatedStorage:GetAttribute("FloorBaseY") or 0
-			local h = ReplicatedStorage:GetAttribute("FloorHeight") or 12
-			local waterFloor = math.max(1, math.floor((wy - base) / h) + 1)
-			text = `L'eau monte ! Elle atteint l'étage {math.min(waterFloor, floorCount)}`
-		end
-		banner.Text = text
-
-		local oxy = player:GetAttribute("Oxygen") or 0
-		local oxyMax = player:GetAttribute("OxygenMax") or Tuning.Oxygen.Base
-		oxyFrame.Visible = inRun and oxy < oxyMax - 0.05
-		oxyFill.Size = UDim2.fromScale(math.clamp(oxy / oxyMax, 0, 1), 1)
-		local danger = oxy <= Tuning.Oxygen.WarningAt
-		oxyFill.BackgroundColor3 = if danger then Color3.fromRGB(230, 70, 60) else Color3.fromRGB(80, 180, 255)
-		oxyText.Text = if danger then `REMONTE ! {string.format("%.1f", oxy)} s d'air` else `Oxygène {string.format("%.1f", oxy)} s`
-	end)
-
-	-- Événements serveur.
-	Net.get(Net.Names.Notify).OnClientEvent:Connect(function(msg)
-		toast(msg.text, msg.kind)
-	end)
-
-	local replaceRemote = Net.get(Net.Names.ReplaceChoice)
-	Net.get(Net.Names.ChooseReplace).OnClientEvent:Connect(function(data)
-		local buttons = {}
-		for i, it in data.bag do
-			local rarity = Items.Rarities[it.rarity]
-			table.insert(buttons, {
-				text = `Lâcher {it.name} ({it.value} cr)`,
-				color = if rarity then rarity.color:Lerp(Color3.new(0, 0, 0), 0.45) else nil,
-				onClick = function()
-					replaceRemote:FireServer(i)
-				end,
-			})
-		end
-		table.insert(buttons, {
-			text = "Annuler",
-			color = Color3.fromRGB(80, 80, 90),
-			onClick = function()
-				replaceRemote:FireServer(nil)
-			end,
+		text(gauge, {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(1, 8, 1 - (i - 0.5) / floorCount, 0),
+			Size = UDim2.fromOffset(30, 16),
+			Text = if i == floorCount then "T" else tostring(i),
+			TextSize = 13,
+			FontFace = BOLD,
+			TextColor3 = DIM,
 		})
-		modal("Sac plein", { `Prendre {data.item.name} ({data.item.value} cr) ?`, "L'objet lâché reste au sol." }, buttons)
-	end)
+	end
+	local marker = text(gauge, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(0, -4, 1, 0),
+		Size = UDim2.fromOffset(16, 16),
+		Text = "▶",
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = TEXT,
+	})
+	text(gauge, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 6), Size = UDim2.fromOffset(40, 14), Text = "EAU", TextSize = 11, FontFace = BOLD, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Center })
 
-	-- Boutique : Comptoir de Récup (reste ouverte pendant les achats).
-	local buyRemote = Net.get(Net.Names.BuyUpgrade)
-	local shopOverlay: Frame? = nil
-	local function openShop()
-		if shopOverlay then
+	---------------------------------------------------------------------------
+	-- Sac en cases (bas centre)
+	---------------------------------------------------------------------------
+	local SLOT = 64
+	local GAP = 8
+	local bar = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -18),
+		Size = UDim2.fromOffset(SLOT, SLOT),
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, canvas)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, GAP), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, bar)
+	local barInfo = text(canvas, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -18 - SLOT - 8),
+		Size = UDim2.fromOffset(500, 20),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 15,
+		RichText = true,
+		Visible = false,
+	})
+
+	type Slot = { frame: Frame, stroke: UIStroke, value: TextLabel, rarity: Frame, pop: UIScale, itemKey: string? }
+	local slots: { Slot } = {}
+
+	local function makeSlot(parent: Instance, index: number): Slot
+		local f = new("Frame", { Size = UDim2.fromOffset(SLOT, SLOT), BackgroundColor3 = PANEL, BackgroundTransparency = 0.3, LayoutOrder = index }, parent)
+		corner(f, 9)
+		local st = stroke(f, LINE, 1.5, 0.25)
+		local pop = new("UIScale", {}, f)
+		text(f, { Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(14, 12), Text = tostring(index), TextSize = 11, TextColor3 = DIM, ZIndex = 3 })
+		local value = text(f, {
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -5, 1, -5),
+			Size = UDim2.fromOffset(50, 14),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextSize = 12,
+			FontFace = BOLD,
+			ZIndex = 3,
+			Text = "",
+		})
+		local rarity = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.new(0.6, 0, 0, 3), BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 3 }, f)
+		corner(rarity, 2)
+		return { frame = f, stroke = st, value = value, rarity = rarity, pop = pop, itemKey = nil }
+	end
+
+	local function fillSlot(slot: Slot, item: any?)
+		local key = if item then `{item.id}:{item.value}` else nil
+		if slot.itemKey == key then
 			return
 		end
-		local overlay = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, ZIndex = 20 }, gui)
-		shopOverlay = overlay
-		local box = new("Frame", {
+		slot.itemKey = key
+		local old = slot.frame:FindFirstChildOfClass("ViewportFrame")
+		if old then
+			old:Destroy()
+		end
+		if item then
+			local style = Items.Rarities[item.rarity] or Items.Rarities.Common
+			itemViewport(slot.frame, item.id)
+			slot.value.Text = `{item.value}`
+			slot.stroke.Color = style.color
+			slot.stroke.Transparency = 0.1
+			slot.rarity.BackgroundColor3 = style.color
+			slot.rarity.BackgroundTransparency = 0
+		else
+			slot.value.Text = ""
+			slot.stroke.Color = LINE
+			slot.stroke.Transparency = 0.25
+			slot.rarity.BackgroundTransparency = 1
+		end
+	end
+
+	local lastCount = 0
+	local function refreshBag()
+		local items = bagItems()
+		local capacity = (player:GetAttribute("BagCapacity") :: number?) or Tuning.Bag.BaseCapacity
+		while #slots < capacity do
+			table.insert(slots, makeSlot(bar, #slots + 1))
+		end
+		while #slots > capacity do
+			local s = table.remove(slots) :: Slot
+			s.frame:Destroy()
+		end
+		bar.Size = UDim2.fromOffset(capacity * SLOT + (capacity - 1) * GAP, SLOT)
+		for i, s in slots do
+			fillSlot(s, items[i])
+		end
+		if #items > lastCount and slots[#items] then
+			local s = slots[#items]
+			s.pop.Scale = 1.25
+			TweenService:Create(s.pop, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		end
+		lastCount = #items
+		local value = (player:GetAttribute("BagValue") :: number?) or 0
+		local full = #items >= capacity
+		barInfo.Text = `<font color="#{(if full then DANGER else DIM):ToHex()}">SAC {#items}/{capacity}</font>   <font color="#{ACCENT:ToHex()}">{value} cr en jeu</font>`
+	end
+	player:GetAttributeChangedSignal("BagJson"):Connect(refreshBag)
+	player:GetAttributeChangedSignal("BagCapacity"):Connect(refreshBag)
+	player:GetAttributeChangedSignal("BagValue"):Connect(refreshBag)
+	refreshBag()
+
+	-- Carte de ramassage (au-dessus du sac)
+	local pickupCard = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -18 - SLOT - 40),
+		Size = UDim2.fromOffset(500, 46),
+		BackgroundTransparency = 1,
+	}, canvas)
+	local pickupName = text(pickupCard, { Size = UDim2.new(1, 0, 0, 26), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 22, TextTransparency = 1, TextStrokeTransparency = 1 })
+	local pickupSub = text(pickupCard, { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 15, TextColor3 = DIM, TextTransparency = 1, TextStrokeTransparency = 1 })
+	local pickupToken = 0
+	local function showPickup(data: any)
+		pickupToken += 1
+		local my = pickupToken
+		local style = Items.Rarities[data.rarity] or Items.Rarities.Common
+		pickupName.Text = `+ {data.name}`
+		pickupName.TextColor3 = style.color
+		pickupSub.Text = `{data.value} cr · {style.label}`
+		fade(pickupCard, true, 0.15)
+		Audio.play("Pickup")
+		if data.rarity == "Rare" or data.rarity == "Legendary" then
+			Audio.play("Coins", 0.8)
+		end
+		task.delay(2.2, function()
+			if pickupToken == my then
+				fade(pickupCard, false, 0.6)
+			end
+		end)
+	end
+
+	-- Oxygène (fine barre au-dessus du sac)
+	local oxy = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -18 - SLOT - 34),
+		Size = UDim2.fromOffset(260, 6),
+		BackgroundColor3 = PANEL,
+		BackgroundTransparency = 0.3,
+		Visible = false,
+	}, canvas)
+	corner(oxy, 3)
+	local oxyFill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WATER, BorderSizePixel = 0 }, oxy)
+	corner(oxyFill, 3)
+	local oxyText = text(oxy, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -3), Size = UDim2.fromOffset(260, 16), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 14, FontFace = BOLD })
+
+	-- Lampe : bouton tactile (bas droite) et rappel clavier
+	local lampButton = new("TextButton", {
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -24, 1, -150),
+		Size = UDim2.fromOffset(70, 70),
+		BackgroundColor3 = PANEL,
+		BackgroundTransparency = 0.25,
+		Text = "LAMPE",
+		TextColor3 = TEXT,
+		FontFace = BOLD,
+		TextSize = 13,
+		Visible = false,
+	}, canvas)
+	corner(lampButton, 35)
+	stroke(lampButton, LINE, 1.5, 0.2)
+	Controls.bindButton("Flashlight", lampButton)
+	local keyHint = text(canvas, {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 18, 1, -18),
+		Size = UDim2.fromOffset(260, 18),
+		TextColor3 = DIM,
+		TextSize = 14,
+		Text = "F  lampe torche",
+		Visible = false,
+	})
+
+	---------------------------------------------------------------------------
+	-- Fenêtres
+	---------------------------------------------------------------------------
+	local function overlay(z: number): Frame
+		local o = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, ZIndex = z }, gui)
+		TweenService:Create(o, TweenInfo.new(0.25), { BackgroundTransparency = 0.4 }):Play()
+		return o
+	end
+
+	local function panel(parent: Instance, width: number, height: number, z: number): Frame
+		local p = new("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.5, 0.8),
-			BackgroundColor3 = Color3.fromRGB(38, 28, 20),
-			ZIndex = 21,
-		}, overlay)
-		new("UISizeConstraint", { MinSize = Vector2.new(300, 300), MaxSize = Vector2.new(620, 640) }, box)
-		round(box, 14)
-		new("UIStroke", { Color = Color3.fromRGB(215, 110, 40), Thickness = 3 }, box)
-		new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }, box)
-		new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, box)
-		label(box, { Size = UDim2.new(1, 0, 0, 36), Text = "COMPTOIR DE RÉCUP", TextColor3 = Color3.fromRGB(255, 200, 80), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 22, LayoutOrder = 1 })
-		local wallet = label(box, { Size = UDim2.new(1, 0, 0, 24), Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 22, LayoutOrder = 2 })
+			Size = UDim2.fromOffset(width, height),
+			BackgroundColor3 = PANEL,
+			BackgroundTransparency = 0.05,
+			ZIndex = z,
+		}, parent)
+		corner(p, 14)
+		stroke(p, LINE, 1, 0.1)
+		new("UIScale", { Scale = scale.Scale }, p)
+		return p
+	end
+
+	-- Sac plein : choisir l'objet à lâcher
+	local replaceRemote = Net.get(Net.Names.ReplaceChoice)
+	Net.get(Net.Names.ChooseReplace).OnClientEvent:Connect(function(data)
+		local o = overlay(10)
+		local count = #data.bag
+		local width = math.max(420, count * (SLOT + GAP) + 80)
+		local p = panel(o, width, 250, 11)
+		local style = Items.Rarities[data.item.rarity] or Items.Rarities.Common
+		text(p, { Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 26, Text = "Sac plein", ZIndex = 12 })
+		text(p, {
+			Position = UDim2.fromOffset(0, 54),
+			Size = UDim2.new(1, 0, 0, 20),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			RichText = true,
+			Text = `Prendre <font color="#{style.color:ToHex()}">{data.item.name}</font> ({data.item.value} cr) : quel objet lâcher ?`,
+			ZIndex = 12,
+		})
+		local row = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 90), Size = UDim2.fromOffset(count * (SLOT + GAP), SLOT), BackgroundTransparency = 1, ZIndex = 12 }, p)
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, GAP), HorizontalAlignment = Enum.HorizontalAlignment.Center }, row)
+		local function close(choice: number?)
+			o:Destroy()
+			replaceRemote:FireServer(choice)
+		end
+		for i, it in data.bag do
+			local s = makeSlot(row, i)
+			fillSlot(s, it)
+			local hit = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 14 }, s.frame)
+			hit.MouseEnter:Connect(function()
+				s.pop.Scale = 1.08
+			end)
+			hit.MouseLeave:Connect(function()
+				s.pop.Scale = 1
+			end)
+			hit.Activated:Connect(function()
+				close(i)
+			end)
+		end
+		text(p, { Position = UDim2.fromOffset(0, 162), Size = UDim2.new(1, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = DIM, TextSize = 14, Text = "L'objet lâché reste au sol.", ZIndex = 12 })
+		button(p, "Annuler", Color3.fromRGB(55, 58, 70), {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -16),
+			Size = UDim2.fromOffset(180, 38),
+			ZIndex = 12,
+		}).Activated:Connect(function()
+			close(nil)
+		end)
+	end)
+
+	-- Boutique : Comptoir de Récup
+	local buyRemote = Net.get(Net.Names.BuyUpgrade)
+	local shopOpen = false
+	local function openShop()
+		if shopOpen then
+			return
+		end
+		shopOpen = true
+		local o = overlay(20)
+		local p = panel(o, 600, 560, 21)
+		text(p, { Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 26, Text = "COMPTOIR DE RÉCUP", TextColor3 = ACCENT, ZIndex = 22 })
+		local wallet = text(p, { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 0, 20), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = DIM, ZIndex = 22 })
 		local list = new("ScrollingFrame", {
-			Size = UDim2.new(1, 0, 1, -120),
+			Position = UDim2.fromOffset(20, 86),
+			Size = UDim2.new(1, -40, 1, -150),
 			BackgroundTransparency = 1,
-			ScrollBarThickness = 6,
+			BorderSizePixel = 0,
+			ScrollBarThickness = 4,
+			ScrollBarImageColor3 = LINE,
 			AutomaticCanvasSize = Enum.AutomaticSize.Y,
 			CanvasSize = UDim2.new(),
 			ZIndex = 22,
-			LayoutOrder = 3,
-		}, box)
-		new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+		}, p)
+		new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 		local refreshers: { () -> () } = {}
 		for idx, def in Upgrades.List do
-			local row = new("Frame", { Size = UDim2.new(1, -8, 0, 64), BackgroundColor3 = Color3.fromRGB(60, 45, 32), ZIndex = 23, LayoutOrder = idx }, list)
-			round(row, 10)
-			local title = label(row, { Position = UDim2.new(0, 10, 0, 4), Size = UDim2.new(0.62, -10, 0, 26), ZIndex = 24 })
-			local desc = label(row, { Position = UDim2.new(0, 10, 0, 32), Size = UDim2.new(0.62, -10, 0, 24), Font = Enum.Font.Gotham, TextColor3 = Color3.fromRGB(220, 210, 195), ZIndex = 24 })
-			local btn = new("TextButton", {
+			local row = new("Frame", { Size = UDim2.new(1, -8, 0, 66), BackgroundColor3 = Color3.fromRGB(24, 26, 34), ZIndex = 23, LayoutOrder = idx }, list)
+			corner(row, 10)
+			local title = text(row, { Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -200, 0, 24), FontFace = BOLD, TextSize = 18, ZIndex = 24 })
+			local desc = text(row, { Position = UDim2.fromOffset(14, 36), Size = UDim2.new(1, -200, 0, 20), TextSize = 14, TextColor3 = DIM, TextWrapped = true, ZIndex = 24 })
+			local buy = button(row, "", Color3.fromRGB(40, 150, 80), {
 				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, -8, 0.5, 0),
-				Size = UDim2.new(0.36, 0, 0, 44),
-				TextColor3 = TEXT,
-				Font = Enum.Font.GothamBold,
-				TextScaled = true,
+				Position = UDim2.new(1, -12, 0.5, 0),
+				Size = UDim2.fromOffset(160, 42),
+				TextSize = 16,
 				ZIndex = 24,
-			}, row)
-			new("UITextSizeConstraint", { MaxTextSize = 20 }, btn)
-			round(btn, 8)
+			})
 			local function refresh()
-				local lvl = player:GetAttribute(`Upg_{def.id}`) or 0
+				local lvl = (player:GetAttribute(`Upg_{def.id}`) :: number?) or 0
 				local maxLvl = #def.costs
-				title.Text = if def.comingSoon then def.name else `{def.name} · niv. {lvl}/{maxLvl}`
-				desc.Text = if def.comingSoon or def.effect == 0
-					then def.description
-					else `{def.description} (+{def.effect} {def.unit})`
+				title.Text = if def.comingSoon then def.name else `{def.name}  ·  niv. {lvl}/{maxLvl}`
+				desc.Text = if def.comingSoon or def.effect == 0 then def.description else `{def.description} (+{def.effect} {def.unit})`
 				local cost = def.costs[lvl + 1]
-				local credits = player:GetAttribute("Credits") or 0
+				local credits = (player:GetAttribute("Credits") :: number?) or 0
 				if def.comingSoon then
-					btn.Text = "Bientôt"
-					btn.BackgroundColor3 = Color3.fromRGB(80, 80, 90)
+					buy.Text = "Bientôt"
+					buy.BackgroundColor3 = Color3.fromRGB(55, 58, 70)
 				elseif not cost then
-					btn.Text = "MAX"
-					btn.BackgroundColor3 = Color3.fromRGB(150, 120, 40)
+					buy.Text = "MAX"
+					buy.BackgroundColor3 = Color3.fromRGB(140, 110, 40)
 				else
-					btn.Text = `Acheter · {cost} cr`
-					btn.BackgroundColor3 = if credits >= cost then Color3.fromRGB(40, 150, 80) else Color3.fromRGB(110, 60, 50)
+					buy.Text = `{cost} cr`
+					buy.BackgroundColor3 = if credits >= cost then Color3.fromRGB(40, 150, 80) else Color3.fromRGB(90, 52, 48)
 				end
 			end
-			btn.Activated:Connect(function()
+			buy.Activated:Connect(function()
 				buyRemote:FireServer(def.id)
 			end)
 			table.insert(refreshers, refresh)
 		end
-		local close = new("TextButton", {
-			Size = UDim2.new(1, 0, 0, 40),
-			BackgroundColor3 = Color3.fromRGB(80, 80, 90),
-			TextColor3 = TEXT,
-			Font = Enum.Font.GothamBold,
-			TextScaled = true,
-			Text = "Fermer",
-			ZIndex = 22,
-			LayoutOrder = 4,
-		}, box)
-		new("UITextSizeConstraint", { MaxTextSize = 22 }, close)
-		round(close, 8)
-		local conn = player.AttributeChanged:Connect(function()
-			wallet.Text = `Banque : {player:GetAttribute("Credits") or 0} cr · Record : étage {player:GetAttribute("BestFloor") or 1}`
+		local function refreshAll()
+			wallet.Text = `Banque : {player:GetAttribute("Credits") or 0} cr   ·   Record : étage {player:GetAttribute("BestFloor") or 1}`
 			for _, r in refreshers do
 				r()
 			end
-		end)
-		wallet.Text = `Banque : {player:GetAttribute("Credits") or 0} cr · Record : étage {player:GetAttribute("BestFloor") or 1}`
-		for _, r in refreshers do
-			r()
 		end
-		close.Activated:Connect(function()
+		local conn = player.AttributeChanged:Connect(refreshAll)
+		refreshAll()
+		button(p, "Fermer", Color3.fromRGB(55, 58, 70), {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -16),
+			Size = UDim2.fromOffset(200, 40),
+			ZIndex = 22,
+		}).Activated:Connect(function()
 			conn:Disconnect()
-			overlay:Destroy()
-			shopOverlay = nil
+			o:Destroy()
+			shopOpen = false
 		end)
 	end
 	Net.get(Net.Names.OpenShop).OnClientEvent:Connect(openShop)
 
+	-- Bilan de fin : les lignes apparaissent une à une, les crédits défilent.
 	local TITLES = {
-		extracted = "Extrait !",
-		drowned = "Noyé…",
-		dead = "Tu n'as pas survécu",
-		late = "L'hélicoptère est parti sans toi",
+		extracted = { "EXTRAIT !", GOOD },
+		drowned = { "NOYÉ…", DANGER },
+		dead = { "TU N'AS PAS SURVÉCU", DANGER },
+		late = { "L'HÉLICO EST PARTI SANS TOI", DANGER },
 	}
 	Net.get(Net.Names.Summary).OnClientEvent:Connect(function(s)
+		local o = overlay(30)
+		local p = panel(o, 460, 330, 31)
+		local t = TITLES[s.result] or { "FIN", TEXT }
+		text(p, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 40), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 34, Text = t[1], TextColor3 = t[2], ZIndex = 32 })
+		local big = text(p, { Position = UDim2.fromOffset(0, 78), Size = UDim2.new(1, 0, 0, 50), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 44, ZIndex = 32 })
 		local lines = {}
 		if s.result == "extracted" then
 			table.insert(lines, `Sortie : {s.where}`)
-			table.insert(lines, `Crédits gagnés : +{s.gained}`)
 		else
-			table.insert(lines, `Butin perdu : {s.lost} cr`)
+			table.insert(lines, "Le butin est resté dans l'hôtel")
 		end
-		table.insert(lines, `Étage atteint : {s.maxFloor} · Record : {s.bestFloor}`)
+		table.insert(lines, `Étage atteint : {s.maxFloor}   ·   Record : {s.bestFloor}`)
 		table.insert(lines, `Banque : {s.credits} cr`)
-		modal(TITLES[s.result] or "Fin", lines, { { text = "Continuer", onClick = function() end } })
+		local labels = {}
+		for i, line in lines do
+			local l = text(p, { Position = UDim2.fromOffset(0, 138 + (i - 1) * 28), Size = UDim2.new(1, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = DIM, Text = line, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 32 })
+			table.insert(labels, l)
+		end
+		local cont = button(p, "Continuer", Color3.fromRGB(55, 58, 70), {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -18),
+			Size = UDim2.fromOffset(200, 42),
+			ZIndex = 32,
+		})
+		cont.Activated:Connect(function()
+			o:Destroy()
+		end)
+		task.spawn(function()
+			local target = if s.result == "extracted" then s.gained else s.lost
+			local sign = if s.result == "extracted" then "+" else "−"
+			big.TextColor3 = if s.result == "extracted" then ACCENT else DANGER
+			local steps = 24
+			for k = 1, steps do
+				if not big.Parent then
+					return
+				end
+				big.Text = `{sign}{math.floor(target * k / steps)} cr`
+				task.wait(0.03)
+			end
+			if s.result == "extracted" and target > 0 then
+				Audio.play("Coins")
+			end
+			for _, l in labels do
+				TweenService:Create(l, TweenInfo.new(0.3), { TextTransparency = 0, TextStrokeTransparency = 0.75 }):Play()
+				task.wait(0.2)
+			end
+		end)
+	end)
+
+	---------------------------------------------------------------------------
+	-- Événements de jeu
+	---------------------------------------------------------------------------
+	Net.get(Net.Names.Notify).OnClientEvent:Connect(function(msg)
+		toast(msg.text, msg.kind)
+	end)
+
+	local gaugeAlertUntil = 0
+	Net.get(Net.Names.Event).OnClientEvent:Connect(function(data)
+		if typeof(data) ~= "table" then
+			return
+		end
+		if data.type == "pickup" then
+			showPickup(data)
+		elseif data.type == "floor" then
+			titleCard(`Étage {data.floor}`, data.name, data.objective)
+		elseif data.type == "water" then
+			toast(`L'eau a atteint l'étage {data.floor}`, "bad")
+			gaugeAlertUntil = os.clock() + 4
+		elseif data.type == "rising" then
+			toast("L'eau commence à monter. Grimpe !", "warn")
+			gaugeAlertUntil = os.clock() + 4
+		elseif data.type == "intro" then
+			titleCard("Expédition", B.HotelName, `Remplis ton sac et grimpe : l'eau monte dans {data.prep} s`, 3.5)
+		end
+	end)
+
+	---------------------------------------------------------------------------
+	-- Mise à jour continue
+	---------------------------------------------------------------------------
+	local function fmtTime(endsAt: number): number
+		return math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
+	end
+
+	RunService.RenderStepped:Connect(function()
+		local inRun = player:GetAttribute("Status") == "active"
+		local floor = (player:GetAttribute("Floor") :: number?) or 1
+		local phase = ReplicatedStorage:GetAttribute("Phase")
+		local endsAt = (ReplicatedStorage:GetAttribute("PhaseEndsAt") :: number?) or 0
+		local roof = ReplicatedStorage:GetAttribute("RoofState")
+		local roofEnds = (ReplicatedStorage:GetAttribute("RoofEndsAt") :: number?) or 0
+
+		-- Haut gauche
+		if inRun then
+			local def = Floors[floor]
+			floorTitle.Text = `ÉTAGE {floor}  ·  {upper(def and def.name or "")}`
+			local obj = ReplicatedStorage:GetAttribute(`Objective_{floor}`) :: string?
+			objectiveLine.Text = if obj then `◆  {obj}` else ""
+			objectiveLine.TextColor3 = ACCENT
+		else
+			floorTitle.Text = "CAMP DE RÉCUP"
+			objectiveLine.Text = `Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
+			objectiveLine.TextColor3 = DIM
+		end
+
+		-- Minuteur ponctuel
+		local pillMessage: string? = nil
+		local urgent = false
+		if phase == "Countdown" then
+			pillMessage = `Départ dans {fmtTime(endsAt)} s`
+		elseif inRun and roof == "Calling" then
+			pillMessage = `Hélicoptère dans {fmtTime(roofEnds)} s`
+		elseif inRun and roof == "Open" then
+			pillMessage = `EMBARQUEMENT : {fmtTime(roofEnds)} s`
+			urgent = true
+		elseif inRun and phase == "Prep" then
+			local left = fmtTime(endsAt)
+			pillMessage = `L'eau monte dans {left} s`
+			urgent = left <= 5
+		elseif not inRun and (phase == "Prep" or phase == "Rising") then
+			pillMessage = "Expédition en cours · prochaine au retour"
+		end
+		pill.Visible = pillMessage ~= nil
+		if pillMessage then
+			pillText.Text = pillMessage
+			pillText.TextColor3 = if urgent then DANGER else TEXT
+			pillStroke.Color = if urgent then DANGER else LINE
+		end
+		hint.Visible = phase == "Lobby" and not inRun
+		hint.Text = "Navette verte : lancer l'expédition   ·   Comptoir : boutique"
+
+		-- Jauge d'eau
+		gauge.Visible = inRun
+		if inRun then
+			local wy = (ReplicatedStorage:GetAttribute("WaterY") :: number?) or 0
+			local base = (ReplicatedStorage:GetAttribute("FloorBaseY") :: number?) or 0
+			local h = (ReplicatedStorage:GetAttribute("FloorHeight") :: number?) or 12
+			local total = h * floorCount
+			local waterFrac = math.clamp((wy - base) / total, 0, 1)
+			waterFill.Size = UDim2.fromScale(1, waterFrac)
+			local char = player.Character
+			local rootPart = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local py = if rootPart then rootPart.Position.Y - 3 else base
+			local playerFrac = math.clamp((py - base) / total, 0, 1)
+			marker.Position = UDim2.new(0, -4, 1 - playerFrac, 0)
+			local close = (py - wy) < h * 0.6
+			local alert = close or os.clock() < gaugeAlertUntil
+			local pulse = (math.sin(os.clock() * 8) + 1) / 2
+			gaugeStroke.Color = if alert then LINE:Lerp(DANGER, pulse) else LINE
+			marker.TextColor3 = if close then DANGER else TEXT
+		end
+
+		-- Sac et commandes
+		bar.Visible = inRun
+		barInfo.Visible = inRun
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		lampButton.Visible = inRun and touch
+		keyHint.Visible = inRun and not touch
+		keyHint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Y  lampe torche" else "F  lampe torche"
+
+		-- Oxygène
+		local o2 = (player:GetAttribute("Oxygen") :: number?) or 0
+		local o2Max = (player:GetAttribute("OxygenMax") :: number?) or Tuning.Oxygen.Base
+		oxy.Visible = inRun and o2 < o2Max - 0.05
+		oxyFill.Size = UDim2.fromScale(math.clamp(o2 / o2Max, 0, 1), 1)
+		local danger = o2 <= Tuning.Oxygen.WarningAt
+		oxyFill.BackgroundColor3 = if danger then DANGER else WATER
+		oxyText.Text = if danger then `REMONTE !  {string.format("%.1f", o2)} s d'air` else `Air  {string.format("%.1f", o2)} s`
+		oxyText.TextColor3 = if danger then DANGER else TEXT
 	end)
 end
 

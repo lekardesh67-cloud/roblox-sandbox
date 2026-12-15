@@ -141,6 +141,57 @@ function Decor.small(parent: Instance, f: Geo.Frame, y: number, theme: Theme, rn
 	}
 end
 
+-- Pianos. Repère local : le clavier regarde vers -Z (côté du pianiste), le corps part vers +Z,
+-- y = 0 au sol. Le banc est devant le clavier : le joueur s'assoit face à l'instrument.
+local PIANO_BLACK = Color3.fromRGB(14, 14, 16)
+local PIANO_WOOD = Color3.fromRGB(45, 30, 24)
+
+local function pianoKeys(parent: Instance, base: CFrame, y: number, width: number)
+	local lacquer = { Color = PIANO_BLACK, Material = Enum.Material.SmoothPlastic, Reflectance = 0.12 }
+	Geo.part(parent, "Keybed", Vector3.new(width, 0.3, 1), base * CFrame.new(0, y, -0.5), lacquer)
+	Geo.part(parent, "Keys", Vector3.new(width - 0.5, 0.1, 0.8), base * CFrame.new(0, y + 0.2, -0.55), { Color = WHITE })
+	Geo.part(parent, "BlackKeys", Vector3.new(width - 0.5, 0.1, 0.32), base * CFrame.new(0, y + 0.29, -0.3), { Color = PIANO_BLACK })
+	for _, side in { -1, 1 } do
+		Geo.part(parent, "KeyCheek", Vector3.new(0.25, 0.5, 1), base * CFrame.new(side * (width / 2 - 0.125), y + 0.25, -0.5), lacquer)
+	end
+end
+
+local function pianoBench(parent: Instance, base: CFrame, z: number)
+	Geo.part(parent, "BenchSeat", Vector3.new(2.6, 0.35, 1.1), base * CFrame.new(0, 1.6, z), { Color = PIANO_BLACK, Material = Enum.Material.Leather })
+	for _, x in { -1.1, 1.1 } do
+		for _, dz in { -0.4, 0.4 } do
+			Geo.part(parent, "BenchLeg", Vector3.new(0.2, 1.42, 0.2), base * CFrame.new(x, 0.71, z + dz), { Color = PIANO_WOOD, Material = Enum.Material.Wood })
+		end
+	end
+end
+
+-- Piano droit, dos contre un mur.
+function Decor.uprightPiano(parent: Instance, base: CFrame)
+	local lacquer = { Color = PIANO_BLACK, Material = Enum.Material.SmoothPlastic, Reflectance = 0.12 }
+	Geo.part(parent, "Piano", Vector3.new(5, 4.4, 1.6), base * CFrame.new(0, 2.2, 0.8), lacquer)
+	Geo.part(parent, "PianoTop", Vector3.new(5.2, 0.15, 1.8), base * CFrame.new(0, 4.475, 0.8), lacquer)
+	pianoKeys(parent, base, 2.45, 5)
+	Geo.part(parent, "MusicSheet", Vector3.new(1.6, 1.1, 0.05), base * CFrame.new(0, 3.5, -0.05) * CFrame.Angles(math.rad(-12), 0, 0), { Color = Color3.fromRGB(235, 228, 205) })
+	pianoBench(parent, base, -2)
+end
+
+-- Piano à queue, couvercle ouvert.
+function Decor.grandPiano(parent: Instance, base: CFrame)
+	local lacquer = { Color = PIANO_BLACK, Material = Enum.Material.SmoothPlastic, Reflectance = 0.18 }
+	Geo.part(parent, "Piano", Vector3.new(5, 1, 4.6), base * CFrame.new(0, 2.9, 2.3), lacquer)
+	Geo.part(parent, "PianoTail", Vector3.new(3.2, 1, 2.2), base * CFrame.new(0.9, 2.9, 5.6), lacquer)
+	Geo.part(parent, "PianoTailEnd", Vector3.new(1.8, 1, 1.1), base * CFrame.new(1.4, 2.9, 7.2), lacquer)
+	for _, leg in { Vector3.new(-2.1, 0, 0.5), Vector3.new(2.1, 0, 0.5), Vector3.new(1.2, 0, 6.6) } do
+		Geo.part(parent, "PianoLeg", Vector3.new(0.4, 2.4, 0.4), base * CFrame.new(leg.X, 1.2, leg.Z), lacquer)
+	end
+	pianoKeys(parent, base, 2.5, 5)
+	-- Couvercle relevé sur sa béquille, côté droit du pianiste
+	Geo.part(parent, "PianoLid", Vector3.new(4.8, 0.1, 6.4), base * CFrame.new(2.5, 3.42, 3.6) * CFrame.Angles(0, 0, math.rad(32)) * CFrame.new(-2.4, 0, 0), lacquer)
+	Geo.part(parent, "LidProp", Vector3.new(0.08, 2.4, 0.08), base * CFrame.new(-1.6, 4.5, 3.6) * CFrame.Angles(0, 0, math.rad(-18)), { Color = PIANO_BLACK })
+	Geo.part(parent, "MusicSheet", Vector3.new(1.6, 1.1, 0.05), base * CFrame.new(0, 4, 0.3) * CFrame.Angles(math.rad(-15), 0, 0), { Color = Color3.fromRGB(235, 228, 205) })
+	pianoBench(parent, base, -2.2)
+end
+
 function Decor.suite(parent: Instance, f: Geo.Frame, y: number, theme: Theme, rng: Random, debris: boolean): { Vector3 }
 	local W, D = f.W, f.D
 	floorLayer(parent, f, y, theme.floor:Lerp(Color3.new(1, 1, 1), 0.15), Enum.Material.WoodPlanks)
@@ -160,8 +211,11 @@ function Decor.suite(parent: Instance, f: Geo.Frame, y: number, theme: Theme, rn
 	Geo.lbox(parent, f, "Sofa", 2, 4, fy, 9, 6.2, fy + 1.8, { Color = theme.carpet, Material = Enum.Material.Fabric })
 	Geo.lbox(parent, f, "SofaBack", 2, 6.2, fy, 9, 7, fy + 3.6, { Color = theme.carpet, Material = Enum.Material.Fabric })
 	Geo.lbox(parent, f, "CoffeeTable", 3.5, 1, fy, 7.5, 3, fy + 1.4, { Color = Color3.fromRGB(30, 30, 34), Material = Enum.Material.Glass })
-	Geo.lbox(parent, f, "Piano", W - 6, 2, fy, W - 0.8, 6, fy + 3.4, { Color = Color3.fromRGB(12, 12, 14), Reflectance = 0.15 })
-	Geo.lbox(parent, f, "Keys", W - 5.8, 1.6, fy + 2.4, W - 1, 2, fy + 2.6, { Color = WHITE })
+	do
+		local pos = f.toWorld(W - 2.5, 5.5, fy)
+		local wallDir = f.toWorld(W, 5.5, fy) - pos
+		Decor.uprightPiano(parent, CFrame.lookAt(pos, pos - wallDir.Unit))
+	end
 	-- Lampadaire et plantes
 	lamp(parent, f.toWorld(1.6, 8.5, fy + 4), theme, rng:NextNumber() < 0.2)
 	Geo.lbox(parent, f, "LampPole", 1.45, 8.35, fy, 1.75, 8.65, fy + 4, { Color = BRASS, Material = Enum.Material.Metal })
@@ -174,7 +228,7 @@ function Decor.suite(parent: Instance, f: Geo.Frame, y: number, theme: Theme, rn
 	return {
 		f.toWorld(c, D - 6, fy + 3.2),
 		f.toWorld(5.5, 2, fy + 2.1),
-		f.toWorld(W - 3.4, 4, fy + 4.1),
+		f.toWorld(W - 1.6, 5.5, fy + 5.35),
 		f.toWorld(W - 2, D - 6, fy + 0.8),
 	}
 end

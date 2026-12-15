@@ -214,6 +214,7 @@ function Hub.build(): Model
 	end
 
 	lobby.Parent = workspace
+	Geo.cleanZFighting(lobby)
 	return lobby
 end
 

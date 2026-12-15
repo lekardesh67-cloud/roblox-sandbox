@@ -17,6 +17,9 @@ local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Floors = require(Config:WaitForChild("Floors"))
 local Tuning = require(Config:WaitForChild("Tuning"))
 local Geo = require(script.Parent:WaitForChild("Geo"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local ItemModels = require(script.Parent:WaitForChild("ItemModels"))
+local ItemMeshes = require(Config:WaitForChild("ItemMeshes"))
 
 local Objectives = {}
 
@@ -108,6 +111,7 @@ local function makeGate(slot: BasePart, kind: string): Model
 	shutter:SetAttribute("Floor", slot:GetAttribute("Floor"))
 	model.PrimaryPart = shutter
 	model.Parent = folder
+	Geo.cleanZFighting(model)
 	return model
 end
 
@@ -117,6 +121,7 @@ local function openGate(gate: Model)
 		gate:Destroy()
 		return
 	end
+	Sfx.at("ShutterOpen", shutter.Position)
 	local lamp = gate:FindFirstChild("StatusLamp") :: BasePart?
 	if lamp then
 		lamp.Color = Color3.fromRGB(80, 255, 120)
@@ -167,7 +172,15 @@ local function objectModel(kind: string, at: Vector3): BasePart
 	})
 	local base = at - Vector3.new(0, 0.8, 0)
 	local color, light
-	if kind == "key" then
+	local GLOW = { key = Color3.fromRGB(255, 210, 80), fuse = Color3.fromRGB(80, 200, 255), battery = Color3.fromRGB(120, 255, 90) }
+	if ItemMeshes[kind] then
+		-- Modèle 3D texturé (Config.ItemMeshes), posé au sol
+		color = GLOW[kind] or Color3.new(1, 1, 1)
+		light = color
+		local m = ItemModels.build(kind, color)
+		m:PivotTo(CFrame.new(base) * CFrame.Angles(0, math.random() * math.pi * 2, 0))
+		m.Parent = hit
+	elseif kind == "key" then
 		color = Color3.fromRGB(255, 210, 80)
 		Geo.part(hit, "KeyRing", Vector3.new(0.2, 1.1, 1.1), CFrame.new(base + Vector3.new(0, 1.6, 0)) * CFrame.Angles(0, math.rad(90), 0), { Color = color, Material = Enum.Material.Metal, Shape = Enum.PartType.Cylinder, CanCollide = false })
 		Geo.part(hit, "KeyShaft", Vector3.new(0.25, 1.6, 0.25), CFrame.new(base + Vector3.new(0, 0.6, 0)), { Color = color, Material = Enum.Material.Metal, CanCollide = false })
@@ -247,6 +260,7 @@ local function placeObject(floor: number, kind: string, avoid: { Vector3 }, room
 		if not obj.Parent then
 			return
 		end
+		Sfx.at("Pickup", obj.Position)
 		obj:Destroy()
 		onTaken(player)
 	end)
@@ -365,6 +379,7 @@ function Objectives.setup()
 						fuseFound = false
 						led.Color = Color3.fromRGB(80, 255, 120)
 						led:RemoveTag("Flicker")
+						Sfx.at("FuseInsert", box.Position)
 						solve(floor, player)
 					else
 						say(player, "Il te faut un fusible : fouille les pièces de l'étage.", "bad")

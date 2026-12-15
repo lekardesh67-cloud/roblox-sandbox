@@ -177,7 +177,7 @@ local function buildFlight(parent: Instance, f: Geo.Frame, u0: number, u1: numbe
 			CanCollide = false,
 			CanQuery = false,
 		})
-		Geo.lbox(parent, f, "StepNose", u0, vA + k * dv - 0.25, top, u1, vA + k * dv, top + 0.06, {
+		Geo.lbox(parent, f, "StepNose", u0 - 0.04, vA + k * dv - 0.25, top, u1 + 0.04, vA + k * dv + 0.05, top + 0.06, {
 			Color = BRASS,
 			Material = Enum.Material.Metal,
 			CanCollide = false,
@@ -281,13 +281,13 @@ local function doorTrim(parent: Instance, axis: string, fixed: number, o, color:
 	local t = W_T / 2 + 0.25
 	local props = { Color = color, Material = Enum.Material.Wood }
 	if axis == "X" then
-		Geo.box(parent, "DoorFrame", Vector3.new(o.a - 0.5, o.bottom, fixed - t), Vector3.new(o.a, o.top, fixed + t), props)
-		Geo.box(parent, "DoorFrame", Vector3.new(o.b, o.bottom, fixed - t), Vector3.new(o.b + 0.5, o.top, fixed + t), props)
-		Geo.box(parent, "DoorFrame", Vector3.new(o.a - 0.5, o.top, fixed - t), Vector3.new(o.b + 0.5, o.top + 0.6, fixed + t), props)
+		Geo.box(parent, "DoorFrame", Vector3.new(o.a - 0.5, o.bottom, fixed - t), Vector3.new(o.a + 0.06, o.top - 0.06, fixed + t), props)
+		Geo.box(parent, "DoorFrame", Vector3.new(o.b - 0.06, o.bottom, fixed - t), Vector3.new(o.b + 0.5, o.top - 0.06, fixed + t), props)
+		Geo.box(parent, "DoorFrame", Vector3.new(o.a - 0.5, o.top - 0.06, fixed - t), Vector3.new(o.b + 0.5, o.top + 0.6, fixed + t), props)
 	else
-		Geo.box(parent, "DoorFrame", Vector3.new(fixed - t, o.bottom, o.a - 0.5), Vector3.new(fixed + t, o.top, o.a), props)
-		Geo.box(parent, "DoorFrame", Vector3.new(fixed - t, o.bottom, o.b), Vector3.new(fixed + t, o.top, o.b + 0.5), props)
-		Geo.box(parent, "DoorFrame", Vector3.new(fixed - t, o.top, o.a - 0.5), Vector3.new(fixed + t, o.top + 0.6, o.b + 0.5), props)
+		Geo.box(parent, "DoorFrame", Vector3.new(fixed - t, o.bottom, o.a - 0.5), Vector3.new(fixed + t, o.top - 0.06, o.a + 0.06), props)
+		Geo.box(parent, "DoorFrame", Vector3.new(fixed - t, o.bottom, o.b - 0.06), Vector3.new(fixed + t, o.top - 0.06, o.b + 0.5), props)
+		Geo.box(parent, "DoorFrame", Vector3.new(fixed - t, o.top - 0.06, o.a - 0.5), Vector3.new(fixed + t, o.top + 0.6, o.b + 0.5), props)
 	end
 end
 
@@ -389,13 +389,13 @@ local function buildShell(parent: Instance, i: number)
 			-- Appui de fenêtre
 			if not special then
 				local sa = if s.axis == "X" then Vector3.new(o.a - 0.3, o.bottom - 0.3, s.fixed - 0.8) else Vector3.new(s.fixed - 0.8, o.bottom - 0.3, o.a - 0.3)
-				local sb = if s.axis == "X" then Vector3.new(o.b + 0.3, o.bottom, s.fixed + 0.8) else Vector3.new(s.fixed + 0.8, o.bottom, o.b + 0.3)
+				local sb = if s.axis == "X" then Vector3.new(o.b + 0.3, o.bottom + 0.06, s.fixed + 0.8) else Vector3.new(s.fixed + 0.8, o.bottom + 0.06, o.b + 0.3)
 				Geo.box(parent, "Sill", sa, sb, { Color = Color3.fromRGB(245, 240, 230), Material = Enum.Material.Concrete })
 			end
 		end
 	end
 	-- Corniche en haut de chaque niveau
-	local cy = y1
+	local cy = y1 + 0.06
 	local band = { Color = Color3.fromRGB(245, 238, 225), Material = Enum.Material.Concrete }
 	Geo.box(parent, "Cornice", Vector3.new(x0 - 1.8, cy - 0.7, z0 - 1.8), Vector3.new(x1 + 1.8, cy, z0 - 0.5), band)
 	Geo.box(parent, "Cornice", Vector3.new(x0 - 1.8, cy - 0.7, z1 + 0.5), Vector3.new(x1 + 1.8, cy, z1 + 1.8), band)
@@ -503,6 +503,37 @@ local function buildCenterRoom(level: Instance, i: number, center: string, theme
 		local out = (pos - c) * Vector3.new(1, 0, 1)
 		out = if math.abs(out.X) > math.abs(out.Z) then Vector3.new(math.sign(out.X), 0, 0) else Vector3.new(0, 0, math.sign(out.Z))
 		Geo.plate(level, "CenterSign", pos + out * 0.7, out, Vector2.new(8, 1.4), style.sign, style.signColor)
+	end
+end
+
+-- Coupure de courant : sur chaque étage, seule une partie des luminaires reste alimentée
+-- (theme.lightsOn). Les survivants sont plus contrastés, souvent instables, et une partie
+-- projette des ombres : des flaques de lumière dans le noir, c'est ce qui crée la tension.
+local POWERED_FIXTURES = { CeilingLight = true, LampShade = true, CenterLight = true, Sconce = true }
+
+local function powerCut(level: Instance, theme, rng: Random)
+	local ratio = theme.lightsOn or 0.35
+	for _, d in level:GetDescendants() do
+		if not d:IsA("PointLight") then
+			continue
+		end
+		local fixture = d.Parent
+		if not fixture or not fixture:IsA("BasePart") or not POWERED_FIXTURES[fixture.Name] then
+			continue
+		end
+		if rng:NextNumber() > ratio then
+			d:Destroy()
+			fixture.Material = Enum.Material.SmoothPlastic
+			fixture.Color = fixture.Color:Lerp(Color3.fromRGB(20, 20, 22), 0.75)
+			fixture:RemoveTag("Flicker")
+		else
+			d.Brightness *= 1.8
+			d.Range *= 1.1
+			d.Shadows = rng:NextNumber() < 0.5
+			if rng:NextNumber() < 0.45 then
+				fixture:AddTag("Flicker")
+			end
+		end
 	end
 end
 
@@ -733,6 +764,7 @@ local function buildLevel(i: number): Folder
 	end
 
 	buildShell(level, i)
+	powerCut(level, theme, rng)
 	return level
 end
 
@@ -787,6 +819,7 @@ function HotelBuilder.build(): Model
 		level.Parent = hotel
 		task.wait()
 	end
+	Geo.cleanZFighting(hotel)
 	return hotel
 end
 
