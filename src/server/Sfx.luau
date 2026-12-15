@@ -4,7 +4,10 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Net"))
+local Tuning = require(Shared:WaitForChild("Config"):WaitForChild("Tuning"))
+local Noise = require(script.Parent:WaitForChild("Noise"))
 
 local Sfx = {}
 
@@ -12,8 +15,12 @@ local remote = Net.get(Net.Names.Sfx)
 local events = Net.get(Net.Names.Event)
 
 -- Son 3D entendu par tous les joueurs proches de la position.
-function Sfx.at(key: string, position: Vector3, volume: number?)
+function Sfx.at(key: string, position: Vector3, volume: number?, source: Player?)
 	remote:FireAllClients(key, position, volume)
+	local range = Tuning.Noise.Sfx[key]
+	if range and range > 0 then
+		Noise.emit(position, range, source, key)
+	end
 end
 
 -- Son 2D pour tous.

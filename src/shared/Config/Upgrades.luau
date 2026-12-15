@@ -42,20 +42,18 @@ Upgrades.List = {
 	{
 		id = "sprint",
 		name = "Baskets de sprint",
-		description = "Sprint (arrive avec le lot 2).",
-		unit = "",
-		effect = 0,
-		costs = { 200 },
-		comingSoon = true,
+		description = "Sprinte plus longtemps avant d'être essoufflé.",
+		unit = "s de sprint",
+		effect = 1.5,
+		costs = { 200, 450, 900 },
 	},
 	{
 		id = "lure",
 		name = "Canard leurre",
-		description = "Attire le monstre ailleurs (arrive avec le lot 2).",
-		unit = "",
-		effect = 0,
-		costs = { 150 },
-		comingSoon = true,
+		description = "Pars en expédition avec un canard leurre de plus.",
+		unit = "canard au départ",
+		effect = 1,
+		costs = { 150, 400 },
 	},
 } :: { UpgradeDef }
 

@@ -17,6 +17,8 @@ Net.Names = {
 	Sfx = "Sfx", -- serveur -> clients : son d'événement (clé Config.Sounds, position?, volume?)
 	Event = "Event", -- serveur -> client : événement de jeu pour l'interface { type, ... }
 	Flashlight = "Flashlight", -- client -> serveur : lampe allumée ou éteinte (visible des autres)
+	Sprint = "Sprint", -- client -> serveur : sprint voulu (bool)
+	UseItem = "UseItem", -- client -> serveur : objet de survie (id, direction du regard)
 }
 
 function Net.get(name: string): RemoteEvent

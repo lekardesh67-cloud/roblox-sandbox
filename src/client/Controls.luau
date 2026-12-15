@@ -11,6 +11,10 @@ local actions: { [string]: InputAction } = {}
 
 local DEFS: { [string]: { keys: { Enum.KeyCode }, label: string } } = {
 	Flashlight = { keys = { Enum.KeyCode.F, Enum.KeyCode.ButtonY }, label = "Lampe" },
+	Sprint = { keys = { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 }, label = "Sprint" },
+	Lure = { keys = { Enum.KeyCode.G, Enum.KeyCode.DPadLeft }, label = "Canard" },
+	Flare = { keys = { Enum.KeyCode.R, Enum.KeyCode.DPadUp }, label = "Fusée" },
+	Bandage = { keys = { Enum.KeyCode.H, Enum.KeyCode.DPadRight }, label = "Bandage" },
 }
 
 function Controls.start()

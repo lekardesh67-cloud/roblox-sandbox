@@ -493,7 +493,7 @@ function Hud.start()
 	local keyHint = text(canvas, {
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 18, 1, -18),
-		Size = UDim2.fromOffset(260, 18),
+		Size = UDim2.fromOffset(320, 18),
 		TextColor3 = DIM,
 		TextSize = 14,
 		Text = "F  lampe torche",
@@ -659,6 +659,7 @@ function Hud.start()
 		drowned = { "NOYÉ…", DANGER },
 		dead = { "TU N'AS PAS SURVÉCU", DANGER },
 		late = { "L'HÉLICO EST PARTI SANS TOI", DANGER },
+		caught = { "LE GROOM T'A EMPORTÉ", DANGER },
 	}
 	Net.get(Net.Names.Summary).OnClientEvent:Connect(function(s)
 		local o = overlay(30)
@@ -722,7 +723,9 @@ function Hud.start()
 		if typeof(data) ~= "table" then
 			return
 		end
-		if data.type == "pickup" then
+		if data.type == "toast" then
+			toast(data.text, data.kind)
+		elseif data.type == "pickup" then
 			showPickup(data)
 		elseif data.type == "floor" then
 			titleCard(`Étage {data.floor}`, data.name, data.objective)
@@ -818,7 +821,7 @@ function Hud.start()
 		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		lampButton.Visible = inRun and touch
 		keyHint.Visible = inRun and not touch
-		keyHint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Y  lampe torche" else "F  lampe torche"
+		keyHint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Y  lampe   ·   L3  sprint" else "F  lampe   ·   Maj  sprint"
 
 		-- Oxygène
 		local o2 = (player:GetAttribute("Oxygen") :: number?) or 0

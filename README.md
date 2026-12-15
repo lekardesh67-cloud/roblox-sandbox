@@ -99,12 +99,35 @@ En Studio uniquement, `ServerStorage.DebugHook` (BindableFunction) accepte ces c
 - `midExit`
 - `radio`
 - `solveAll` : ouvre tous les verrous et donne la batterie ;
-- `skipWater` : avance l'eau de N secondes.
+- `skipWater` : avance l'eau de N secondes ;
+- `wakeMonster` : réveille le Groom tout de suite ;
+- `monsterTo` : place le Groom à une position (Vector3) ;
+- `noise` : fait un bruit de N studs de portée aux pieds du joueur.
 
 Pour un meilleur rendu, règle `Lighting.Technology` sur **Future**, dans les propriétés de Lighting.
 
+### Commandes (lot 2 « Survie »)
+
+| Action | Clavier | Manette |
+|---|---|---|
+| Lampe torche | F | Y |
+| Sprint (bruyant, endurance limitée) | Maj | L3 |
+| Canard leurre : couine et attire le monstre | G | ◀ |
+| Fusée rouge : le monstre n'approche pas | R | ▲ |
+| Bandage : soigne une blessure | H | ▶ |
+| Mini bouteille d'air | automatique | automatique |
+
+Sur mobile, des boutons tactiles apparaissent.
+
+**Le Groom.** Il est aveugle et chasse au bruit. Il se réveille 25 s après le début de la montée des eaux.
+- Marcher fait peu de bruit, patauger plus, sprinter beaucoup.
+- Immobile et silencieux, on peut le laisser passer tout près.
+- Une première attaque blesse et fait lâcher l'objet le plus précieux du sac, qu'on peut ramasser à nouveau.
+- Une seconde attaque sans bandage fait perdre tout le butin.
+
+Réglages : `Tuning.Sprint`, `Tuning.Noise`, `Tuning.Monster`, `Tuning.Survival` et `Config/Consumables.luau`.
+
 Hors périmètre pour l'instant :
-- lot 2 : monstre, bruit, sprint, consommables et leurre ;
 - lot 4 : coopération avancée.
 
 ## Travailler au quotidien

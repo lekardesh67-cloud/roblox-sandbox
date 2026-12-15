@@ -595,6 +595,7 @@ function Ambience.start()
 		local oxyRatio = math.clamp(oxy / math.max(1, oxyMax), 0, 1)
 		local danger = if underwater then 1 - oxyRatio else 0
 		local waterClose = if waterY and inRun() then math.clamp(1 - (camPos.Y - waterY) / 25, 0, 1) else 0
+		local near = if inRun() then ((workspace.CurrentCamera:GetAttribute("MonsterNear") :: number?) or 0) else 0
 
 		local targets: { [string]: number } = {
 			RainOutside = if underwater or inside then 0 else 1,
@@ -602,7 +603,7 @@ function Ambience.start()
 			HotelDrone = if inside then 1 else 0.15,
 			DeepDrone = if inside then math.max(waterClose, if currentFloor() >= 4 then 0.6 else 0.2) else 0,
 			Underwater = if underwater then 1 else 0,
-			Heartbeat = if danger > 0.35 then danger * 1.3 else 0,
+			Heartbeat = math.max(if danger > 0.35 then danger * 1.3 else 0, near * 1.2),
 		}
 		local k = math.min(1, dt * 2.5)
 		for key, m in mix do
@@ -614,11 +615,11 @@ function Ambience.start()
 		end
 		local hb = mix.Heartbeat.loop
 		if hb then
-			hb.player.PlaybackSpeed = 1 + danger * 0.6
+			hb.player.PlaybackSpeed = 1 + math.max(danger * 0.6, near * 0.55)
 		end
 
 		-- Vignette : plus marquée dans l'hôtel, rouge quand on suffoque
-		local strength = math.max(if inside then 0.55 else 0.25, danger)
+		local strength = math.max(if inside then 0.55 else 0.25, danger, near * 0.85)
 		local col = Color3.new(0, 0, 0):Lerp(Color3.fromRGB(90, 0, 0), danger)
 		for _, f in vignette do
 			f.BackgroundTransparency = 1 - strength

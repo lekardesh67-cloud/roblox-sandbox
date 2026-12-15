@@ -25,13 +25,16 @@ local Gear = require(script.Parent:WaitForChild("Gear"))
 local Doors = require(script.Parent:WaitForChild("Doors"))
 local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Loot = require(script.Parent:WaitForChild("Loot"))
+local Monster = require(script.Parent:WaitForChild("Monster"))
+local Noise = require(script.Parent:WaitForChild("Noise"))
 local Objectives = require(script.Parent:WaitForChild("Objectives"))
 local Profile = require(script.Parent:WaitForChild("Profile"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Survival = require(script.Parent:WaitForChild("Survival"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
 local World = require(script.Parent:WaitForChild("World"))
 
-type Status = "lobby" | "active" | "extracted" | "dead" | "drowned" | "late" | "left"
+type Status = "lobby" | "active" | "extracted" | "dead" | "drowned" | "late" | "left" | "caught"
 type PState = {
 	status: Status,
 	bag: { Loot.LootItem },
@@ -187,6 +190,7 @@ function Expedition.extract(player: Player, where: string)
 	s.status = "extracted"
 	s.bag = {}
 	pendingReplace[player] = nil
+	Survival.finish(player)
 	player:SetAttribute("Credits", (player:GetAttribute("Credits") or 0) + value)
 	Profile.markDirty(player)
 	task.spawn(Profile.save, player)
@@ -206,12 +210,14 @@ local function fail(player: Player, reason: Status)
 	s.status = reason
 	s.bag = {}
 	pendingReplace[player] = nil
+	Survival.finish(player)
 	syncPlayer(player)
 	sendSummary(player, reason, 0, lost)
 	if player.Parent then
 		local text = if reason == "drowned"
 			then `{player.DisplayName} s'est noyé`
 			elseif reason == "late" then `{player.DisplayName} a raté l'hélicoptère`
+			elseif reason == "caught" then `{player.DisplayName} s'est fait attraper par le Groom`
 			else `{player.DisplayName} n'a pas survécu`
 		say(nil, text, "bad")
 	end
@@ -281,6 +287,7 @@ local function onPickup(player: Player, part: BasePart)
 		part:Destroy()
 		table.insert(s.bag, item)
 		syncPlayer(player)
+		Noise.emit(part.Position, Tuning.Noise.Pickup, player, "pickup")
 		Sfx.event(player, { type = "pickup", id = item.id, name = item.name, value = item.value, rarity = item.rarity })
 	else
 		pendingReplace[player] = part
@@ -318,6 +325,8 @@ end
 
 local function resetWorld()
 	Loot.clear()
+	Survival.clear()
+	Monster.reset()
 	Doors.clear()
 	Objectives.clear()
 	setRoof("Idle")
@@ -377,6 +386,7 @@ function Expedition.start()
 	resetWorld()
 	Objectives.setup() -- avant le butin : les objets d'objectif réservent leurs emplacements
 	Loot.populate(#participants)
+	Survival.populate(layout.floorCount)
 	Doors.shuffle(function(player)
 		say(nil, `{player.DisplayName} a forcé une porte condamnée`, "info")
 	end)
@@ -392,6 +402,7 @@ function Expedition.start()
 		s.oxygen = s.oxygenMax
 		s.maxFloor = 1
 		player:SetAttribute("Floor", 1)
+		Survival.begin(player)
 		syncPlayer(player)
 		teleport(player, start.Position + Vector3.new(0, 0, (i - 2.5) * 3))
 	end
@@ -406,6 +417,11 @@ function Expedition.start()
 			setPhase("Rising")
 			Sfx.all("StructureCrack", 0.8)
 			Sfx.event(nil, { type = "rising" })
+			task.delay(Tuning.Monster.WakeDelay, function()
+				if runId == myRun and phase == "Rising" then
+					Monster.wake(waterFloor)
+				end
+			end)
 		end
 	end)
 end
@@ -484,8 +500,10 @@ local function step(dt: number)
 			Sfx.event(player, { type = "floor", floor = floor, name = def.name, objective = ReplicatedStorage:GetAttribute(`Objective_{floor}`) })
 		end
 
-		-- Eau : ralentissement et oxygène.
-		setWalkSpeed(player, if root.Position.Y < wy then s.waterSpeed else Tuning.Water.NormalWalkSpeed)
+		-- Eau : ralentissement, sprint et oxygène.
+		local inWater = root.Position.Y < wy
+		local base = if inWater then s.waterSpeed else Tuning.Water.NormalWalkSpeed
+		setWalkSpeed(player, Survival.tick(player, dt, root, hum, inWater, base))
 		local headUnder = head.Position.Y + head.Size.Y / 2 < wy
 		if headUnder then
 			s.oxygen = math.max(0, s.oxygen - dt)
@@ -496,11 +514,15 @@ local function step(dt: number)
 		if player:GetAttribute("Oxygen") ~= rounded then
 			player:SetAttribute("Oxygen", rounded)
 		end
-		if s.oxygen <= 0 then
+		if s.oxygen <= 0 and Survival.tryAutoAir(player) then
+			s.oxygen = s.oxygenMax
+		elseif s.oxygen <= 0 then
 			fail(player, "drowned")
 			hum.Health = 0
 		end
 	end
+
+	Monster.step(dt, waterFloor)
 
 	-- Toit : appel radio -> attente -> embarquement -> départ.
 	if roofState == "Calling" or roofState == "Open" then
@@ -599,6 +621,43 @@ end
 -- Initialisation
 ---------------------------------------------------------------------------
 
+-- Le Groom attrape un joueur : première fois, blessure et objet le plus précieux lâché
+-- (récupérable) ; blessé et rattrapé, il est emporté et perd tout son butin.
+local function onGrab(player: Player)
+	local s = states[player]
+	if not s or s.status ~= "active" then
+		return
+	end
+	local wounds = Survival.wound(player)
+	local hum = humanoidOf(player)
+	if wounds >= Tuning.Survival.WoundsToDie then
+		fail(player, "caught")
+		if hum then
+			hum.Health = 0
+		end
+		return
+	end
+	local dropped: Loot.LootItem? = nil
+	local bestIndex = 0
+	for i, it in s.bag do
+		if not dropped or it.value > dropped.value then
+			dropped = it
+			bestIndex = i
+		end
+	end
+	local root = rootOf(player)
+	if dropped and root then
+		table.remove(s.bag, bestIndex)
+		Loot.spawnAt(dropped, root.Position - Vector3.new(0, 2, 0))
+		syncPlayer(player)
+	end
+	if hum then
+		hum.Health = math.max(1, hum.Health - 45)
+	end
+	Sfx.event(player, { type = "grabbed", wounds = wounds, dropped = if dropped then dropped.name else nil })
+	say(nil, `{player.DisplayName} s'est fait attraper par le Groom !`, "bad")
+end
+
 local function bindPrompt(tag: string, props: { [string]: any }, handler: (Player) -> ())
 	local function attach(part: Instance)
 		if not part:IsA("BasePart") or part:FindFirstChild("GamePrompt") then
@@ -631,6 +690,8 @@ function Expedition.init()
 
 	Gear.init()
 	Loot.setup(onPickup)
+	Survival.init()
+	Monster.init(layout :: any, onGrab)
 	Objectives.init(say)
 	Profile.init()
 	replaceChoice.OnServerEvent:Connect(onReplaceChoice)
@@ -668,7 +729,7 @@ end
 
 -- Accès réservé aux tests automatisés dans Studio.
 function Expedition.debugState()
-	local out = { phase = phase, roof = roofState, waterY = waterY(), players = {}, objectives = Objectives.debugState() }
+	local out = { phase = phase, roof = roofState, waterY = waterY(), players = {}, objectives = Objectives.debugState(), monster = Monster.debugState() }
 	for player, s in states do
 		out.players[player.Name] = { status = s.status, bag = #s.bag, value = bagValue(s), oxygen = s.oxygen, maxFloor = s.maxFloor }
 	end
@@ -677,6 +738,14 @@ end
 
 function Expedition.debugSolveAll()
 	Objectives.debugSolveAll()
+end
+
+function Expedition.debugWakeMonster()
+	Monster.wake(waterFloor)
+end
+
+function Expedition.debugMonsterTo(pos: Vector3)
+	Monster.debugTeleport(pos)
 end
 
 function Expedition.debugSkipWater(seconds: number)

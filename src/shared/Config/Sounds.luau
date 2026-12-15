@@ -51,6 +51,20 @@ local Sounds: { [string]: SoundDef } = {
 	Helicopter = { id = rbx(9113416405), volume = 1, range = 400 },
 	WaterSurge = { id = rbx(9120610116), volume = 0.6, range = 200, length = 6 },
 
+	-- Monstre (« le Groom »)
+	MonsterBreath = { id = rbx(9113126313), volume = 0.9, loop = true, range = 60 },
+	MonsterGrowl = { id = rbx(9125842137), volume = 1, range = 90, pitch = { 0.8, 0.95 } },
+	MonsterScreech = { id = rbx(9125474863), volume = 1, range = 120, pitch = { 0.85, 1 } },
+	MonsterBell = { id = rbx(9114132512), volume = 0.9, range = 110, length = 2.2, pitch = { 0.7, 0.8 } },
+
+	-- Survie
+	DuckSqueak = { id = rbx(9125994570), volume = 1, range = 120, pitch = { 0.9, 1.15 } },
+	FlareIgnite = { id = rbx(7278182233), volume = 0.9, range = 50 },
+	FlareBurn = { id = rbx(2787093357), volume = 0.7, loop = true, range = 30 },
+	OutOfBreath = { id = rbx(90644181134771), volume = 0.6 },
+	Bandage = { id = rbx(9113259709), volume = 0.6, length = 0.9, pitch = { 1.2, 1.3 } },
+	AirCan = { id = rbx(9120610116), volume = 0.5, length = 1.2, pitch = { 1.6, 1.8 } },
+
 	-- Interface et butin
 	Pickup = { id = rbx(9113259709), volume = 0.6, length = 0.9 },
 	Coins = { id = rbx(5314631765), volume = 0.5 },
