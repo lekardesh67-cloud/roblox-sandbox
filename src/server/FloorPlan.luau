@@ -465,7 +465,7 @@ local function genFloor(i: number, ctx: Ctx, arrivalFp: Footprint?): Floor?
 	end
 	local foyerPairs = {}
 	if i == 1 then
-		for _, s in { "N", "W", "E" } do
+		for _, s in { "W", "E" } do -- au Nord, le comptoir de réception masque la porte
 			if foyerFree(s) then
 				table.insert(foyerPairs, { "S", s })
 			end
@@ -1332,7 +1332,7 @@ function FloorPlan.toText(plan: Plan, defs: { any }): string
 	table.insert(out, "Légende : H hall d'entrée · A arrivée · E escalier · P palier · F foyer · L repère · C couloir du chemin principal")
 	table.insert(out, "          c couloir de branche · r pièce · B chambre barricadée · T trémie · X sortie balcon")
 	table.insert(out, "          | et --- mur · espace = passage ouvert · d porte · D porte du repère · > < ^ v raccourci (sens où il s'ouvre)")
-	table.insert(out, "          chiffre = n° de branche · Nord en haut")
+	table.insert(out, "          chiffre = n° de branche · orienté comme la vue de dessus : façade d'entrée (Sud, z = 0) en haut, x vers la droite")
 	for i = #plan.floors, 1, -1 do
 		local f = plan.floors[i]
 		table.insert(out, "")
@@ -1413,7 +1413,7 @@ function FloorPlan.toText(plan: Plan, defs: { any }): string
 				return "---"
 			end
 			if l.kind == "shortcut" then
-				return if f.grid[a] == l.oneWay then " ^ " else " v "
+				return if f.grid[a] == l.oneWay then " v " else " ^ "
 			elseif l.kind == "door" then
 				return "-d-"
 			end
@@ -1424,13 +1424,13 @@ function FloorPlan.toText(plan: Plan, defs: { any }): string
 			header ..= ` {x}  `
 		end
 		table.insert(out, header)
-		-- Bord Nord
+		-- Bord Sud (façade d'entrée) en haut, comme la vue de dessus
 		local top = "    +"
 		for _ = 0, COLS - 1 do
 			top ..= "---+"
 		end
 		table.insert(out, top)
-		for z = ROWS - 1, 0, -1 do
+		for z = 0, ROWS - 1 do
 			local line = `  {z} |`
 			for x = 0, COLS - 1 do
 				line ..= cellText(x, z) .. vEdge(x, z)
@@ -1438,15 +1438,15 @@ function FloorPlan.toText(plan: Plan, defs: { any }): string
 			table.insert(out, line)
 			local sep = "    +"
 			for x = 0, COLS - 1 do
-				local h = if z > 0 then hEdge(x, z - 1) else "---"
+				local h = if z < ROWS - 1 then hEdge(x, z) else "---"
 				-- portes du repère (axe X) : sur les lignes z = 32 et z = 64
-				if z > 0 then
-					local a, b = f.grid[key(x, z - 1)], f.grid[key(x, z)]
+				if z < ROWS - 1 then
+					local a, b = f.grid[key(x, z)], f.grid[key(x, z + 1)]
 					if (a == f.landmark) ~= (b == f.landmark) then
 						for _, ll in f.links do
-							if ll.door and ll.door.axis == "X" and math.abs(ll.door.z - z * CELL) < 0.1 and math.abs(ll.door.x - (x + 1) * CELL) < 0.1 then
+							if ll.door and ll.door.axis == "X" and math.abs(ll.door.z - (z + 1) * CELL) < 0.1 and math.abs(ll.door.x - (x + 1) * CELL) < 0.1 then
 								h = "--D"
-							elseif ll.door and ll.door.axis == "X" and math.abs(ll.door.z - z * CELL) < 0.1 and math.abs(ll.door.x - x * CELL) < 0.1 then
+							elseif ll.door and ll.door.axis == "X" and math.abs(ll.door.z - (z + 1) * CELL) < 0.1 and math.abs(ll.door.x - x * CELL) < 0.1 then
 								h = "D--"
 							end
 						end

@@ -1,0 +1,355 @@
+--!strict
+-- Intérieur des modules d'un étage généré (cellules de 16 studs).
+-- Les murs entre cellules sont posés par HotelBuilder ; ici, on habille l'intérieur :
+--   · couloirs en bande de 8 studs (cloisons autour des recoins inutilisés) ;
+--   · cellules ouvertes (palier, foyer, hall d'entrée, trémie) ;
+--   · pièces PROVISOIRES : volumes neutres, portes au bon endroit, points de butin.
+-- Les modules définitifs (comme la chambre barricadée) ont leur propre fichier.
+
+local Geo = require(script.Parent:WaitForChild("Geo"))
+
+local Modules = {}
+
+local CELL = 16
+local NEUTRAL_FLOOR = Color3.fromRGB(150, 147, 142)
+local NEUTRAL_BLOCK = Color3.fromRGB(176, 172, 166)
+local NEUTRAL_DARK = Color3.fromRGB(120, 117, 112)
+local WOOD_RAIL = Color3.fromRGB(70, 46, 32)
+local BRASS = Color3.fromRGB(160, 122, 58)
+
+local DIR: { [string]: Vector3 } = {
+	N = Vector3.new(0, 0, 1),
+	S = Vector3.new(0, 0, -1),
+	E = Vector3.new(1, 0, 0),
+	W = Vector3.new(-1, 0, 0),
+}
+Modules.DIR = DIR
+
+export type Ctx = {
+	level: Instance,
+	floor: number,
+	y: number,
+	top: number,
+	theme: any,
+	rng: Random,
+	x0: number, -- coin Sud-Ouest de la cellule (monde)
+	z0: number,
+	links: { [string]: string }, -- côté -> type de liaison (open, door, shortcut, wide)
+	facade: { [string]: boolean },
+	module: any,
+	spot: (pos: Vector3, roomKind: string?) -> (),
+}
+
+---------------------------------------------------------------------------
+-- Repère local d'une pièce : origine au milieu du mur de la porte, au sol ;
+-- s vers la droite (en entrant), v vers le fond, h vers le haut.
+---------------------------------------------------------------------------
+
+export type RoomFrame = {
+	cf: CFrame,
+	at: (s: number, h: number, v: number) -> CFrame,
+	pos: (s: number, h: number, v: number) -> Vector3,
+	sideOf: { [string]: string }, -- "left" | "right" | "back" | "door" -> côté monde
+	inset: { [string]: number }, -- épaisseur de mur à retirer de chaque côté local
+	sMin: number,
+	sMax: number,
+	vMin: number,
+	vMax: number,
+}
+
+local OPP = { N = "S", S = "N", E = "W", W = "E" }
+
+function Modules.roomFrame(ctx: Ctx, doorSide: string): RoomFrame
+	local center = Vector3.new(ctx.x0 + CELL / 2, ctx.y, ctx.z0 + CELL / 2)
+	local origin = center + DIR[doorSide] * (CELL / 2)
+	local inward = -DIR[doorSide]
+	local cf = CFrame.lookAt(origin, origin + inward)
+	local right = cf.RightVector
+	local sideOf: { [string]: string } = { door = doorSide, back = OPP[doorSide] }
+	for s, d in DIR do
+		if d:Dot(right) > 0.9 then
+			sideOf.right = s
+		elseif d:Dot(right) < -0.9 then
+			sideOf.left = s
+		end
+	end
+	local inset: { [string]: number } = {}
+	for _, k in { "door", "back", "left", "right" } do
+		inset[k] = if ctx.facade[sideOf[k]] then 1 else 0.5
+	end
+	local f: RoomFrame = {
+		cf = cf,
+		at = function(s, h, v)
+			return cf * CFrame.new(s, h, -v)
+		end,
+		pos = function(s, h, v)
+			return (cf * CFrame.new(s, h, -v)).Position
+		end,
+		sideOf = sideOf,
+		inset = inset,
+		sMin = -CELL / 2 + inset.left,
+		sMax = CELL / 2 - inset.right,
+		vMin = inset.door,
+		vMax = CELL - inset.back,
+	}
+	return f
+end
+
+-- Pièce orientée dans le repère local (taille en s, h, v ; position du centre).
+function Modules.piece(parent: Instance, f: RoomFrame, name: string, size: Vector3, s: number, h: number, v: number, props: { [string]: any }?, rot: CFrame?): Part
+	local cf = f.at(s, h, v)
+	if rot then
+		cf *= rot
+	end
+	return Geo.part(parent, name, size, cf, props)
+end
+
+---------------------------------------------------------------------------
+-- Éléments communs
+---------------------------------------------------------------------------
+
+local function ceilingLight(ctx: Ctx, pos: Vector3, name: string?)
+	local fixture = Geo.cylinder(ctx.level, name or "CeilingLight", Vector3.new(pos.X, ctx.top - 0.15, pos.Z), 1, 0.3, {
+		Color = ctx.theme.light,
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	})
+	fixture:AddTag("FloorLight")
+	fixture:SetAttribute("Floor", ctx.floor)
+	Geo.light(fixture, ctx.theme.light, ctx.theme.lightBrightness, 20)
+	if ctx.rng:NextNumber() < 0.15 then
+		fixture:AddTag("Flicker")
+	end
+	return fixture
+end
+Modules.ceilingLight = ceilingLight
+
+local function carpet(ctx: Ctx, x0: number, z0: number, x1: number, z1: number, props: { [string]: any }?)
+	Geo.box(ctx.level, "Carpet", Vector3.new(x0, ctx.y, z0), Vector3.new(x1, ctx.y + 0.08, z1), props or {
+		Color = ctx.theme.carpet,
+		Material = Enum.Material.Fabric,
+	})
+end
+
+---------------------------------------------------------------------------
+-- Couloir en bande (8 studs), forme selon les côtés reliés : droit, angle, T, carrefour
+---------------------------------------------------------------------------
+
+local B = { 0, 4, 12, 16 }
+local PART_T = 0.6
+
+function Modules.corridor(ctx: Ctx)
+	local L = ctx.links
+	local function walk(i: number, j: number): boolean
+		if i == 1 and j == 1 then
+			return true
+		elseif i == 1 and j == 2 then
+			return L.N ~= nil
+		elseif i == 1 and j == 0 then
+			return L.S ~= nil
+		elseif i == 2 and j == 1 then
+			return L.E ~= nil
+		elseif i == 0 and j == 1 then
+			return L.W ~= nil
+		end
+		return false
+	end
+	local x0, z0 = ctx.x0, ctx.z0
+	-- Moquette : une bande Nord-Sud et une bande Est-Ouest
+	local js, je = if L.S then 0 else 1, if L.N then 2 else 1
+	carpet(ctx, x0 + B[2], z0 + B[js + 1], x0 + B[3], z0 + B[je + 2])
+	local is, ie = if L.W then 0 else 1, if L.E then 2 else 1
+	if is < 1 then
+		carpet(ctx, x0 + B[is + 1], z0 + B[2], x0 + B[2], z0 + B[3])
+	end
+	if ie > 1 then
+		carpet(ctx, x0 + B[3], z0 + B[2], x0 + B[ie + 2], z0 + B[3])
+	end
+	-- Cloisons : frontières entre sous-cases praticables et recoins
+	local upper = { Color = ctx.theme.wall }
+	local lower = { Color = ctx.theme.wainscot, Material = Enum.Material.Wood }
+	local function emitLine(axis: string, fixed: number, segs: { { number } })
+		table.sort(segs, function(p, q)
+			return p[1] < q[1]
+		end)
+		local merged: { { number } } = {}
+		for _, sgm in segs do
+			local last = merged[#merged]
+			if last and math.abs(last[2] - sgm[1]) < 0.01 then
+				last[2] = sgm[2]
+			else
+				table.insert(merged, { sgm[1], sgm[2] })
+			end
+		end
+		for _, m in merged do
+			Geo.wall(ctx.level, axis, fixed, m[1] - PART_T / 2, m[2] + PART_T / 2, ctx.y, ctx.top, PART_T, {}, upper, lower, 3.2)
+		end
+	end
+	for i = 0, 1 do
+		local segs = {}
+		for j = 0, 2 do
+			if walk(i, j) ~= walk(i + 1, j) then
+				table.insert(segs, { z0 + B[j + 1], z0 + B[j + 2] })
+			end
+		end
+		emitLine("Z", x0 + B[i + 2], segs)
+	end
+	for j = 0, 1 do
+		local segs = {}
+		for i = 0, 2 do
+			if walk(i, j) ~= walk(i, j + 1) then
+				table.insert(segs, { x0 + B[i + 1], x0 + B[i + 2] })
+			end
+		end
+		emitLine("X", z0 + B[j + 2], segs)
+	end
+	ceilingLight(ctx, Vector3.new(x0 + 8, 0, z0 + 8))
+	ctx.spot(Vector3.new(x0 + 8 + ctx.rng:NextNumber(-1.5, 1.5), ctx.y + 0.9, z0 + 8 + ctx.rng:NextNumber(-1.5, 1.5)), "Corridor")
+end
+
+---------------------------------------------------------------------------
+-- Cellules ouvertes : palier, foyer, hall d'entrée
+---------------------------------------------------------------------------
+
+function Modules.openCell(ctx: Ctx, props: { [string]: any }?, light: boolean?)
+	carpet(ctx, ctx.x0, ctx.z0, ctx.x0 + CELL, ctx.z0 + CELL, props)
+	if light ~= false then
+		ceilingLight(ctx, Vector3.new(ctx.x0 + 8, 0, ctx.z0 + 8))
+	end
+end
+
+---------------------------------------------------------------------------
+-- Trémie : trou de 6 × 6 dans la dalle, garde-corps en bois, vue sur l'eau en dessous
+---------------------------------------------------------------------------
+
+Modules.SHAFT_HALF = 3
+
+function Modules.shaft(ctx: Ctx)
+	local cx, cz = ctx.x0 + 8, ctx.z0 + 8
+	local h = Modules.SHAFT_HALF
+	Geo.fillRect({ ctx.x0, ctx.z0, ctx.x0 + CELL, ctx.z0 + CELL }, { { cx - h, cz - h, cx + h, cz + h } }, function(a, b, c, d)
+		carpet(ctx, a, b, c, d)
+	end)
+	-- Bord de dalle arraché (béton visible) et garde-corps
+	local rail = { Color = WOOD_RAIL, Material = Enum.Material.Wood }
+	local y = ctx.y
+	local r = h + 0.35
+	for _, k in { -1, 1 } do
+		Geo.box(ctx.level, "ShaftRail", Vector3.new(cx - r, y + 3.2, cz + k * r - 0.15), Vector3.new(cx + r, y + 3.5, cz + k * r + 0.15), rail)
+		Geo.box(ctx.level, "ShaftRail", Vector3.new(cx + k * r - 0.15, y + 3.2, cz - r), Vector3.new(cx + k * r + 0.15, y + 3.5, cz + r), rail)
+		Geo.box(ctx.level, "ShaftRailLow", Vector3.new(cx - r, y + 1.5, cz + k * r - 0.08), Vector3.new(cx + r, y + 1.7, cz + k * r + 0.08), rail)
+		Geo.box(ctx.level, "ShaftRailLow", Vector3.new(cx + k * r - 0.08, y + 1.5, cz - r), Vector3.new(cx + k * r + 0.08, y + 1.7, cz + r), rail)
+		for _, k2 in { -1, 1 } do
+			Geo.box(ctx.level, "ShaftPost", Vector3.new(cx + k * r - 0.22, y, cz + k2 * r - 0.22), Vector3.new(cx + k * r + 0.22, y + 3.6, cz + k2 * r + 0.22), rail)
+		end
+	end
+	-- Rebord de dalle (tranche de béton dans le trou)
+	local edge = { Color = Color3.fromRGB(120, 116, 108), Material = Enum.Material.Concrete }
+	Geo.box(ctx.level, "ShaftLip", Vector3.new(cx - h, y - 1.05, cz - h), Vector3.new(cx + h, y - 0.95, cz - h + 0.2), edge)
+	Geo.plate(ctx.level, "ShaftSign", Vector3.new(cx, y + 2.6, cz - r - 0.2), Vector3.new(0, 0, -1), Vector2.new(2.6, 0.7), "DANGER · VIDE", Color3.fromRGB(255, 200, 60), Color3.fromRGB(30, 26, 20))
+	ceilingLight(ctx, Vector3.new(cx + 5, 0, cz + 5))
+end
+
+---------------------------------------------------------------------------
+-- Pièce provisoire : volumes neutres, portes au bon endroit, points de butin
+---------------------------------------------------------------------------
+
+local KIND_OF_LABEL = {
+	Chambre = "Standard",
+	Suite = "Suite",
+	Lingerie = "Small",
+	Cuisine = "Service",
+	Buanderie = "Service",
+	["Local technique"] = "Service",
+	Terrasse = "Standard",
+}
+Modules.KIND_OF_LABEL = KIND_OF_LABEL
+
+-- Plaque au-dessus de la porte, côté couloir
+function Modules.doorPlate(ctx: Ctx, f: RoomFrame, text: string, color: Color3?)
+	local p = f.pos(0, 9.9, -0.75)
+	Geo.plate(ctx.level, "RoomPlate", p, -f.cf.LookVector, Vector2.new(5, 0.9), text, color or Color3.fromRGB(235, 220, 190), Color3.fromRGB(32, 26, 22))
+end
+
+function Modules.placeholderRoom(ctx: Ctx)
+	local m = ctx.module
+	local f = Modules.roomFrame(ctx, m.facing or "N")
+	local lv = ctx.level
+	local w = f.sMax - f.sMin
+	local d = f.vMax - f.vMin
+	-- Sol neutre
+	Modules.piece(lv, f, "PlaceholderFloor", Vector3.new(w, 0.1, d), (f.sMin + f.sMax) / 2, 0.05, (f.vMin + f.vMax) / 2, { Color = NEUTRAL_FLOOR })
+	local block = { Color = NEUTRAL_BLOCK }
+	local spots: { Vector3 } = {}
+	local label = m.label or "Chambre"
+	if label == "Chambre" or label == "Suite" or label == "Terrasse" then
+		-- lit contre le mur du fond, armoire sur le côté
+		Modules.piece(lv, f, "PH_Bed", Vector3.new(6, 2, 8), f.sMin + 3.6, 1, f.vMax - 4.2, block)
+		Modules.piece(lv, f, "PH_Wardrobe", Vector3.new(2, 7, 4.5), f.sMax - 1.1, 3.5, f.vMax - 5, { Color = NEUTRAL_DARK })
+		table.insert(spots, f.pos(f.sMin + 3.6, 2.9, f.vMax - 4.2))
+		table.insert(spots, f.pos(f.sMax - 3, 0.9, f.vMax - 2))
+		table.insert(spots, f.pos(f.sMin + 2, 0.9, f.vMin + 4))
+	elseif label == "Lingerie" or label == "Buanderie" then
+		-- étagères sur deux murs
+		Modules.piece(lv, f, "PH_Shelf", Vector3.new(w - 1, 6, 2), (f.sMin + f.sMax) / 2, 3, f.vMax - 1.1, block)
+		Modules.piece(lv, f, "PH_Shelf", Vector3.new(2, 6, 7), f.sMin + 1.1, 3, f.vMax - 6.5, block)
+		table.insert(spots, f.pos(2, 0.9, f.vMax - 3.5))
+		table.insert(spots, f.pos(f.sMin + 3.5, 0.9, f.vMax - 8))
+		table.insert(spots, f.pos(f.sMax - 2.5, 0.9, f.vMin + 4))
+	else
+		-- cuisine / local technique : plans de travail ou armoires
+		Modules.piece(lv, f, "PH_Counter", Vector3.new(2.6, 3.4, d - 5), f.sMax - 1.4, 1.7, f.vMin + 2.5 + (d - 5) / 2, block)
+		Modules.piece(lv, f, "PH_Cabinet", Vector3.new(5, 7, 2.4), f.sMin + 3, 3.5, f.vMax - 1.3, { Color = NEUTRAL_DARK })
+		table.insert(spots, f.pos(f.sMax - 1.4, 3.8, f.vMax - 4))
+		table.insert(spots, f.pos(f.sMin + 3, 0.9, f.vMax - 4))
+		table.insert(spots, f.pos(f.sMin + 2, 0.9, f.vMin + 4))
+	end
+	-- Lampe de plafond (alimentée ou non selon la coupure de courant)
+	local lamp = Modules.piece(lv, f, "LampShade", Vector3.new(1.6, 0.5, 1.6), 0, ctx.top - ctx.y - 0.25, 8, {
+		Color = ctx.theme.light,
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	})
+	Geo.light(lamp, ctx.theme.light, ctx.theme.lightBrightness, 16)
+	-- Plus de butin dans les culs-de-sac éloignés du chemin principal
+	local count = 2 + (if m.depth >= 2 then 1 else 0)
+	for k = 1, math.min(count, #spots) do
+		ctx.spot(spots[k], KIND_OF_LABEL[label] or "Standard")
+	end
+	Modules.doorPlate(ctx, f, `{m.number or ""} · {string.upper(label)}`)
+	return f
+end
+
+-- Pièce du balcon de secours : le côté façade reste libre (porte vitrée vers le balcon)
+function Modules.terraceRoom(ctx: Ctx)
+	local m = ctx.module
+	local f = Modules.roomFrame(ctx, m.facing or "N")
+	local lv = ctx.level
+	local w = f.sMax - f.sMin
+	local d = f.vMax - f.vMin
+	Modules.piece(lv, f, "PlaceholderFloor", Vector3.new(w, 0.1, d), (f.sMin + f.sMax) / 2, 0.05, (f.vMin + f.vMax) / 2, { Color = NEUTRAL_FLOOR })
+	local placed = 0
+	for _, side in { "left", "right", "back" } do
+		if not ctx.facade[f.sideOf[side]] and placed < 2 then
+			placed += 1
+			if side == "back" then
+				Modules.piece(lv, f, "PH_Bench", Vector3.new(6, 2.2, 2), 0, 1.1, f.vMax - 1.1, { Color = NEUTRAL_BLOCK })
+				ctx.spot(f.pos(0, 3.1, f.vMax - 1.1), "Standard")
+			else
+				local s = if side == "left" then f.sMin + 1.1 else f.sMax - 1.1
+				Modules.piece(lv, f, "PH_Bench", Vector3.new(2, 2.2, 6), s, 1.1, 8, { Color = NEUTRAL_BLOCK })
+				ctx.spot(f.pos(s, 3.1, 8), "Standard")
+			end
+		end
+	end
+	local lamp = Modules.piece(lv, f, "LampShade", Vector3.new(1.6, 0.5, 1.6), 0, ctx.top - ctx.y - 0.25, 8, {
+		Color = ctx.theme.light,
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	})
+	Geo.light(lamp, ctx.theme.light, ctx.theme.lightBrightness, 16)
+	Modules.doorPlate(ctx, f, "SORTIE · TERRASSE", Color3.fromRGB(90, 255, 140))
+	return f
+end
+
+return Modules
