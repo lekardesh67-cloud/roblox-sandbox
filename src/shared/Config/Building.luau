@@ -127,6 +127,11 @@ local Building = {
 	WaterSize = Vector3.new(1200, 0, 1200),
 	LobbyOffset = Vector3.new(-150, 96, 48), -- camp de Récup & Fils, sur le toit d'une tour engloutie
 	LobbySize = Vector3.new(70, 1, 56),
+	-- Port Récup & Fils (lieu lobby), face à l'entrée Sud de l'hôtel, de l'autre côté de l'eau.
+	-- Rectangle absolu { x0, z0, x1, z1 } et hauteur du quai.
+	Port = { rect = { 4, -186, 124, -116 }, deckY = 6.5 },
+	-- Bateau de Récup (lieu partie) : attend les joueurs devant l'hôtel et suit le niveau de l'eau.
+	RescueBoat = Vector3.new(30, 0, -24),
 
 	HotelName = "GRAND HÔTEL MARÉE",
 }

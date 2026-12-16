@@ -8,12 +8,34 @@ Tuning.MaxPlayers = 4
 
 Tuning.Lobby = {
 	StartCountdown = 5, -- secondes entre « Lancer » et le départ
-	EndScreenDelay = 6, -- secondes d'affichage avant retour au lobby
+	EndScreenDelay = 6, -- secondes d'affichage du bilan avant le retour au port
+	GroupWait = 25, -- secondes max d'attente du groupe à l'arrivée dans la partie
+	SoloTestDelay = 3, -- Studio sans données de groupe : départ après ce délai
+}
+
+-- Port (lobby) : navettes-bateaux qui servent de file d'attente.
+Tuning.Port = {
+	BoatCount = 3,
+	Seats = 4,
+	Countdown = 15, -- départ après le premier passager
+	FullCountdown = 3, -- raccourci quand le bateau est plein
+	Displays = 20, -- un présentoir par joueur du port
+}
+
+-- Difficulté selon la taille du groupe (valeurs simples, à équilibrer en test).
+--   MonsterSpeed : multiplie toutes les vitesses du Groom
+--   Hearing : multiplie la portée à laquelle il entend les bruits
+--   SecondsPerFloor : temps de montée de l'eau pour un étage (plus grand = plus lent)
+Tuning.Party = {
+	{ MonsterSpeed = 0.88, Hearing = 0.8, SecondsPerFloor = 130 }, -- seul
+	{ MonsterSpeed = 0.94, Hearing = 0.9, SecondsPerFloor = 120 },
+	{ MonsterSpeed = 1.0, Hearing = 1.0, SecondsPerFloor = 110 },
+	{ MonsterSpeed = 1.06, Hearing = 1.1, SecondsPerFloor = 100 }, -- groupe complet
 }
 
 Tuning.Water = {
 	PrepTime = 20, -- secondes avant que l'eau commence à monter
-	SecondsPerFloor = 110, -- vitesse de montée : 1 étage toutes les N secondes (fouille des verrous comprise)
+	SecondsPerFloor = 110, -- valeur par défaut ; la partie utilise Tuning.Party selon la taille du groupe
 	StartOffset = -1, -- hauteur de départ sous le sol du niveau 1
 	SlowWalkSpeed = 10, -- vitesse quand on a de l'eau à la taille
 	NormalWalkSpeed = 16,

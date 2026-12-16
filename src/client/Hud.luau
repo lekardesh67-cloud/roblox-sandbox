@@ -21,12 +21,14 @@ local Floors = require(Config:WaitForChild("Floors"))
 local Items = require(Config:WaitForChild("Items"))
 local Tuning = require(Config:WaitForChild("Tuning"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
+local Places = require(Config:WaitForChild("Places"))
 local Net = require(Shared:WaitForChild("Net"))
 
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Controls = require(script.Parent:WaitForChild("Controls"))
 
 local player = Players.LocalPlayer
+local inGamePlace = Places.role() == "game" -- lieu « partie » : pas de port ni de boutique ici
 
 local Hud = {}
 
@@ -197,7 +199,7 @@ function Hud.start()
 		TextYAlignment = Enum.TextYAlignment.Top,
 		RichText = true,
 		LineHeight = 1.15,
-		Text = "<b>1.</b> Monte dans la navette verte : direction l'hôtel inondé.\n<b>2.</b> Remplis ton sac et trouve la <b>clé de chaque étage</b> pour grimper.\n<b>3.</b> Fuis par le toit avant l'eau, puis revends ton butin ici.",
+		Text = "<b>1.</b> Monte dans une <b>navette à quai</b> : direction l'hôtel inondé (4 places).\n<b>2.</b> Remplis ton sac et trouve la <b>clé de chaque étage</b> pour grimper.\n<b>3.</b> Fuis par le toit avant l'eau, puis dépense ton butin au port.",
 	})
 
 	---------------------------------------------------------------------------
@@ -845,16 +847,26 @@ function Hud.start()
 			objectiveLine.Text = if obj then `◆  {obj}` else ""
 			objectiveLine.TextColor3 = ACCENT
 		else
-			floorTitle.Text = "CAMP DE RÉCUP"
+			floorTitle.Text = if inGamePlace then "BATEAU DE RÉCUP" else "PORT DE RÉCUP & FILS"
 			objectiveLine.Text = `Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
 			objectiveLine.TextColor3 = DIM
 		end
-		goalCard.Visible = not inRun
+		goalCard.Visible = not inRun and not inGamePlace
 
 		-- Minuteur ponctuel
 		local pillMessage: string? = nil
 		local urgent = false
-		if phase == "Countdown" then
+		local boat = player:GetAttribute("Boat") :: number?
+		if boat and not inRun then
+			local departAt = (player:GetAttribute("BoatDepartAt") :: number?) or 0
+			local count = (player:GetAttribute("BoatCount") :: number?) or 1
+			local seats = (player:GetAttribute("BoatSeats") :: number?) or 4
+			pillMessage = if departAt > 0 then `Navette {boat} · {count}/{seats} · départ dans {fmtTime(departAt)} s` else `Navette {boat} · {count}/{seats}`
+		elseif phase == "Waiting" and not inRun then
+			pillMessage = `L'équipe arrive · {ReplicatedStorage:GetAttribute("GroupHere") or 0}/{ReplicatedStorage:GetAttribute("GroupSize") or 1}`
+		elseif phase == "Leaving" or (phase == "Ending" and inGamePlace) then
+			pillMessage = "Retour au port…"
+		elseif phase == "Countdown" then
 			pillMessage = `Départ dans {fmtTime(endsAt)} s`
 		elseif inRun and roof == "Calling" then
 			pillMessage = `Hélicoptère dans {fmtTime(roofEnds)} s`
@@ -866,7 +878,7 @@ function Hud.start()
 			pillMessage = `L'eau monte dans {left} s`
 			urgent = left <= 5
 		elseif not inRun and (phase == "Prep" or phase == "Rising") then
-			pillMessage = "Expédition en cours · prochaine au retour"
+			pillMessage = if player:GetAttribute("Party") then "Tes coéquipiers sont encore dans l'hôtel" else "Partie en cours à l'hôtel"
 		end
 		pill.Visible = pillMessage ~= nil
 		if pillMessage then
@@ -874,8 +886,8 @@ function Hud.start()
 			pillText.TextColor3 = if urgent then DANGER else TEXT
 			pillStroke.Color = if urgent then DANGER else LINE
 		end
-		hint.Visible = phase == "Lobby" and not inRun
-		hint.Text = "Navette verte : lancer l'expédition   ·   Comptoir : boutique"
+		hint.Visible = not inRun and not inGamePlace and not boat and not player:GetAttribute("Party")
+		hint.Text = "Navettes à quai : direction l'hôtel   ·   Comptoir : boutique   ·   Galerie : ton présentoir"
 
 		-- Jauge d'eau
 		gauge.Visible = inRun

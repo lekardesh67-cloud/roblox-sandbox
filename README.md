@@ -25,14 +25,28 @@ Puis installer le plugin Rojo 7.7.1 dans Studio (`rojo plugin install`).
 
 ## Structure
 
+Le jeu a **deux lieux** dans la même expérience, et donc deux projets Rojo, plus une place de test qui les réunit :
+
+| Projet | Lieu | Port `rojo serve` | Serveur | Contenu |
+|---|---|---|---|---|
+| `lobby.project.json` | Port Récup & Fils (environ 20 joueurs) | 34873 | `src/lobby` + modules communs de `src/server` | Port, navettes, présentoirs, mur des trouvailles, boutique, façade de l'hôtel |
+| `game.project.json` | Partie (serveur réservé, 1 à 4 joueurs) | 34874 | `src/server` | Hôtel, expédition, bateau de Récup |
+| `default.project.json` | Place de test Studio (`Place1.rbxl`) | 34872 | `src/server` + modules de `src/lobby` | Le port **et** l'hôtel : les navettes lancent la partie sur place, sans téléportation |
+
 ```
-default.project.json   # carte fichiers -> instances Roblox
+default.project.json   # place de test Studio (rôle « dev »)
+lobby.project.json     # lieu « port »
+game.project.json      # lieu « partie »
 rokit.toml             # versions des outils
 src/
-  server/  -> ServerScriptService.Server            (Script, init.server.luau)
-  client/  -> StarterPlayer.StarterPlayerScripts.Client (LocalScript, init.client.luau)
-  shared/  -> ReplicatedStorage.Shared              (Folder de ModuleScripts)
+  server/  -> ServerScriptService.Server            (Script, init.server.luau) : partie + modules communs
+  lobby/   -> ServerScriptService.Server du port    (Script, init.server.luau)
+  client/  -> StarterPlayer.StarterPlayerScripts.Client (LocalScript, commun aux deux lieux)
+  shared/  -> ReplicatedStorage.Shared              (Folder de ModuleScripts, commun)
+  places/  -> ReplicatedStorage.Shared.PlaceRole    (un fichier par projet : lobby, game, dev)
 ```
+
+Modules communs aux deux lieux : `Shared` (dont `Config`), `Profile` (même DataStore, lisible des deux côtés), `Travel` (téléportations), `Geo`, `ItemModels`, `Hub` (boutique), `World`, `Gear`, `Boats`.
 
 Conventions de nommage Rojo : `*.server.luau` = Script, `*.client.luau` = LocalScript, `*.luau` = ModuleScript, `init.*.luau` = le dossier devient ce script.
 
@@ -44,9 +58,28 @@ Le « Grand Hôtel Marée » a 6 niveaux et se remplit d'eau. On fouille, on rem
 - soit au 3e, par la sortie de secours du balcon ;
 - soit sur le toit : batterie, puis radio, puis hélicoptère.
 
-Le hub est le camp de « Récup & Fils », installé sur le toit d'une tour engloutie.
+### Les deux lieux (décision du 16/12)
 
-À l'arrivée, un menu d'accueil présente le jeu : choix de la carte (seul le Grand Hôtel Marée est jouable, une 2e carte est annoncée « bientôt ») et bouton « Commencer ». Au camp, un encart « Ton but » résume la partie en trois étapes.
+- **Le port Récup & Fils** (lieu partagé, environ 20 joueurs). L'hôtel se dresse en face, de l'autre côté de l'eau, ses fenêtres grésillent ; c'est aussi le plan d'arrivée et la vignette.
+  - **Navettes** : 3 bateaux à quai servent de file d'attente. On monte par la passerelle (ou « Embarquer »), 4 places. Le premier passager lance un compte à rebours de 15 s, ramené à 3 s quand le bateau est plein ; des inconnus peuvent compléter le groupe. Bouton « Descendre » pour quitter.
+  - **Départ** : `TeleportService:ReserveServer` puis `TeleportAsync` vers la place « partie », avec la liste du groupe dans les données de téléportation. Les profils sont sauvegardés juste avant.
+  - **Galerie des présentoirs** : un présentoir par joueur, attribué à l'arrivée, avec son nom. La vitrine est vide pour l'instant.
+  - **Mur des trouvailles** : 24 cadres vides. Le contenu viendra avec les raretés.
+  - **Comptoir de Récup** (boutique) : déplacé au port.
+- **La partie** (serveur réservé, 1 à 4 joueurs) : l'hôtel seul, sans hub.
+  - Le groupe arrive sur le **bateau de Récup**, amarré devant l'hôtel. La partie démarre dès que tout le groupe annoncé est là (25 s au plus).
+  - Les joueurs sortis ou morts attendent sur le bateau, qui monte avec l'eau.
+  - À la fin (extraction ou mort de tous), tout le monde retourne au port, le butin déjà crédité et sauvegardé.
+- **Difficulté selon le groupe** (`Tuning.Party`) : vitesse et ouïe du Groom, vitesse de l'eau, avec des valeurs simples à équilibrer.
+
+| Joueurs | Vitesse du Groom | Ouïe | Secondes par étage d'eau |
+|---|---|---|---|
+| 1 | ×0,88 | ×0,8 | 130 |
+| 2 | ×0,94 | ×0,9 | 120 |
+| 3 | ×1 | ×1 | 110 |
+| 4 | ×1,06 | ×1,1 | 100 |
+
+À l'arrivée au port, un menu d'accueil présente le jeu : choix de la carte (seul le Grand Hôtel Marée est jouable, une 2e carte est annoncée « bientôt ») et bouton « Commencer ». Au port, un encart « Ton but » résume la partie en trois étapes. Dans le lieu « partie », pas de menu : on vient du port.
 
 ### Level design
 
@@ -71,34 +104,41 @@ Le hub est le camp de « Récup & Fils », installé sur le toit d'une tour engl
 | `src/shared/Config/Floors.luau` | Un bloc par niveau : nom, escaliers, cœur d'étage, verrous possibles, portes condamnées, thème de couleurs, étalonnage, butin. Le dernier bloc est le toit |
 | `src/shared/Config/Items.luau` | Catalogue du butin (les modèles 3D sont dans `src/server/ItemModels.luau`) |
 | `src/shared/Config/Upgrades.luau` | Améliorations de la boutique : effets et coûts par niveau |
-| `src/shared/Config/Building.luau` | Plan de l'hôtel en données : pièces, portes, atrium, balcon, hub |
+| `src/shared/Config/Places.luau` | Identifiants des deux places (à renseigner à leur création) et rôle de la place en cours |
+| `src/shared/Config/Building.luau` | Plan de l'hôtel en données : pièces, portes, atrium, balcon ; emplacement du port (`Port`) et du bateau de Récup (`RescueBoat`) |
 
 ### Architecture
 
-- `src/server/Expedition.luau` : machine à états (Lobby → Countdown → Prep → Rising → Ending). Gère l'eau, l'oxygène, le sac, les sorties et le bilan. Toute la logique des crédits est côté serveur.
+- `src/server/Expedition.luau` : machine à états (lieu partie : Waiting → Prep → Rising → Ending → Leaving ; place de test : Lobby → Prep → Rising → Ending → Lobby). Gère l'eau, l'oxygène, le sac, les sorties et le bilan. Toute la logique des crédits est côté serveur.
 - `src/server/Objectives.luau` : verrous d'étage, grilles d'escalier, clés, fusibles et batterie. L'objectif de chaque étage est publié dans l'attribut `Objective_<n>`.
 - `src/server/Doors.luau` : portes condamnées. Un parcours de graphe garantit que chaque pièce reste accessible.
-- `src/server/Loot.luau` et `ItemModels.luau` : tirage et rendu du butin, avec une garantie de 150 cr par joueur.
+- `src/server/Loot.luau` et `ItemModels.luau` : tirage et rendu du butin, avec une garantie de 150 cr par joueur. Chaque objet (butin, clé, fusible, batterie, objets de survie) a un modèle détaillé construit en pièces, sans asset à télécharger ; le modèle texturé de `Config/ItemMeshes.luau` le remplace quand il se charge.
 - `src/server/Profile.luau` : sauvegarde DataStore des crédits, du record et des améliorations. Le jeu bascule en mémoire si les DataStores sont inaccessibles (place non publiée).
+- `src/server/Travel.luau` : téléportations port ⇄ partie (serveur réservé, données du groupe, nouvel essai automatique). `src/server/Difficulty.luau` : réglage selon la taille du groupe.
+- `src/lobby/` : le port. `Lobby.luau` (assemblage, boutique, filet de sécurité), `Port.luau` (décor), `Shuttles.luau` (navettes), `Displays.luau` (présentoirs), `HotelFacade.luau` (l'hôtel vu du quai). `src/server/Boats.luau` construit les navettes et le bateau de Récup.
 - Génération du décor :
   - `HotelBuilder.luau` : structure de l'hôtel ;
   - `Decor.luau` : mobilier ;
   - `CenterRooms.luau` : cœurs d'étage ;
-  - `Hub.luau` : camp ;
+  - `Hub.luau` : ancien camp (sa boutique `Hub.shop` sert au port) ;
   - `World.luau` : orage, ville engloutie, eau ;
   - `Geo.luau` : primitives communes.
-- Les systèmes retrouvent les points clés par **tags** : `HotelStart`, `LootSpawn`, `FirstItem`, `MidExit`, `Radio`, `Helipad`, `DoorSlot`, `StairGate`, `FloorLight`, `LobbySpawn`, `LobbyStart`, `ShopCounter`.
+- Les systèmes retrouvent les points clés par **tags** : `HotelStart`, `LootSpawn`, `FirstItem`, `MidExit`, `Radio`, `Helipad`, `DoorSlot`, `StairGate`, `FloorLight`, `LobbySpawn`, `MenuCamera`, `ShopCounter`, `DisplaySlot`, `FindSlot`.
 - `src/client/MainMenu.luau` : menu d'accueil. `src/client/Hud.luau` : interface (étage, objectif, repères d'objectif, sac, oxygène, boutique, bilan). `src/client/Ambience.luau` : pluie, éclairs, lumières qui grésillent, vue sous l'eau, étalonnage par étage.
 
-⚠️ Si `Workspace.Hotel` ou `Workspace.Lobby` existe déjà dans la place, il est réutilisé tel quel. Après une modification de la configuration, supprime `Hotel`, `Lobby`, `SunkenCity` et `FloodWater` dans Studio pour que le générateur les reconstruise.
+⚠️ Si `Workspace.Hotel` ou le port (`Workspace.Lobby`) existe déjà dans la place, il est réutilisé tel quel (l'ancien camp, lui, est remplacé automatiquement par le port). Après une modification de la configuration, supprime `Hotel`, `Lobby`, `SunkenCity`, `RescueBoat` et `FloodWater` dans Studio pour que le générateur les reconstruise.
 
 ### Tester dans Studio
 
-Lance Play, puis monte sur le ponton vert « Navette » du camp et maintiens E. La boutique est au Comptoir de Récup.
+La téléportation ne marche pas dans Studio. Deux replis :
+- **Place de test** (`default.project.json`, `Place1.rbxl`) : lance Play, monte dans une navette au quai (passerelle ou « Embarquer ») ; au bout du compte à rebours, la partie démarre sur le même serveur, puis tout le monde revient sur le quai. La boutique est au Comptoir de Récup, côté Ouest du port.
+- **Place « partie » seule** (`game.project.json`) : sans données de groupe, la partie part avec les joueurs présents au bout de 3 s, puis recommence à la fin.
+
+À tester après publication (accord de Cyrille) : la vraie téléportation port ⇄ partie, les serveurs réservés et la relecture du profil d'un lieu à l'autre. Il faudra d'abord créer les deux places dans l'expérience et renseigner leurs identifiants dans `Config/Places.luau`.
 
 En Studio uniquement, `ServerStorage.DebugHook` (BindableFunction) accepte ces commandes :
 - `state`
-- `start`
+- `start` : lance la partie avec les joueurs présents (sans passer par une navette) ;
 - `midExit`
 - `radio`
 - `solveAll` : ouvre tous les verrous et donne la batterie ;

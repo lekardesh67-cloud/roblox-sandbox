@@ -213,7 +213,8 @@ function MainMenu.start()
 	local pulse = new("UIScale", {}, start)
 	local keyHint = label(col, { LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 18), TextSize = 14, TextColor3 = DIM, Text = "" })
 
-	-- Survol lent du camp (seul endroit éclairé chaudement la nuit ; l'hôtel, lui, reste noir)
+	-- Plan d'accueil : depuis le fond du port, l'hôtel en face (repère MenuCamera), avec une
+	-- lente dérive. À défaut, survol du point d'apparition.
 	local camera = workspace.CurrentCamera
 	local center = Vector3.new(-165, 103, 52)
 	local lobby = workspace:WaitForChild("Lobby", 10)
@@ -221,6 +222,9 @@ function MainMenu.start()
 	if spawnPart and spawnPart:IsA("BasePart") then
 		center = spawnPart.Position
 	end
+	local vista = lobby and lobby:FindFirstChild("MenuCamera", true)
+	local vistaFrom = if vista and vista:IsA("BasePart") then vista.Position else nil
+	local vistaTo = if vista then vista:GetAttribute("LookAt") :: Vector3? else nil
 	camera.CameraType = Enum.CameraType.Scriptable
 	setGameGuis(false)
 	-- Exposition relevée le temps du menu (changement local, rendu à « Commencer »)
@@ -237,8 +241,14 @@ function MainMenu.start()
 			camera.CameraType = Enum.CameraType.Scriptable
 		end
 		angle += dt * 0.04
-		local pos = center + Vector3.new(math.cos(angle) * 30, 13 + math.sin(angle * 2) * 1.5, math.sin(angle) * 30)
-		camera.CFrame = CFrame.lookAt(pos, center + Vector3.new(0, 1, 0))
+		if vistaFrom and vistaTo then
+			local t = os.clock()
+			local pos = vistaFrom + Vector3.new(math.sin(t * 0.09) * 7, math.sin(t * 0.13) * 1.2, math.sin(t * 0.05) * 3)
+			camera.CFrame = CFrame.lookAt(pos, vistaTo)
+		else
+			local pos = center + Vector3.new(math.cos(angle) * 30, 13 + math.sin(angle * 2) * 1.5, math.sin(angle) * 30)
+			camera.CFrame = CFrame.lookAt(pos, center + Vector3.new(0, 1, 0))
+		end
 		pulse.Scale = 1 + (math.sin(os.clock() * 3) + 1) * 0.015
 		freezeCharacter(true)
 		-- Une expédition lancée par un autre joueur ferme le menu

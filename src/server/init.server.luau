@@ -5,7 +5,12 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Expedition = require(script:WaitForChild("Expedition"))
+local Gear = require(script:WaitForChild("Gear"))
 local Noise = require(script:WaitForChild("Noise"))
+local Profile = require(script:WaitForChild("Profile"))
+local Travel = require(script:WaitForChild("Travel"))
+local World = require(script:WaitForChild("World"))
+local Places = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Places"))
 
 -- Tous les remotes existent avant le long démarrage (préchargement des modèles 3D) :
 -- les clients ne restent pas bloqués à les attendre.
@@ -14,6 +19,24 @@ for _, name in Net.Names do
 	Net.get(name)
 end
 
+-- Lieu « partie » (game.project.json) ou place de test Studio (default.project.json, rôle « dev »)
+-- qui réunit le port et l'hôtel. Le port seul a son propre point d'entrée (src/lobby).
+local role = Places.role()
+Profile.start()
+Gear.init()
+World.setup()
+Travel.init(function(player, reason)
+	warn("[Travel] Téléportation échouée pour", player.Name, reason)
+end)
+if role == "dev" then
+	-- Le port d'abord : les joueurs y apparaissent pendant que l'hôtel se construit
+	local Lobby = require(script:WaitForChild("Lobby"))
+	Lobby.init({
+		launch = Expedition.launch,
+		busy = Expedition.isBusy,
+	})
+	Expedition.setReturnHandler(Lobby.welcomeBack)
+end
 Expedition.init()
 
 -- Crochet de test, uniquement dans Studio : permet de piloter une partie depuis
@@ -28,7 +51,7 @@ if RunService:IsStudio() then
 		if command == "state" then
 			return Expedition.debugState()
 		elseif command == "start" then
-			Expedition.start()
+			Expedition.debugStart()
 		elseif command == "midExit" then
 			Expedition.tryMidExit(player)
 		elseif command == "radio" then

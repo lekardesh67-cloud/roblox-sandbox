@@ -1,5 +1,8 @@
--- Point d'entrée client géré par Rojo (StarterPlayerScripts.Client).
+-- Point d'entrée client géré par Rojo (StarterPlayerScripts.Client), commun aux deux lieux.
 -- Ne pas modifier ce script dans Studio : Rojo l'écraserait à la prochaine synchro.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Places = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Places"))
 
 local Audio = require(script:WaitForChild("Audio"))
 local Controls = require(script:WaitForChild("Controls"))
@@ -9,7 +12,10 @@ local Hud = require(script:WaitForChild("Hud"))
 local Monster = require(script:WaitForChild("Monster"))
 local Survival = require(script:WaitForChild("Survival"))
 local SurvivalHud = require(script:WaitForChild("SurvivalHud"))
+local ShuttleHud = require(script:WaitForChild("ShuttleHud"))
 local MainMenu = require(script:WaitForChild("MainMenu"))
+
+local role = Places.role()
 
 Audio.start()
 Controls.start()
@@ -19,5 +25,9 @@ Ambience.start()
 Survival.start()
 Monster.start()
 SurvivalHud.start()
--- En dernier : le menu masque les interfaces créées ci-dessus
-task.spawn(MainMenu.start)
+if role ~= "game" then
+	ShuttleHud.start()
+	-- En dernier : le menu masque les interfaces créées ci-dessus. Dans le lieu « partie »,
+	-- le joueur vient du port : pas de menu d'accueil, la partie commence directement.
+	task.spawn(MainMenu.start)
+end

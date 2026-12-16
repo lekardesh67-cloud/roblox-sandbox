@@ -73,11 +73,16 @@ end
 
 -- Silhouettes d'immeubles à moitié engloutis, fenêtres éclairées au hasard.
 function World.buildCity()
-	if workspace:FindFirstChild("SunkenCity") then
+	local existing = workspace:FindFirstChild("SunkenCity")
+	if existing and existing:GetAttribute("Version") == 2 then
 		return
+	end
+	if existing then
+		existing:Destroy() -- ancienne ville, qui bouchait la vue du port
 	end
 	local city = Instance.new("Model")
 	city.Name = "SunkenCity"
+	city:SetAttribute("Version", 2)
 	local rng = Random.new(42)
 	local center = B.Origin + Vector3.new(B.Size.X / 2, 0, B.Size.Z / 2)
 	local lobby = B.Origin + B.LobbyOffset
@@ -98,6 +103,11 @@ function World.buildCity()
 		local pos = center + Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
 		local flatLobby = Vector3.new(pos.X - lobby.X, 0, pos.Z - lobby.Z)
 		if flatLobby.Magnitude < 60 then
+			continue
+		end
+		-- Ni sur le port, ni entre le port et l'hôtel : la vue du quai reste dégagée
+		local pr = B.Port.rect
+		if pos.X > pr[1] - 40 and pos.X < pr[3] + 40 and pos.Z > pr[2] - 50 and pos.Z < B.Origin.Z - 5 then
 			continue
 		end
 		local ok = true
@@ -165,6 +175,10 @@ function World.buildCity()
 		local angle = rng:NextNumber(0, math.pi * 2)
 		local dist = rng:NextNumber(80, 110)
 		local pos = center + Vector3.new(math.cos(angle) * dist, B.Origin.Y - 2, math.sin(angle) * dist)
+		local rescue = B.Origin + B.RescueBoat
+		if Vector3.new(pos.X - rescue.X, 0, pos.Z - rescue.Z).Magnitude < 24 then
+			continue -- place du bateau de Récup
+		end
 		if k % 2 == 0 then
 			Geo.part(city, "Lamppost", Vector3.new(0.6, 14, 0.6), CFrame.new(pos + Vector3.new(0, 4, 0)) * CFrame.Angles(math.rad(rng:NextNumber(-15, 15)), 0, math.rad(rng:NextNumber(-15, 15))), {
 				Color = Color3.fromRGB(40, 40, 45),

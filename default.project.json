@@ -7,14 +7,20 @@
     "ReplicatedStorage": {
       "$ignoreUnknownInstances": true,
       "Shared": {
-        "$path": "src/shared"
+        "$path": "src/shared",
+        "PlaceRole": { "$path": "src/places/dev.luau" }
       }
     },
 
     "ServerScriptService": {
       "$ignoreUnknownInstances": true,
       "Server": {
-        "$path": "src/server"
+        "$path": "src/server",
+        "Lobby": { "$path": "src/lobby/Lobby.luau" },
+        "Port": { "$path": "src/lobby/Port.luau" },
+        "Shuttles": { "$path": "src/lobby/Shuttles.luau" },
+        "Displays": { "$path": "src/lobby/Displays.luau" },
+        "HotelFacade": { "$path": "src/lobby/HotelFacade.luau" }
       }
     },
 

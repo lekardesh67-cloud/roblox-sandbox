@@ -196,13 +196,13 @@ end
 local burst: { [BasePart]: boolean } = {}
 
 local function startFlicker()
-	local state: { [Instance]: { light: Light?, base: number, material: Enum.Material, next: number } } = {}
+	local state: { [Instance]: { light: Light?, base: number, material: Enum.Material, next: number, far: boolean } } = {}
 	local function add(inst: Instance)
 		if not inst:IsA("BasePart") then
 			return
 		end
 		local light = inst:FindFirstChildWhichIsA("Light")
-		state[inst] = { light = light, base = if light then light.Brightness else 0, material = inst.Material, next = 0 }
+		state[inst] = { light = light, base = if light then light.Brightness else 0, material = inst.Material, next = 0, far = inst:GetAttribute("FarFlicker") == true }
 	end
 	for _, inst in CollectionService:GetTagged("Flicker") do
 		add(inst)
@@ -224,7 +224,7 @@ local function startFlicker()
 				state[inst] = nil
 				continue
 			end
-			if (part.Position - camPos).Magnitude > 160 then
+			if not s.far and (part.Position - camPos).Magnitude > 160 then
 				s.next = t + 1
 				continue
 			end

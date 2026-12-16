@@ -1,0 +1,40 @@
+{
+  "name": "ewtl-lobby",
+  "servePort": 34873,
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedStorage": {
+      "$ignoreUnknownInstances": true,
+      "Shared": {
+        "$path": "src/shared",
+        "PlaceRole": { "$path": "src/places/lobby.luau" }
+      }
+    },
+
+    "ServerScriptService": {
+      "$ignoreUnknownInstances": true,
+      "Server": {
+        "$path": "src/lobby",
+        "Boats": { "$path": "src/server/Boats.luau" },
+        "Gear": { "$path": "src/server/Gear.luau" },
+        "Geo": { "$path": "src/server/Geo.luau" },
+        "Hub": { "$path": "src/server/Hub.luau" },
+        "ItemModels": { "$path": "src/server/ItemModels.luau" },
+        "Profile": { "$path": "src/server/Profile.luau" },
+        "Travel": { "$path": "src/server/Travel.luau" },
+        "World": { "$path": "src/server/World.luau" }
+      }
+    },
+
+    "StarterPlayer": {
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$ignoreUnknownInstances": true,
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    }
+  }
+}

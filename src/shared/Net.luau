@@ -19,6 +19,7 @@ Net.Names = {
 	Flashlight = "Flashlight", -- client -> serveur : lampe allumée ou éteinte (visible des autres)
 	Sprint = "Sprint", -- client -> serveur : sprint voulu (bool)
 	UseItem = "UseItem", -- client -> serveur : objet de survie (id, direction du regard)
+	LeaveBoat = "LeaveBoat", -- client -> serveur : descendre de la navette (retour sur le quai)
 }
 
 function Net.get(name: string): RemoteEvent

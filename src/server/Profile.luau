@@ -114,6 +114,19 @@ function Profile.save(player: Player)
 	end
 end
 
+-- Sauvegarde immédiate et attendue, avant une téléportation : le lieu d'arrivée relit
+-- le profil dans le même DataStore (même expérience) et doit trouver le butin crédité.
+function Profile.flush(player: Player)
+	if loaded[player] then
+		dirty[player] = true
+		Profile.save(player)
+	end
+end
+
+function Profile.isLoaded(player: Player): boolean
+	return loaded[player] == true
+end
+
 function Profile.level(player: Player, id: string): number
 	return player:GetAttribute(`Upg_{id}`) or 0
 end
@@ -166,6 +179,24 @@ function Profile.init()
 			end
 		end
 	end)
+end
+
+-- Démarrage commun aux deux lieux : valeurs par défaut, chargement de chaque joueur, sauvegardes.
+function Profile.start()
+	Profile.init()
+	local function onPlayer(player: Player)
+		if player:GetAttribute("Credits") == nil then
+			player:SetAttribute("Credits", 0)
+		end
+		if player:GetAttribute("BestFloor") == nil then
+			player:SetAttribute("BestFloor", 1)
+		end
+		task.spawn(Profile.load, player)
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
 end
 
 return Profile

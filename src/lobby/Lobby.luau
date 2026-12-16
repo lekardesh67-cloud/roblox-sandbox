@@ -1,0 +1,141 @@
+--!strict
+-- Le port Récup & Fils : lieu partagé d'environ 20 joueurs.
+-- Construit le port, attribue les présentoirs, gère la boutique et les navettes.
+--   Lieu « lobby » (lobby.project.json) : Lobby.init({ standalone = true }) monte aussi le
+--   décor (ciel, eau, ville, façade de l'hôtel), les profils et les lampes.
+--   Place de test « dev » : l'hôtel jouable est déjà là ; les navettes lancent la partie
+--   sur place via hooks.launch, et Lobby.welcomeBack ramène les joueurs sur le quai.
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = Shared:WaitForChild("Config")
+local B = require(Config:WaitForChild("Building"))
+local Tuning = require(Config:WaitForChild("Tuning"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local Displays = require(script.Parent:WaitForChild("Displays"))
+local Port = require(script.Parent:WaitForChild("Port"))
+local Profile = require(script.Parent:WaitForChild("Profile"))
+local Shuttles = require(script.Parent:WaitForChild("Shuttles"))
+
+export type Options = {
+	standalone: boolean?,
+	launch: (({ Player }) -> (boolean, string?))?,
+	busy: (() -> boolean)?,
+}
+
+local Lobby = {}
+
+local notify = Net.get(Net.Names.Notify)
+
+local function say(player: Player, text: string, kind: string?)
+	notify:FireClient(player, { text = text, kind = kind or "info" })
+end
+
+local function spawnCFrame(): CFrame
+	local p = Port.spawnPosition() + Vector3.new(math.random(-3, 3), 3, math.random(-2, 2))
+	return CFrame.lookAt(p, p + Vector3.new(0, 0, 1)) -- face à l'hôtel
+end
+
+-- Retour sur le quai (fin de partie dans la place de test, ou chute à l'eau)
+function Lobby.welcomeBack(player: Player)
+	player:SetAttribute("Status", "lobby")
+	local char = player.Character
+	if char then
+		char:PivotTo(spawnCFrame())
+	end
+end
+
+local function bindPrompt(tag: string, props: { [string]: any }, handler: (Player) -> ())
+	local function attach(part: Instance)
+		if not part:IsA("BasePart") or part:FindFirstChild("GamePrompt") then
+			return
+		end
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "GamePrompt"
+		prompt.RequiresLineOfSight = false
+		for k, v in props do
+			(prompt :: any)[k] = v
+		end
+		prompt.Triggered:Connect(handler)
+		prompt.Parent = part
+	end
+	for _, part in CollectionService:GetTagged(tag) do
+		attach(part)
+	end
+	CollectionService:GetInstanceAddedSignal(tag):Connect(attach)
+end
+
+function Lobby.init(opts: Options)
+	local waterY = B.Origin.Y + Tuning.Water.StartOffset
+	if opts.standalone then
+		local World = require(script.Parent:WaitForChild("World"))
+		local Gear = require(script.Parent:WaitForChild("Gear"))
+		local Travel = require(script.Parent:WaitForChild("Travel"))
+		World.setup()
+		World.buildWater(waterY)
+		require(script.Parent:WaitForChild("HotelFacade")).build()
+		Profile.start()
+		Gear.init()
+		Travel.init(function(player, reason)
+			warn("[Lobby] Téléportation échouée pour", player.Name, reason)
+			Shuttles.release(player)
+			say(player, "Le départ vers l'hôtel a échoué. Remonte dans une navette pour réessayer.", "bad")
+		end)
+	end
+
+	local port = Port.build()
+	Displays.init(port)
+	Shuttles.init(port, { launch = opts.launch, busy = opts.busy })
+
+	-- Boutique : achats validés côté serveur, jamais pendant une partie
+	local openShop = Net.get(Net.Names.OpenShop)
+	Net.get(Net.Names.BuyUpgrade).OnServerEvent:Connect(function(player, id)
+		if player:GetAttribute("Status") == "active" then
+			say(player, "La boutique est au port : reviens entier d'abord !", "bad")
+			return
+		end
+		local ok, message = Profile.buy(player, id)
+		say(player, message, if ok then "good" else "bad")
+	end)
+	bindPrompt("ShopCounter", { ActionText = "Ouvrir la boutique", ObjectText = "Comptoir de Récup", HoldDuration = 0, MaxActivationDistance = 10 }, function(player)
+		openShop:FireClient(player)
+	end)
+
+	local function onPlayer(player: Player)
+		if player:GetAttribute("Status") == nil then
+			player:SetAttribute("Status", "lobby")
+		end
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
+
+	-- Filet de sécurité : qui tombe à l'eau (ou sous le quai) est repêché sur la place
+	local acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		if acc < 0.5 then
+			return
+		end
+		acc = 0
+		for _, player in Players:GetPlayers() do
+			if player:GetAttribute("Party") or player:GetAttribute("Status") == "active" then
+				continue
+			end
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if root and root.Position.Y < waterY - 1 then
+				Lobby.welcomeBack(player)
+				say(player, "Repêché par Récup & Fils ! Les navettes, c'est par la passerelle.", "info")
+			end
+		end
+	end)
+end
+
+return Lobby

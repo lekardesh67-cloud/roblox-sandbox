@@ -74,6 +74,32 @@ local function helicopter(parent: Instance, at: Vector3, yaw: number)
 	Geo.plate(parent, "HeliLogo", (cf * CFrame.new(3.05, 4, 1)).Position, cf.RightVector, Vector2.new(5, 1.4), "RÉCUP & FILS", Color3.fromRGB(255, 255, 255), body)
 end
 
+-- Comptoir de Récup (boutique), partagé avec le port. shopCF : centre du conteneur,
+-- ouverture vers son -Z local. Tag ShopCounter sur le comptoir.
+function Hub.shop(parent: Instance, shopCF: CFrame)
+	local lobby = parent
+	container(lobby, shopCF, Vector3.new(18, 9, 9), ORANGE, true)
+	local counter = Geo.part(lobby, "ShopCounter", Vector3.new(16, 3.4, 1.6), shopCF * CFrame.new(0, -2.8, -3.6), { Color = Color3.fromRGB(70, 50, 35), Material = Enum.Material.Wood })
+	counter:AddTag("ShopCounter")
+	Geo.part(lobby, "CounterTop", Vector3.new(16.4, 0.3, 2), shopCF * CFrame.new(0, -1, -3.6), { Color = STEEL, Material = Enum.Material.DiamondPlate })
+	Geo.part(lobby, "Shelf", Vector3.new(16, 0.3, 2), shopCF * CFrame.new(0, -0.5, 3.2), { Color = WOOD, Material = Enum.Material.Wood })
+	Geo.part(lobby, "Shelf", Vector3.new(16, 0.3, 2), shopCF * CFrame.new(0, 2, 3.2), { Color = WOOD, Material = Enum.Material.Wood })
+	-- Trouvailles exposées (les vrais modèles du butin)
+	local display = { "golden_toilet", "rgb_headset", "snow_globe", "singing_fish", "viral_plush", "energy_can", "jewel" }
+	for k, id in display do
+		local m = ItemModels.build(id, Color3.new(1, 1, 1))
+		local shelfY = if k <= 4 then -0.35 else 2.15
+		local xk = if k <= 4 then -6 + (k - 1) * 4 else -4 + (k - 5) * 4
+		m:PivotTo(shopCF * CFrame.new(xk, shelfY, 3.2) * CFrame.Angles(0, math.rad(180), 0))
+		m.Parent = lobby
+	end
+	local sign = Geo.plate(lobby, "ShopSign", (shopCF * CFrame.new(0, 5.6, -4.7)).Position, shopCF.LookVector, Vector2.new(16, 2.4), "COMPTOIR DE RÉCUP", Color3.fromRGB(255, 200, 80), Color3.fromRGB(30, 25, 20))
+	Geo.light(sign, Color3.fromRGB(255, 190, 90), 2.5, 18)
+	local lamp = Geo.part(lobby, "ShopLamp", Vector3.new(14, 0.3, 0.6), shopCF * CFrame.new(0, 4.1, 0), { Color = Color3.fromRGB(255, 230, 180), Material = Enum.Material.Neon, CanCollide = false })
+	Geo.light(lamp, Color3.fromRGB(255, 225, 170), 2, 16)
+	Geo.plate(lobby, "ShopHint", (shopCF * CFrame.new(0, -0.4, -4.45)).Position, shopCF.LookVector, Vector2.new(8, 0.9), "AMÉLIORATIONS · PAIEMENT EN CRÉDITS", Color3.fromRGB(255, 240, 200), Color3.fromRGB(70, 50, 35))
+end
+
 function Hub.build(): Model
 	local existing = workspace:FindFirstChild("Lobby")
 	if existing and existing:IsA("Model") then
@@ -138,27 +164,7 @@ function Hub.build(): Model
 	Geo.marker(lobby, "LobbySpawn", "LobbySpawn", Vector3.new(x0 + 20, top + 3, c.Z + 4))
 
 	-- Comptoir de Récup (boutique) : conteneur ouvert, enseigne néon, étagères de trouvailles
-	local shopCF = CFrame.new(c.X - 4, top + 4.5, z1 - 7) -- ouverture vers le Sud
-	container(lobby, shopCF, Vector3.new(18, 9, 9), ORANGE, true)
-	local counter = Geo.part(lobby, "ShopCounter", Vector3.new(16, 3.4, 1.6), shopCF * CFrame.new(0, -2.8, -3.6), { Color = Color3.fromRGB(70, 50, 35), Material = Enum.Material.Wood })
-	counter:AddTag("ShopCounter")
-	Geo.part(lobby, "CounterTop", Vector3.new(16.4, 0.3, 2), shopCF * CFrame.new(0, -1, -3.6), { Color = STEEL, Material = Enum.Material.DiamondPlate })
-	Geo.part(lobby, "Shelf", Vector3.new(16, 0.3, 2), shopCF * CFrame.new(0, -0.5, 3.2), { Color = WOOD, Material = Enum.Material.Wood })
-	Geo.part(lobby, "Shelf", Vector3.new(16, 0.3, 2), shopCF * CFrame.new(0, 2, 3.2), { Color = WOOD, Material = Enum.Material.Wood })
-	-- Trouvailles exposées (les vrais modèles du butin)
-	local display = { "golden_toilet", "rgb_headset", "snow_globe", "singing_fish", "viral_plush", "energy_can", "jewel" }
-	for k, id in display do
-		local m = ItemModels.build(id, Color3.new(1, 1, 1))
-		local shelfY = if k <= 4 then -0.35 else 2.15
-		local xk = if k <= 4 then -6 + (k - 1) * 4 else -4 + (k - 5) * 4
-		m:PivotTo(shopCF * CFrame.new(xk, shelfY, 3.2) * CFrame.Angles(0, math.rad(180), 0))
-		m.Parent = lobby
-	end
-	local sign = Geo.plate(lobby, "ShopSign", (shopCF * CFrame.new(0, 5.6, -4.7)).Position, Vector3.new(0, 0, -1), Vector2.new(16, 2.4), "COMPTOIR DE RÉCUP", Color3.fromRGB(255, 200, 80), Color3.fromRGB(30, 25, 20))
-	Geo.light(sign, Color3.fromRGB(255, 190, 90), 2.5, 18)
-	local lamp = Geo.part(lobby, "ShopLamp", Vector3.new(14, 0.3, 0.6), shopCF * CFrame.new(0, 4.1, 0), { Color = Color3.fromRGB(255, 230, 180), Material = Enum.Material.Neon, CanCollide = false })
-	Geo.light(lamp, Color3.fromRGB(255, 225, 170), 2, 16)
-	Geo.plate(lobby, "ShopHint", (shopCF * CFrame.new(0, -0.4, -4.45)).Position, Vector3.new(0, 0, -1), Vector2.new(8, 0.9), "AMÉLIORATIONS · PAIEMENT EN CRÉDITS", Color3.fromRGB(255, 240, 200), Color3.fromRGB(70, 50, 35))
+	Hub.shop(lobby, CFrame.new(c.X - 4, top + 4.5, z1 - 7)) -- ouverture vers le Sud
 
 	-- Conteneurs empilés (décor) et grue
 	container(lobby, CFrame.new(x0 + 8, top + 4.5, z1 - 6) * CFrame.Angles(0, math.rad(90), 0), Vector3.new(14, 9, 8), Color3.fromRGB(40, 90, 140), false)
@@ -218,5 +224,10 @@ function Hub.build(): Model
 	Geo.cleanZFighting(lobby)
 	return lobby
 end
+
+-- Briques de décor réutilisées par le port
+Hub.container = container
+Hub.stringLights = stringLights
+Hub.helicopter = helicopter
 
 return Hub

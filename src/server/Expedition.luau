@@ -1,6 +1,9 @@
 --!strict
 -- Machine à états d'une expédition (une à la fois par serveur, 1 à 4 joueurs).
---   Lobby -> Countdown -> Prep (eau immobile) -> Rising (eau qui monte) -> Ending -> Lobby
+--   Lieu « partie » : Waiting (le groupe arrive) -> Prep (eau immobile) -> Rising (eau qui monte)
+--                     -> Ending (bilan) -> Leaving (retour au port)
+--   Place de test « dev » : Lobby (hôtel libre) -> Prep -> Rising -> Ending -> Lobby, la partie
+--                     étant lancée par une navette du port sur le même serveur.
 -- Toute la logique qui touche aux crédits et au sac est exécutée ici, côté serveur.
 --
 -- État répliqué :
@@ -21,7 +24,7 @@ local Tuning = require(Config:WaitForChild("Tuning"))
 local B = require(Config:WaitForChild("Building"))
 local Net = require(Shared:WaitForChild("Net"))
 
-local Gear = require(script.Parent:WaitForChild("Gear"))
+local Difficulty = require(script.Parent:WaitForChild("Difficulty"))
 local Doors = require(script.Parent:WaitForChild("Doors"))
 local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Loot = require(script.Parent:WaitForChild("Loot"))
@@ -32,6 +35,9 @@ local Profile = require(script.Parent:WaitForChild("Profile"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Survival = require(script.Parent:WaitForChild("Survival"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
+local Places = require(Config:WaitForChild("Places"))
+local Boats = require(script.Parent:WaitForChild("Boats"))
+local Travel = require(script.Parent:WaitForChild("Travel"))
 local World = require(script.Parent:WaitForChild("World"))
 
 type Status = "lobby" | "active" | "extracted" | "dead" | "drowned" | "late" | "left" | "caught"
@@ -52,10 +58,8 @@ local notify = Net.get(Net.Names.Notify)
 local summaryRemote = Net.get(Net.Names.Summary)
 local chooseReplace = Net.get(Net.Names.ChooseReplace)
 local replaceChoice = Net.get(Net.Names.ReplaceChoice)
-local openShop = Net.get(Net.Names.OpenShop)
-local buyUpgrade = Net.get(Net.Names.BuyUpgrade)
-
-local phase = "Lobby"
+local role = Places.role()
+local phase = if role == "dev" then "Lobby" else "Waiting"
 local states: { [Player]: PState } = {}
 local pendingReplace: { [Player]: BasePart } = {}
 local riseStart = 0
@@ -64,9 +68,16 @@ local roofTimer = 0
 local water: Part
 local runId = 0
 local waterFloor = 1 -- dernier étage atteint par l'eau (pour les grondements)
+local expectedSize: number? = nil -- taille du groupe annoncée par le port
+local returnHandler: ((Player) -> ())? = nil -- place « dev » : retour au port sur le même serveur
+local rescueBoat: Model? = nil
+local rescueBaseCF = CFrame.new()
+local arrival: { start: Vector3, look: Vector3, side: Vector3 }? = nil
+local connected: { [Player]: boolean } = {}
+local systemsReady = false -- hôtel construit et systèmes prêts
 
 local WATER_BASE = layout.floorY(1) + Tuning.Water.StartOffset
-local WATER_RATE = B.FloorHeight / Tuning.Water.SecondsPerFloor
+local waterRate = B.FloorHeight / Tuning.Water.SecondsPerFloor -- réglé au départ selon le groupe
 
 ---------------------------------------------------------------------------
 -- Utilitaires
@@ -141,9 +152,17 @@ local function teleport(player: Player, position: Vector3, look: Vector3?)
 	end
 end
 
-local function lobbyPosition(): Vector3
-	local spot = CollectionService:GetTagged("LobbySpawn")[1] :: BasePart?
-	return if spot then spot.Position else layout.lobbyCenter + Vector3.new(0, 4, 0)
+-- Hors de l'hôtel, les joueurs du groupe attendent sur le pont du bateau de Récup.
+local function boatPosition(): Vector3
+	local deck = rescueBoat and rescueBoat:FindFirstChild("Deck") :: BasePart?
+	return if deck then deck.Position + Vector3.new(0, deck.Size.Y / 2, 0) else layout.center + Vector3.new(0, 4, -40)
+end
+
+-- Le bateau suit le niveau de l'eau pour que l'équipe regarde l'hôtel couler.
+local function placeRescueBoat(wy: number)
+	if rescueBoat then
+		rescueBoat:PivotTo(rescueBaseCF + Vector3.new(0, wy, 0))
+	end
 end
 
 local function activeCount(): number
@@ -197,8 +216,9 @@ function Expedition.extract(player: Player, where: string)
 	task.spawn(Profile.save, player)
 	setWalkSpeed(player, Tuning.Water.NormalWalkSpeed)
 	syncPlayer(player)
-	teleport(player, lobbyPosition())
+	teleport(player, boatPosition())
 	sendSummary(player, "extracted", value, 0, where)
+	say(player, "Le bateau de Récup t'attend : retour au port à la fin de la partie.", "info")
 	say(nil, `{player.DisplayName} s'est extrait ({where}) avec {value} cr`, "good")
 end
 
@@ -333,60 +353,53 @@ local function resetWorld()
 	setRoof("Idle")
 	water.Position = Vector3.new(water.Position.X, WATER_BASE - water.Size.Y / 2, water.Position.Z)
 	ReplicatedStorage:SetAttribute("WaterY", WATER_BASE)
+	placeRescueBoat(WATER_BASE)
 end
 
-local function backToLobby()
-	runId += 1
-	resetWorld()
-	for player, s in states do
-		if s.status ~= "left" then
-			s.status = "lobby"
-			s.bag = {}
-			s.oxygen = s.oxygenMax
-			syncPlayer(player)
-		else
-			states[player] = nil
-		end
-	end
-	setPhase("Lobby")
-end
-
-local function endRun()
-	if phase == "Ending" then
+-- Fait entrer un joueur dans l'hôtel (départ, ou retardataire du groupe pendant la préparation).
+local function activate(player: Player, slot: number)
+	local s = states[player]
+	if not s or not arrival then
 		return
 	end
-	setPhase("Ending", Tuning.Lobby.EndScreenDelay)
-	local myRun = runId
-	task.delay(Tuning.Lobby.EndScreenDelay, function()
-		if runId == myRun and phase == "Ending" then
-			backToLobby()
-		end
-	end)
+	s.status = "active"
+	s.bag = {}
+	s.capacity = Tuning.Bag.BaseCapacity + Profile.level(player, "bag") * (Upgrades.get("bag") :: any).effect
+	s.oxygenMax = Tuning.Oxygen.Base + Profile.level(player, "oxygen") * (Upgrades.get("oxygen") :: any).effect
+	s.waterSpeed = Tuning.Water.SlowWalkSpeed + Profile.level(player, "fins") * (Upgrades.get("fins") :: any).effect
+	s.oxygen = s.oxygenMax
+	s.maxFloor = 1
+	player:SetAttribute("Floor", 1)
+	player:SetAttribute("Party", true)
+	Survival.begin(player)
+	syncPlayer(player)
+	teleport(player, arrival.start + arrival.side * ((slot - 2.5) * 3), arrival.look)
 end
 
-function Expedition.start()
-	if phase ~= "Lobby" and phase ~= "Countdown" then
-		return
+function Expedition.start(participants: { Player }): boolean
+	if phase ~= "Lobby" and phase ~= "Waiting" then
+		return false
 	end
-	local participants = {}
-	for _, player in Players:GetPlayers() do
-		if #participants >= Tuning.MaxPlayers then
+	local list = {}
+	for _, player in participants do
+		if #list >= Tuning.MaxPlayers then
 			break
 		end
-		local s = states[player]
-		if s and player.Character then
-			table.insert(participants, player)
+		if states[player] and player.Parent and player.Character then
+			table.insert(list, player)
 		end
 	end
-	if #participants == 0 then
-		setPhase("Lobby")
-		return
+	if #list == 0 then
+		return false
 	end
 
 	runId += 1
 	resetWorld()
+	-- Difficulté selon la taille du groupe : vitesse et ouïe du Groom, vitesse de l'eau
+	Difficulty.set(#list)
+	waterRate = B.FloorHeight / Difficulty.secondsPerFloor()
 	Objectives.setup() -- avant le butin : les objets d'objectif réservent leurs emplacements
-	Loot.populate(#participants)
+	Loot.populate(#list)
 	Survival.populate(layout.floorCount)
 	Doors.shuffle(function(player)
 		say(nil, `{player.DisplayName} a forcé une porte condamnée`, "info")
@@ -409,25 +422,14 @@ function Expedition.start()
 			end
 		end
 	end
-	local side = Vector3.new(-look.Z, 0, look.X)
-	for i, player in participants do
-		local s = states[player]
-		s.status = "active"
-		s.bag = {}
-		s.capacity = Tuning.Bag.BaseCapacity + Profile.level(player, "bag") * (Upgrades.get("bag") :: any).effect
-		s.oxygenMax = Tuning.Oxygen.Base + Profile.level(player, "oxygen") * (Upgrades.get("oxygen") :: any).effect
-		s.waterSpeed = Tuning.Water.SlowWalkSpeed + Profile.level(player, "fins") * (Upgrades.get("fins") :: any).effect
-		s.oxygen = s.oxygenMax
-		s.maxFloor = 1
-		player:SetAttribute("Floor", 1)
-		Survival.begin(player)
-		syncPlayer(player)
-		teleport(player, start.Position + side * ((i - 2.5) * 3), look)
+	arrival = { start = start.Position, look = look, side = Vector3.new(-look.Z, 0, look.X) }
+	for i, player in list do
+		activate(player, i)
 	end
 
 	setPhase("Prep", Tuning.Water.PrepTime)
 	waterFloor = 1
-	Sfx.event(nil, { type = "intro", prep = Tuning.Water.PrepTime, players = #participants })
+	Sfx.event(nil, { type = "intro", prep = Tuning.Water.PrepTime, players = #list })
 	local myRun = runId
 	task.delay(Tuning.Water.PrepTime, function()
 		if runId == myRun and phase == "Prep" then
@@ -442,18 +444,105 @@ function Expedition.start()
 			end)
 		end
 	end)
+	return true
 end
 
-function Expedition.requestStart(player: Player)
-	if phase ~= "Lobby" then
+-- Lieu « partie » : on attend que tout le groupe annoncé par le port soit arrivé (ou le
+-- délai maximal), puis on part. Sans données de groupe (test Studio de cette place seule),
+-- on part avec les joueurs présents après un court délai.
+local function awaitGroup()
+	setPhase("Waiting", Tuning.Lobby.GroupWait)
+	local myRun = runId
+	local deadline = os.clock() + Tuning.Lobby.GroupWait
+	local firstReady: number? = nil
+	while runId == myRun and phase == "Waiting" do
+		task.wait(0.5)
+		local ready = {}
+		for player in states do
+			if player.Parent and rootOf(player) then
+				table.insert(ready, player)
+			end
+		end
+		ReplicatedStorage:SetAttribute("GroupHere", #ready)
+		ReplicatedStorage:SetAttribute("GroupSize", expectedSize or #ready)
+		if #ready == 0 then
+			continue
+		end
+		firstReady = firstReady or os.clock()
+		local complete = if expectedSize then #ready >= expectedSize else os.clock() - (firstReady :: number) >= Tuning.Lobby.SoloTestDelay
+		if complete or os.clock() >= deadline then
+			if Expedition.start(ready) then
+				return
+			end
+		end
+	end
+end
+
+-- Fin de partie : tout le monde rentre au port, butin déjà crédité et sauvegardé.
+local function finishRun()
+	runId += 1
+	local present = {}
+	for player, s in states do
+		if player.Parent and s.status ~= "left" then
+			table.insert(present, player)
+		end
+	end
+	if role == "dev" then
+		-- Même serveur : retour direct sur le quai, l'hôtel redevient libre
+		resetWorld()
+		for _, player in present do
+			player:SetAttribute("Party", nil)
+			player:SetAttribute("Status", "lobby")
+			player:SetAttribute("Floor", nil)
+			setWalkSpeed(player, Tuning.Water.NormalWalkSpeed)
+			if returnHandler then
+				returnHandler(player)
+			end
+		end
+		table.clear(states)
+		setPhase("Lobby")
+	elseif Places.canTeleport() then
+		setPhase("Leaving")
+		local ok, err = Travel.toLobby(present)
+		if not ok then
+			warn("[Expedition] Retour au port impossible :", err)
+			say(nil, "Retour au port impossible pour l'instant : nouvel essai dans 10 s.", "bad")
+			task.delay(10, function()
+				if phase == "Leaving" then
+					Travel.toLobby(present)
+				end
+			end)
+		end
+	else
+		-- Test Studio de la place « partie » seule : pas de téléportation, on rejoue sur place
+		say(nil, "Studio : retour au port simulé. Nouvelle partie dans quelques secondes.", "info")
+		resetWorld()
+		for player, s in states do
+			if s.status == "left" or not player.Parent then
+				states[player] = nil
+				continue
+			end
+			s.status = "lobby"
+			s.bag = {}
+			s.oxygen = s.oxygenMax
+			syncPlayer(player)
+			setWalkSpeed(player, Tuning.Water.NormalWalkSpeed)
+			teleport(player, boatPosition())
+		end
+		expectedSize = nil
+		task.spawn(awaitGroup)
+	end
+end
+
+local function endRun()
+	if phase == "Ending" then
 		return
 	end
-	setPhase("Countdown", Tuning.Lobby.StartCountdown)
-	say(nil, `{player.DisplayName} lance l'expédition !`, "info")
+	setPhase("Ending", Tuning.Lobby.EndScreenDelay)
 	local myRun = runId
-	task.delay(Tuning.Lobby.StartCountdown, function()
-		if runId == myRun and phase == "Countdown" then
-			Expedition.start()
+	task.delay(Tuning.Lobby.EndScreenDelay, function()
+		if runId == myRun and phase == "Ending" then
+			finishRun()
 		end
 	end)
 end
@@ -464,7 +553,7 @@ end
 
 local function waterY(): number
 	if phase == "Rising" then
-		return WATER_BASE + (os.clock() - riseStart) * WATER_RATE
+		return WATER_BASE + (os.clock() - riseStart) * waterRate
 	end
 	return WATER_BASE
 end
@@ -477,6 +566,7 @@ local function step(dt: number)
 	local wy = waterY()
 	water.Position = Vector3.new(water.Position.X, wy - water.Size.Y / 2, water.Position.Z)
 	ReplicatedStorage:SetAttribute("WaterY", wy)
+	placeRescueBoat(wy)
 	local wf = layout.floorAt(wy)
 	if wf > waterFloor then
 		waterFloor = wf
@@ -564,7 +654,7 @@ local function step(dt: number)
 				for player, s in states do
 					if s.status == "active" then
 						fail(player, "late")
-						teleport(player, lobbyPosition())
+						teleport(player, boatPosition())
 					end
 				end
 			end
@@ -581,6 +671,10 @@ end
 ---------------------------------------------------------------------------
 
 local function onCharacter(player: Player, char: Model)
+	-- Place « dev » : seuls les joueurs du groupe en cours dépendent de l'expédition
+	if not states[player] then
+		return
+	end
 	local hum = char:WaitForChild("Humanoid") :: Humanoid
 	hum.Died:Connect(function()
 		local s = states[player]
@@ -591,21 +685,20 @@ local function onCharacter(player: Player, char: Model)
 	local s = states[player]
 	if not s or s.status ~= "active" then
 		task.defer(function()
-			if char.Parent then
-				char:PivotTo(CFrame.new(lobbyPosition() + Vector3.new(0, 3, 0)))
+			-- Revérifié au moment d'agir : entre-temps, le départ a pu faire entrer le joueur
+			local now = states[player]
+			if char.Parent and now and now.status ~= "active" then
+				char:PivotTo(CFrame.new(boatPosition() + Vector3.new(0, 3, 0)))
 			end
 		end)
 	end
 end
 
-local function onPlayerAdded(player: Player)
-	if player:GetAttribute("Credits") == nil then
-		player:SetAttribute("Credits", 0)
+-- Inscrit un joueur dans le groupe de ce serveur (profil chargé par Profile.start).
+local function addPlayer(player: Player)
+	if states[player] then
+		return
 	end
-	if player:GetAttribute("BestFloor") == nil then
-		player:SetAttribute("BestFloor", 1)
-	end
-	task.spawn(Profile.load, player)
 	states[player] = {
 		status = "lobby",
 		bag = {},
@@ -616,15 +709,42 @@ local function onPlayerAdded(player: Player)
 		waterSpeed = Tuning.Water.SlowWalkSpeed,
 	}
 	syncPlayer(player)
-	player.CharacterAdded:Connect(function(char)
-		onCharacter(player, char)
-	end)
+	if not connected[player] then
+		connected[player] = true
+		player.CharacterAdded:Connect(function(char)
+			onCharacter(player, char)
+		end)
+	end
 	if player.Character then
-		onCharacter(player, player.Character)
+		task.spawn(onCharacter, player, player.Character)
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	-- Taille du groupe annoncée par la navette (le premier arrivé suffit)
+	local data = Travel.groupData(player)
+	if data and not expectedSize then
+		expectedSize = data.size
+	end
+	addPlayer(player)
+	-- Retardataire du groupe : il entre encore pendant la préparation
+	if phase == "Prep" then
+		task.spawn(function()
+			local deadline = os.clock() + 10
+			while not rootOf(player) and os.clock() < deadline do
+				task.wait(0.2)
+			end
+			local s = states[player]
+			if phase == "Prep" and s and s.status == "lobby" and rootOf(player) then
+				activate(player, activeCount() + 1)
+				say(player, "Ton équipe est déjà à l'intérieur : rattrape-la !", "info")
+			end
+		end)
 	end
 end
 
 local function onPlayerRemoving(player: Player)
+	connected[player] = nil
 	local s = states[player]
 	if s and s.status == "active" then
 		s.status = "left" -- butin non sécurisé perdu, sans effet sur les autres
@@ -696,37 +816,29 @@ local function bindPrompt(tag: string, props: { [string]: any }, handler: (Playe
 	CollectionService:GetInstanceAddedSignal(tag):Connect(attach)
 end
 
+-- Profils, lampes, ambiance et remotes sont lancés par le point d'entrée (communs aux lieux).
 function Expedition.init()
-	World.setup()
 	HotelBuilder.build()
-	HotelBuilder.buildLobby()
 	water = World.buildWater(WATER_BASE)
+	-- Bateau de Récup : arrivée du groupe et attente des joueurs sortis de l'hôtel
+	local bp = B.Origin + B.RescueBoat
+	rescueBaseCF = CFrame.new(bp.X, 0, bp.Z) * CFrame.Angles(0, math.rad(90), 0)
+	rescueBoat = Boats.build(workspace, "RescueBoat", rescueBaseCF + Vector3.new(0, WATER_BASE, 0), {
+		hull = Color3.fromRGB(200, 90, 40),
+		label = "RÉCUP & FILS",
+	})
+	placeRescueBoat(WATER_BASE)
 
 	ReplicatedStorage:SetAttribute("FloorCount", layout.floorCount)
 	ReplicatedStorage:SetAttribute("FloorHeight", B.FloorHeight)
 	ReplicatedStorage:SetAttribute("FloorBaseY", layout.floorY(1))
 
-	Gear.init()
 	Loot.setup(onPickup)
 	Survival.init()
 	Monster.init(layout :: any, onGrab)
 	Objectives.init(say)
-	Profile.init()
 	replaceChoice.OnServerEvent:Connect(onReplaceChoice)
-	buyUpgrade.OnServerEvent:Connect(function(player, id)
-		local s = states[player]
-		if s and s.status == "active" then
-			say(player, "La boutique est au camp : reviens entier d'abord !", "bad")
-			return
-		end
-		local ok, message = Profile.buy(player, id)
-		say(player, message, if ok then "good" else "bad")
-	end)
-	bindPrompt("ShopCounter", { ActionText = "Ouvrir la boutique", ObjectText = "Comptoir de Récup", HoldDuration = 0, MaxActivationDistance = 10 }, function(player)
-		openShop:FireClient(player)
-	end)
 
-	bindPrompt("LobbyStart", { ActionText = "Lancer l'expédition", ObjectText = "Hôtel", HoldDuration = 0.5, MaxActivationDistance = 10 }, Expedition.requestStart)
 	bindPrompt("MidExit", {
 		ActionText = "S'extraire",
 		ObjectText = "Sortie de secours",
@@ -735,17 +847,68 @@ function Expedition.init()
 	}, Expedition.tryMidExit)
 	bindPrompt("Radio", { ActionText = "Appeler les secours", ObjectText = "Radio", HoldDuration = 1, MaxActivationDistance = 8 }, Expedition.callRadio)
 
-	Players.PlayerAdded:Connect(onPlayerAdded)
-	Players.PlayerRemoving:Connect(onPlayerRemoving)
-	for _, player in Players:GetPlayers() do
-		onPlayerAdded(player)
+	if role ~= "dev" then
+		-- Lieu « partie » : tous les joueurs du serveur forment le groupe
+		Players.PlayerAdded:Connect(onPlayerAdded)
+		for _, player in Players:GetPlayers() do
+			onPlayerAdded(player)
+		end
 	end
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
 
-	backToLobby()
+	runId += 1
+	resetWorld()
+	if role == "dev" then
+		setPhase("Lobby")
+	else
+		task.spawn(awaitGroup)
+	end
+	systemsReady = true
 	RunService.Heartbeat:Connect(step)
 end
 
+-- Place « dev » : une navette du port lance la partie sur ce même serveur.
+function Expedition.isBusy(): boolean
+	return phase ~= "Lobby" or not systemsReady
+end
+
+function Expedition.launch(players: { Player }): (boolean, string?)
+	if role ~= "dev" then
+		return false, "lancement local réservé à la place de test"
+	end
+	if not systemsReady then
+		return false, "L'hôtel est encore en construction, réessaie dans un instant."
+	end
+	if phase ~= "Lobby" then
+		return false, "L'hôtel est occupé : une partie est déjà en cours."
+	end
+	for _, player in players do
+		addPlayer(player)
+	end
+	if Expedition.start(players) then
+		return true, nil
+	end
+	table.clear(states)
+	return false, "Personne n'est prêt à partir."
+end
+
+function Expedition.setReturnHandler(handler: (Player) -> ())
+	returnHandler = handler
+end
+
 -- Accès réservé aux tests automatisés dans Studio.
+function Expedition.debugStart()
+	if role == "dev" then
+		Expedition.launch(Players:GetPlayers())
+	else
+		local list = {}
+		for player in states do
+			table.insert(list, player)
+		end
+		Expedition.start(list)
+	end
+end
+
 function Expedition.debugState()
 	local out = { phase = phase, roof = roofState, waterY = waterY(), players = {}, objectives = Objectives.debugState(), monster = Monster.debugState() }
 	for player, s in states do

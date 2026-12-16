@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Tuning = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Tuning"))
+local Difficulty = require(script.Parent:WaitForChild("Difficulty"))
 local Noise = require(script.Parent:WaitForChild("Noise"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Survival = require(script.Parent:WaitForChild("Survival"))
@@ -359,7 +360,7 @@ local function hear(sig: Noise.Signal)
 	local here = feet()
 	local d = (sig.position - here).Magnitude
 	local floorGap = math.abs(layout.floorAt(sig.position.Y + 0.5) - layout.floorAt(here.Y + 0.5))
-	local eff = sig.range - d - floorGap * Tuning.Noise.FloorPenalty
+	local eff = sig.range * Difficulty.hearing() - d - floorGap * Tuning.Noise.FloorPenalty
 	if eff <= 0 then
 		return
 	end
@@ -535,7 +536,7 @@ function Monster.step(dt: number, currentWaterFloor: number)
 				moveTo(t, true)
 			end
 		end
-		stepMovement(dt, T.WanderSpeed)
+		stepMovement(dt, T.WanderSpeed * Difficulty.monsterSpeed())
 	elseif state == "Investigate" then
 		if arrived() and now - lastPathAt > 0.3 then
 			if lastKnown and (here - lastKnown).Magnitude < 6 or now - stateSince > 20 then
@@ -545,7 +546,7 @@ function Monster.step(dt: number, currentWaterFloor: number)
 				moveTo(lastKnown)
 			end
 		end
-		stepMovement(dt, T.InvestigateSpeed)
+		stepMovement(dt, T.InvestigateSpeed * Difficulty.monsterSpeed())
 	elseif state == "Search" then
 		speedNow = 0
 		root:SetAttribute("Speed", 0)
@@ -573,7 +574,7 @@ function Monster.step(dt: number, currentWaterFloor: number)
 			if not computing and now - lastPathAt > 0.5 and (not goal or (goal - p).Magnitude > 3 or arrived()) then
 				moveTo(p, true)
 			end
-			stepMovement(dt, T.ChaseSpeed)
+			stepMovement(dt, T.ChaseSpeed * Difficulty.monsterSpeed())
 		end
 	elseif state == "Repelled" then
 		speedNow = 0
