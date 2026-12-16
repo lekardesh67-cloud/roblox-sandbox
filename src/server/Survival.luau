@@ -78,36 +78,9 @@ end
 ---------------------------------------------------------------------------
 
 local function consumableModel(id: string): Model
-	if id == "lure_duck" then
-		local m = ItemModels.build("duck", Color3.fromRGB(255, 214, 60))
-		m.Name = "Visual"
-		return m
-	end
-	local m = Instance.new("Model")
+	-- Modèles détaillés partagés avec le butin (ItemModels) ; le leurre est le canard
+	local m = ItemModels.build(if id == "lure_duck" then "duck" else id, Color3.fromRGB(255, 214, 60))
 	m.Name = "Visual"
-	local props = { CanCollide = false, CanQuery = false, CanTouch = false }
-	local function p(name: string, size: Vector3, cf: CFrame, extra: { [string]: any }): BasePart
-		local merged = table.clone(props)
-		for k, v in extra do
-			merged[k] = v
-		end
-		return Geo.part(m, name, size, cf, merged)
-	end
-	local upright = CFrame.Angles(0, 0, math.rad(90))
-	if id == "flare" then
-		p("Tube", Vector3.new(1.4, 0.36, 0.36), CFrame.new(0, 0.7, 0) * upright, { Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(210, 40, 35), Material = Enum.Material.SmoothPlastic })
-		p("Cap", Vector3.new(0.25, 0.4, 0.4), CFrame.new(0, 1.5, 0) * upright, { Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(30, 30, 32) })
-		p("Label", Vector3.new(0.5, 0.37, 0.37), CFrame.new(0, 0.55, 0) * upright, { Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(240, 210, 60) })
-	elseif id == "bandage" then
-		p("Box", Vector3.new(1.3, 0.55, 0.9), CFrame.new(0, 0.275, 0), { Color = Color3.fromRGB(235, 235, 228), Material = Enum.Material.SmoothPlastic })
-		p("CrossA", Vector3.new(0.6, 0.04, 0.18), CFrame.new(0, 0.57, 0), { Color = Color3.fromRGB(220, 40, 40) })
-		p("CrossB", Vector3.new(0.18, 0.04, 0.6), CFrame.new(0, 0.57, 0), { Color = Color3.fromRGB(220, 40, 40) })
-	else -- air_can
-		p("Bottle", Vector3.new(1.3, 0.55, 0.55), CFrame.new(0, 0.65, 0) * upright, { Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(60, 150, 215), Material = Enum.Material.Metal })
-		p("Valve", Vector3.new(0.3, 0.3, 0.3), CFrame.new(0, 1.45, 0) * upright, { Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(190, 190, 195), Material = Enum.Material.Metal })
-		p("Band", Vector3.new(0.2, 0.57, 0.57), CFrame.new(0, 0.9, 0) * upright, { Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(240, 240, 240) })
-	end
-	m.WorldPivot = CFrame.new()
 	return m
 end
 

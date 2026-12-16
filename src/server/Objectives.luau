@@ -19,7 +19,6 @@ local Tuning = require(Config:WaitForChild("Tuning"))
 local Geo = require(script.Parent:WaitForChild("Geo"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local ItemModels = require(script.Parent:WaitForChild("ItemModels"))
-local ItemMeshes = require(Config:WaitForChild("ItemMeshes"))
 
 local Objectives = {}
 
@@ -177,37 +176,13 @@ local function objectModel(kind: string, at: Vector3): BasePart
 		CanTouch = false,
 	})
 	local base = at - Vector3.new(0, 0.8, 0)
-	local color, light
 	local GLOW = { key = Color3.fromRGB(255, 210, 80), fuse = Color3.fromRGB(80, 200, 255), battery = Color3.fromRGB(120, 255, 90) }
-	if ItemMeshes[kind] then
-		-- Modèle 3D texturé (Config.ItemMeshes), posé au sol
-		color = GLOW[kind] or Color3.new(1, 1, 1)
-		light = color
-		local m = ItemModels.build(kind, color)
-		m:PivotTo(CFrame.new(base) * CFrame.Angles(0, math.random() * math.pi * 2, 0))
-		m.Parent = hit
-	elseif kind == "key" then
-		color = Color3.fromRGB(255, 210, 80)
-		Geo.part(hit, "KeyRing", Vector3.new(0.2, 1.1, 1.1), CFrame.new(base + Vector3.new(0, 1.6, 0)) * CFrame.Angles(0, math.rad(90), 0), { Color = color, Material = Enum.Material.Metal, Shape = Enum.PartType.Cylinder, CanCollide = false })
-		Geo.part(hit, "KeyShaft", Vector3.new(0.25, 1.6, 0.25), CFrame.new(base + Vector3.new(0, 0.6, 0)), { Color = color, Material = Enum.Material.Metal, CanCollide = false })
-		Geo.part(hit, "KeyTooth", Vector3.new(0.6, 0.25, 0.25), CFrame.new(base + Vector3.new(0.3, 0.1, 0)), { Color = color, Material = Enum.Material.Metal, CanCollide = false })
-		Geo.part(hit, "Tag", Vector3.new(0.7, 0.9, 0.05), CFrame.new(base + Vector3.new(0.5, 1.8, 0)) * CFrame.Angles(0, 0, 0.3), { Color = Color3.fromRGB(200, 40, 40), CanCollide = false })
-		light = color
-	elseif kind == "fuse" then
-		color = Color3.fromRGB(80, 200, 255)
-		Geo.part(hit, "FuseBody", Vector3.new(1.8, 0.7, 0.7), CFrame.new(base + Vector3.new(0, 0.9, 0)) * CFrame.Angles(0, 0, math.rad(90)), { Color = Color3.fromRGB(230, 230, 220), Material = Enum.Material.Glass, Transparency = 0.2, Shape = Enum.PartType.Cylinder, CanCollide = false })
-		Geo.part(hit, "FuseCore", Vector3.new(1.2, 0.25, 0.25), CFrame.new(base + Vector3.new(0, 0.9, 0)) * CFrame.Angles(0, 0, math.rad(90)), { Color = color, Material = Enum.Material.Neon, Shape = Enum.PartType.Cylinder, CanCollide = false })
-		for _, dy in { 0, 1.8 } do
-			Geo.part(hit, "FuseCap", Vector3.new(0.3, 0.8, 0.8), CFrame.new(base + Vector3.new(0, dy, 0)) * CFrame.Angles(0, 0, math.rad(90)), { Color = Color3.fromRGB(190, 160, 80), Material = Enum.Material.Metal, Shape = Enum.PartType.Cylinder, CanCollide = false })
-		end
-		light = color
-	else
-		color = Color3.fromRGB(120, 255, 90)
-		Geo.part(hit, "BatteryBody", Vector3.new(1.8, 1.6, 1.2), CFrame.new(base + Vector3.new(0, 0.8, 0)), { Color = Color3.fromRGB(40, 40, 46), Material = Enum.Material.Metal, CanCollide = false })
-		Geo.part(hit, "BatteryBand", Vector3.new(1.85, 0.4, 1.25), CFrame.new(base + Vector3.new(0, 1.1, 0)), { Color = color, Material = Enum.Material.Neon, CanCollide = false })
-		Geo.part(hit, "BatteryHandle", Vector3.new(1.2, 0.2, 0.2), CFrame.new(base + Vector3.new(0, 1.9, 0)), { Color = Color3.fromRGB(30, 30, 34), CanCollide = false })
-		light = color
-	end
+	local light = GLOW[kind] or Color3.new(1, 1, 1)
+	-- Modèle détaillé (texturé s'il se charge, sinon construit en pièces), posé au sol
+	local m = ItemModels.build(kind, light)
+	m:ScaleTo(1.25)
+	m:PivotTo(CFrame.new(base) * CFrame.Angles(0, math.random() * math.pi * 2, 0))
+	m.Parent = hit
 	-- Halo vertical repérable de loin : colonne douce, cœur fin, étincelles et lumière
 	local beam = Geo.part(hit, "Beam", Vector3.new(0.35, 9, 0.35), CFrame.new(base + Vector3.new(0, 4.5, 0)), {
 		Color = light,
