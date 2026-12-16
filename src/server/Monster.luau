@@ -17,6 +17,7 @@ local Difficulty = require(script.Parent:WaitForChild("Difficulty"))
 local Noise = require(script.Parent:WaitForChild("Noise"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Survival = require(script.Parent:WaitForChild("Survival"))
+local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 local remote = Net.get(Net.Names.Sfx) -- son sans bruit pour le monstre
 
@@ -165,7 +166,7 @@ end
 ---------------------------------------------------------------------------
 
 local path = PathfindingService:CreatePath({
-	AgentRadius = 2,
+	AgentRadius = 1.5, -- 2 ne passe pas les virages des couloirs de 7,4 studs (voxels de 4)
 	AgentHeight = 7,
 	AgentCanJump = false,
 	AgentCanClimb = false,
@@ -179,6 +180,75 @@ local function resurface(floor: number)
 		Sfx.at("MonsterGrowl", p, 0.7)
 	end
 	pathFailures = 0
+end
+
+-- Relais pour une cible lointaine : le pathfinding de Roblox échoue souvent sur les longs
+-- trajets dans un étage dense, alors que chaque passage entre deux modules voisins se
+-- calcule sans peine. On suit donc le graphe du plan (FloorPlan) et on vise le passage
+-- vers le module suivant, 4 studs au-delà ; arrivé là, on recalcule vers la vraie cible.
+local CELL = 16
+local function relayPoint(from: Vector3, target: Vector3): Vector3?
+	local plan = HotelBuilder.currentPlan()
+	if not plan then
+		return nil
+	end
+	local floor = layout.floorAt(from.Y + 0.5)
+	if layout.floorAt(target.Y + 0.5) ~= floor then
+		return nil
+	end
+	local pf = plan.floors[floor]
+	if not pf or pf.roof then
+		return nil
+	end
+	local function moduleAt(p: Vector3): number?
+		local cx = math.floor((p.X - layout.minX) / CELL)
+		local cz = math.floor((p.Z - layout.minZ) / CELL)
+		return pf.grid[cx * 16 + cz]
+	end
+	local startM, goalM = moduleAt(from), moduleAt(target)
+	if not startM or not goalM or startM == goalM then
+		return nil
+	end
+	-- Parcours en largeur sur les modules (le raccourci fermé n'est pas un passage)
+	local via: { [number]: any } = { [startM] = false }
+	local queue = { startM }
+	local head = 1
+	while queue[head] and via[goalM] == nil do
+		local cur = queue[head]
+		head += 1
+		for _, l in pf.links do
+			local other = if l.a == cur then l.b elseif l.b == cur then l.a else nil
+			if other and via[other] == nil and l.kind ~= "shortcut" then
+				via[other] = l
+				table.insert(queue, other)
+			end
+		end
+	end
+	if via[goalM] == nil then
+		return nil
+	end
+	local m, first = goalM, nil
+	while via[m] do
+		first = via[m]
+		m = if first.a == m then first.b else first.a
+	end
+	if not first then
+		return nil
+	end
+	local y = layout.floorY(floor) + 1
+	local portal: Vector3
+	if first.door then
+		portal = Vector3.new(layout.minX + first.door.x, y, layout.minZ + first.door.z)
+	elseif first.ca and first.cb then
+		portal = Vector3.new(layout.minX + (first.ca[1] + first.cb[1]) / 2 * CELL + CELL / 2, y, layout.minZ + (first.ca[2] + first.cb[2]) / 2 * CELL + CELL / 2)
+	else
+		return nil
+	end
+	local push = Vector3.new(portal.X - from.X, 0, portal.Z - from.Z)
+	if push.Magnitude < 0.1 then
+		return portal
+	end
+	return portal + push.Unit * 4
 end
 
 local function moveTo(target: Vector3, force: boolean?)
@@ -197,6 +267,14 @@ local function moveTo(target: Vector3, force: boolean?)
 		local ok = pcall(function()
 			path:ComputeAsync(from, target)
 		end)
+		if not (ok and path.Status == Enum.PathStatus.Success) and my == pathToken then
+			local relay = relayPoint(from, target)
+			if relay then
+				ok = pcall(function()
+					path:ComputeAsync(from, relay)
+				end)
+			end
+		end
 		if my ~= pathToken or state == "Dormant" then
 			return -- remplacé par un calcul plus récent
 		end
@@ -599,7 +677,7 @@ end
 function Monster.debugState(): { [string]: any }
 	return {
 		state = state,
-		position = if root.Parent then feet() else nil,
+		position = if root and root.Parent then feet() else nil,
 		target = if chaseTarget then chaseTarget.Name else nil,
 		waypoints = #waypoints,
 		wp = wpIndex,

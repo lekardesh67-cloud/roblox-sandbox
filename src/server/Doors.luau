@@ -1,16 +1,18 @@
 --!strict
 -- Portes condamnées : à chaque expédition, quelques portes principales sont barricadées
--- au hasard (Floors[i].lockedDoors). Toute pièce reste accessible par une autre porte
--- (vérifié par un parcours du graphe pièces/portes), mais le détour coûte du temps.
+-- au hasard (Floors[i].lockedDoors) parmi les emplacements du plan généré. Toute pièce
+-- reste accessible par un autre chemin (vérifié sur le graphe du plan, raccourci à sens
+-- unique compris), mais le détour coûte du temps.
 -- Les planches peuvent être arrachées (maintien long) : raccourci contre temps.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
-local B = require(Config:WaitForChild("Building"))
 local Floors = require(Config:WaitForChild("Floors"))
 local Geo = require(script.Parent:WaitForChild("Geo"))
+local FloorPlan = require(script.Parent:WaitForChild("FloorPlan"))
+local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local Doors = {}
@@ -19,62 +21,25 @@ local BREAK_TIME = 3.5
 local rng = Random.new()
 local folder: Folder? = nil
 
--- Pièce(s) reliées par une porte : renvoie les ids des deux côtés ("Corridor" pour le couloir).
-local function sidesOf(d): { string }
-	local out = {}
-	for _, room in B.Rooms do
-		local r = room.rect
-		local onX = d.axis == "X" and d.x > r[1] and d.x < r[3] and (math.abs(d.z - r[2]) < 0.01 or math.abs(d.z - r[4]) < 0.01)
-		local onZ = d.axis == "Z" and d.z > r[2] and d.z < r[4] and (math.abs(d.x - r[1]) < 0.01 or math.abs(d.x - r[3]) < 0.01)
-		if onX or onZ then
-			table.insert(out, room.id)
-		end
-	end
-	if #out == 1 then
-		table.insert(out, "Corridor")
-	end
-	return out
-end
-
-local function allReachable(locked: { [any]: boolean }): boolean
-	local adj: { [string]: { string } } = {}
-	for _, d in B.Doors do
-		if not locked[d] then
-			local s = sidesOf(d)
-			if #s == 2 then
-				adj[s[1]] = adj[s[1]] or {}
-				adj[s[2]] = adj[s[2]] or {}
-				table.insert(adj[s[1]], s[2])
-				table.insert(adj[s[2]], s[1])
-			end
-		end
-	end
-	local seen = { Corridor = true }
-	local queue = { "Corridor" }
-	while #queue > 0 do
-		local cur = table.remove(queue) :: string
-		for _, nxt in adj[cur] or {} do
-			if not seen[nxt] then
-				seen[nxt] = true
-				table.insert(queue, nxt)
-			end
-		end
-	end
-	for _, room in B.Rooms do
-		if room.kind ~= "Core" and not seen[room.id] then
+-- Un jeu de portes condamnées est acceptable si, sans elles, toute la carte reste
+-- accessible depuis l'arrivée et l'escalier suivant accessible depuis partout
+-- (le raccourci à sens unique compte dans son seul sens).
+local function lockOk(pf: FloorPlan.Floor, locked: { [FloorPlan.Link]: boolean }): boolean
+	local seen = FloorPlan.reach(pf, pf.arrival, locked)
+	for id in pf.modules do
+		if not seen[id] then
 			return false
 		end
 	end
-	return true
-end
-
-local function doorAt(x: number, z: number)
-	for _, d in B.Doors do
-		if math.abs(d.x + B.Origin.X - x) < 0.01 and math.abs(d.z + B.Origin.Z - z) < 0.01 then
-			return d
+	local target = pf.stair or pf.terrace
+	if target then
+		for id in pf.modules do
+			if id ~= target and not FloorPlan.reach(pf, id, locked)[target] then
+				return false
+			end
 		end
 	end
-	return nil
+	return true
 end
 
 local function barricade(slot: BasePart, onBroken: ((Player) -> ())?)
@@ -145,6 +110,7 @@ function Doors.shuffle(onBroken: ((Player) -> ())?)
 		folder = f
 	end
 	Doors.clear()
+	local plan = HotelBuilder.currentPlan()
 	local slotsByFloor: { [number]: { BasePart } } = {}
 	for _, slot in CollectionService:GetTagged("DoorSlot") do
 		if slot:GetAttribute("Lockable") then
@@ -158,26 +124,30 @@ function Doors.shuffle(onBroken: ((Player) -> ())?)
 		if not slots or def.lockedDoors <= 0 then
 			continue
 		end
-		-- Tirage avec rejet : on garde le premier jeu qui laisse tout accessible.
-		for _ = 1, 40 do
-			for i = #slots, 2, -1 do
-				local j = rng:NextInteger(1, i)
-				slots[i], slots[j] = slots[j], slots[i]
-			end
-			local locked = {}
-			local chosen = {}
-			for k = 1, math.min(def.lockedDoors, #slots) do
-				local d = doorAt(slots[k].Position.X, slots[k].Position.Z)
-				if d then
-					locked[d] = true
-					table.insert(chosen, slots[k])
-				end
-			end
-			if allReachable(locked) then
-				for _, slot in chosen do
-					barricade(slot, onBroken)
-				end
+		local pf = plan and plan.floors[floor]
+		if not pf then
+			continue
+		end
+		-- Tirage glouton : chaque porte n'est gardée que si tout reste accessible.
+		for i = #slots, 2, -1 do
+			local j = rng:NextInteger(1, i)
+			slots[i], slots[j] = slots[j], slots[i]
+		end
+		local locked: { [FloorPlan.Link]: boolean } = {}
+		local count = 0
+		for _, slot in slots do
+			if count >= def.lockedDoors then
 				break
+			end
+			local link = pf.links[slot:GetAttribute("Link") :: number]
+			if link and not locked[link] then
+				locked[link] = true
+				if lockOk(pf, locked) then
+					count += 1
+					barricade(slot, onBroken)
+				else
+					locked[link] = nil
+				end
 			end
 		end
 	end

@@ -198,11 +198,18 @@ function Loot.populate(playerCount: number)
 		spotsByFloor[f] = spotsByFloor[f] or {}
 		table.insert(spotsByFloor[f], spot :: BasePart)
 	end
+	-- Tirage pondéré (Efraimidis-Spirakis) : plus un point est loin du chemin principal
+	-- (attribut Depth du plan), plus il a de chances d'être servi en premier.
 	for _, list in spotsByFloor do
-		for i = #list, 2, -1 do
-			local j = rng:NextInteger(1, i)
-			list[i], list[j] = list[j], list[i]
+		local keyOf: { [BasePart]: number } = {}
+		for _, spot in list do
+			local depth = (spot:GetAttribute("Depth") :: number?) or 0
+			local weight = 1 + 0.6 * math.min(depth, 6)
+			keyOf[spot] = rng:NextNumber() ^ (1 / weight)
 		end
+		table.sort(list, function(a, b)
+			return keyOf[a] > keyOf[b]
+		end)
 	end
 	local usedRooms: { [string]: boolean } = {}
 	local usedSpots: { [BasePart]: boolean } = {}

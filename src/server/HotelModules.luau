@@ -222,32 +222,101 @@ end
 -- Trémie : trou de 6 × 6 dans la dalle, garde-corps en bois, vue sur l'eau en dessous
 ---------------------------------------------------------------------------
 
-Modules.SHAFT_HALF = 3
+-- Le trou est plaqué contre un mur sans ouverture : il reste ~10 studs de passage, assez
+-- pour les joueurs et pour le Groom (rayon 2). Carrefour sans mur libre : petit trou en coin.
+-- Renvoie le rectangle du trou en coordonnées monde {x0, z0, x1, z1}.
+local SHAFT_LEN, SHAFT_DEPTH = 5, 4
 
-function Modules.shaft(ctx: Ctx)
-	local cx, cz = ctx.x0 + 8, ctx.z0 + 8
-	local h = Modules.SHAFT_HALF
-	Geo.fillRect({ ctx.x0, ctx.z0, ctx.x0 + CELL, ctx.z0 + CELL }, { { cx - h, cz - h, cx + h, cz + h } }, function(a, b, c, d)
-		carpet(ctx, a, b, c, d)
-	end)
-	-- Bord de dalle arraché (béton visible) et garde-corps
-	local rail = { Color = WOOD_RAIL, Material = Enum.Material.Wood }
-	local y = ctx.y
-	local r = h + 0.35
-	for _, k in { -1, 1 } do
-		Geo.box(ctx.level, "ShaftRail", Vector3.new(cx - r, y + 3.2, cz + k * r - 0.15), Vector3.new(cx + r, y + 3.5, cz + k * r + 0.15), rail)
-		Geo.box(ctx.level, "ShaftRail", Vector3.new(cx + k * r - 0.15, y + 3.2, cz - r), Vector3.new(cx + k * r + 0.15, y + 3.5, cz + r), rail)
-		Geo.box(ctx.level, "ShaftRailLow", Vector3.new(cx - r, y + 1.5, cz + k * r - 0.08), Vector3.new(cx + r, y + 1.7, cz + k * r + 0.08), rail)
-		Geo.box(ctx.level, "ShaftRailLow", Vector3.new(cx + k * r - 0.08, y + 1.5, cz - r), Vector3.new(cx + k * r + 0.08, y + 1.7, cz + r), rail)
-		for _, k2 in { -1, 1 } do
-			Geo.box(ctx.level, "ShaftPost", Vector3.new(cx + k * r - 0.22, y, cz + k2 * r - 0.22), Vector3.new(cx + k * r + 0.22, y + 3.6, cz + k2 * r + 0.22), rail)
+function Modules.shaftRect(x0: number, z0: number, links: { [string]: string }, facade: { [string]: boolean }): { number }
+	for _, side in { "W", "E", "S", "N" } do
+		if not links[side] then
+			local i = (if facade[side] then 1 else 0.5) + 0.25
+			local a, b = 8 - SHAFT_LEN / 2, 8 + SHAFT_LEN / 2
+			if side == "W" then
+				return { x0 + i, z0 + a, x0 + i + SHAFT_DEPTH, z0 + b }
+			elseif side == "E" then
+				return { x0 + CELL - i - SHAFT_DEPTH, z0 + a, x0 + CELL - i, z0 + b }
+			elseif side == "S" then
+				return { x0 + a, z0 + i, x0 + b, z0 + i + SHAFT_DEPTH }
+			else
+				return { x0 + a, z0 + CELL - i - SHAFT_DEPTH, x0 + b, z0 + CELL - i }
+			end
 		end
 	end
-	-- Rebord de dalle (tranche de béton dans le trou)
+	return { x0 + 1.25, z0 + 1.25, x0 + 4.25, z0 + 4.25 }
+end
+
+function Modules.shaft(ctx: Ctx)
+	local hole = Modules.shaftRect(ctx.x0, ctx.z0, ctx.links, ctx.facade)
+	local hx0, hz0, hx1, hz1 = hole[1], hole[2], hole[3], hole[4]
+	Geo.fillRect({ ctx.x0, ctx.z0, ctx.x0 + CELL, ctx.z0 + CELL }, { hole }, function(a, b, c, d)
+		carpet(ctx, a, b, c, d)
+	end)
+	-- Garde-corps sur les côtés du trou qui ne touchent pas un mur
+	local rail = { Color = WOOD_RAIL, Material = Enum.Material.Wood }
+	local y = ctx.y
+	local o = 0.35
+	local rx0, rz0, rx1, rz1 = hx0 - o, hz0 - o, hx1 + o, hz1 + o
+	local open = {
+		W = hx0 - ctx.x0 > 1.6,
+		E = ctx.x0 + CELL - hx1 > 1.6,
+		S = hz0 - ctx.z0 > 1.6,
+		N = ctx.z0 + CELL - hz1 > 1.6,
+	}
+	-- un côté collé au mur : le garde-corps voisin va jusqu'au mur
+	if not open.W then
+		rx0 = ctx.x0
+	end
+	if not open.E then
+		rx1 = ctx.x0 + CELL
+	end
+	if not open.S then
+		rz0 = ctx.z0
+	end
+	if not open.N then
+		rz1 = ctx.z0 + CELL
+	end
+	local function railX(z: number)
+		Geo.box(ctx.level, "ShaftRail", Vector3.new(rx0, y + 3.2, z - 0.15), Vector3.new(rx1, y + 3.5, z + 0.15), rail)
+		Geo.box(ctx.level, "ShaftRailLow", Vector3.new(rx0, y + 1.5, z - 0.08), Vector3.new(rx1, y + 1.7, z + 0.08), rail)
+	end
+	local function railZ(x: number)
+		Geo.box(ctx.level, "ShaftRail", Vector3.new(x - 0.15, y + 3.2, rz0), Vector3.new(x + 0.15, y + 3.5, rz1), rail)
+		Geo.box(ctx.level, "ShaftRailLow", Vector3.new(x - 0.08, y + 1.5, rz0), Vector3.new(x + 0.08, y + 1.7, rz1), rail)
+	end
+	local function post(x: number, z: number)
+		Geo.box(ctx.level, "ShaftPost", Vector3.new(x - 0.22, y, z - 0.22), Vector3.new(x + 0.22, y + 3.6, z + 0.22), rail)
+	end
+	if open.S then
+		railX(hz0 - o)
+	end
+	if open.N then
+		railX(hz1 + o)
+	end
+	if open.W then
+		railZ(hx0 - o)
+	end
+	if open.E then
+		railZ(hx1 + o)
+	end
+	for _, c in { { hx0 - o, hz0 - o, open.W or open.S }, { hx1 + o, hz0 - o, open.E or open.S }, { hx0 - o, hz1 + o, open.W or open.N }, { hx1 + o, hz1 + o, open.E or open.N } } do
+		if c[3] then
+			post(c[1] :: number, c[2] :: number)
+		end
+	end
+	-- Rebord de dalle (tranche de béton dans le trou) et panneau côté passage
 	local edge = { Color = Color3.fromRGB(120, 116, 108), Material = Enum.Material.Concrete }
-	Geo.box(ctx.level, "ShaftLip", Vector3.new(cx - h, y - 1.05, cz - h), Vector3.new(cx + h, y - 0.95, cz - h + 0.2), edge)
-	Geo.plate(ctx.level, "ShaftSign", Vector3.new(cx, y + 2.6, cz - r - 0.2), Vector3.new(0, 0, -1), Vector2.new(2.6, 0.7), "DANGER · VIDE", Color3.fromRGB(255, 200, 60), Color3.fromRGB(30, 26, 20))
-	ceilingLight(ctx, Vector3.new(cx + 5, 0, cz + 5))
+	Geo.box(ctx.level, "ShaftLip", Vector3.new(hx0, y - 1.05, hz0), Vector3.new(hx1, y - 0.95, hz0 + 0.2), edge)
+	local hc = Vector3.new((hx0 + hx1) / 2, y, (hz0 + hz1) / 2)
+	local cellC = Vector3.new(ctx.x0 + 8, y, ctx.z0 + 8)
+	local toCell = cellC - hc
+	local face = if math.abs(toCell.X) > math.abs(toCell.Z) then Vector3.new(math.sign(toCell.X), 0, 0) else Vector3.new(0, 0, math.sign(toCell.Z))
+	if face.Magnitude < 0.5 then
+		face = Vector3.new(1, 0, 0)
+	end
+	local half = if face.X ~= 0 then (hx1 - hx0) / 2 else (hz1 - hz0) / 2
+	Geo.plate(ctx.level, "ShaftSign", hc + face * (half + o + 0.2) + Vector3.new(0, 2.6, 0), face, Vector2.new(2.6, 0.7), "DANGER · VIDE", Color3.fromRGB(255, 200, 60), Color3.fromRGB(30, 26, 20))
+	ceilingLight(ctx, Vector3.new(cellC.X + face.X * 3, 0, cellC.Z + face.Z * 3))
 end
 
 ---------------------------------------------------------------------------

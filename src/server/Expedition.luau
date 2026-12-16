@@ -26,6 +26,7 @@ local Net = require(Shared:WaitForChild("Net"))
 
 local Difficulty = require(script.Parent:WaitForChild("Difficulty"))
 local Doors = require(script.Parent:WaitForChild("Doors"))
+local Shortcuts = require(script.Parent:WaitForChild("Shortcuts"))
 local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Loot = require(script.Parent:WaitForChild("Loot"))
 local Monster = require(script.Parent:WaitForChild("Monster"))
@@ -67,6 +68,8 @@ local roofState = "Idle" -- Idle | Calling | Open | Closed
 local roofTimer = 0
 local water: Part
 local runId = 0
+local starting = false -- la reconstruction de l'hôtel cède la main : pas de double départ
+local hotelRuns = 0 -- l'hôtel construit au lancement sert à la première partie
 local waterFloor = 1 -- dernier étage atteint par l'eau (pour les grondements)
 local expectedSize: number? = nil -- taille du groupe annoncée par le port
 local returnHandler: ((Player) -> ())? = nil -- place « dev » : retour au port sur le même serveur
@@ -377,7 +380,7 @@ local function activate(player: Player, slot: number)
 end
 
 function Expedition.start(participants: { Player }): boolean
-	if phase ~= "Lobby" and phase ~= "Waiting" then
+	if starting or (phase ~= "Lobby" and phase ~= "Waiting") then
 		return false
 	end
 	local list = {}
@@ -395,6 +398,17 @@ function Expedition.start(participants: { Player }): boolean
 
 	runId += 1
 	resetWorld()
+	-- Nouveau plan d'étages à chaque partie (graine aléatoire) ; le premier hôtel est
+	-- celui construit au lancement du serveur.
+	hotelRuns += 1
+	if hotelRuns > 1 then
+		starting = true
+		local ok, err = pcall(HotelBuilder.build)
+		starting = false
+		if not ok then
+			warn("Reconstruction de l'hôtel impossible : " .. tostring(err))
+		end
+	end
 	-- Difficulté selon la taille du groupe : vitesse et ouïe du Groom, vitesse de l'eau
 	Difficulty.set(#list)
 	waterRate = B.FloorHeight / Difficulty.secondsPerFloor()
@@ -837,6 +851,7 @@ function Expedition.init()
 	Survival.init()
 	Monster.init(layout :: any, onGrab)
 	Objectives.init(say)
+	Shortcuts.init(say)
 	replaceChoice.OnServerEvent:Connect(onReplaceChoice)
 
 	bindPrompt("MidExit", {

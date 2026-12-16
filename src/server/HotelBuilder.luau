@@ -91,6 +91,36 @@ local function floorY(i: number): number
 	return O.Y + (i - 1) * FH
 end
 
+-- Liaisons par cellule et par côté : { [clé de cellule] = { [côté] = type de liaison } }
+local function linksByCell(pf: FloorPlan.Floor): { [number]: { [string]: string } }
+	local cellLinks: { [number]: { [string]: string } } = {}
+	local function note(c: { number }, side: string, kind: string)
+		local k = key(c[1], c[2])
+		cellLinks[k] = cellLinks[k] or {}
+		cellLinks[k][side] = kind
+	end
+	for _, l in pf.links do
+		if l.ca and l.cb and l.side then
+			note(l.ca :: { number }, l.side :: string, l.kind)
+			note(l.cb :: { number }, OPP[l.side :: string], l.kind)
+		end
+	end
+	return cellLinks
+end
+
+-- Trou de la trémie de l'étage (coordonnées monde), le même que celui du module Shaft
+local function shaftHole(pf: FloorPlan.Floor): { number }?
+	if not pf.shaft then
+		return nil
+	end
+	local s = pf.modules[pf.shaft]
+	local facade = {}
+	for _, side in FloorPlan.facadeSides(s.x0, s.z0) do
+		facade[side] = true
+	end
+	return Modules.shaftRect(O.X + s.x0 * CELL, O.Z + s.z0 * CELL, linksByCell(pf)[key(s.x0, s.z0)] or {}, facade)
+end
+
 ---------------------------------------------------------------------------
 -- Façade fixe : une fenêtre par cellule, ouvertures spéciales (entrée, balcon)
 ---------------------------------------------------------------------------
@@ -616,11 +646,9 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 		table.insert(holes, { a[1], a[2], br[1], a[4] })
 		table.insert(holes, { br[3], a[2], a[3], a[4] })
 	end
-	if pf.shaft then
-		local s = pf.modules[pf.shaft]
-		local cx, cz = O.X + s.x0 * CELL + CELL / 2, O.Z + s.z0 * CELL + CELL / 2
-		local h = Modules.SHAFT_HALF
-		table.insert(holes, { cx - h, cz - h, cx + h, cz + h })
+	local hole = shaftHole(pf)
+	if hole then
+		table.insert(holes, hole)
 	end
 	Geo.fillRect({ O.X, O.Z, O.X + SX, O.Z + SZ }, holes, function(x0, z0, x1, z1)
 		Geo.box(level, "Slab", Vector3.new(x0, y - SLAB, z0), Vector3.new(x1, y, z1), {
@@ -634,19 +662,7 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 		return level
 	end
 
-	-- Liaisons par cellule et par côté
-	local cellLinks: { [number]: { [string]: string } } = {}
-	local function note(c: { number }, side: string, kind: string)
-		local k = key(c[1], c[2])
-		cellLinks[k] = cellLinks[k] or {}
-		cellLinks[k][side] = kind
-	end
-	for _, l in pf.links do
-		if l.ca and l.cb and l.side then
-			note(l.ca :: { number }, l.side :: string, l.kind)
-			note(l.cb :: { number }, OPP[l.side :: string], l.kind)
-		end
-	end
+	local cellLinks = linksByCell(pf)
 
 	local spotCount = 0
 	local function makeCtx(m: any, cx: number, cz: number): Modules.Ctx
@@ -806,13 +822,14 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 			local l = s.link
 			local ma, mb = pf.modules[l.a], pf.modules[l.b]
 			local special = ma.kind == "Terrace" or mb.kind == "Terrace" or ma.kind == "Barricaded" or mb.kind == "Barricaded"
-			local pos = if axis == "X" then Vector3.new(s.c, y + B.DoorHeight / 2, fixed) else Vector3.new(fixed, y + B.DoorHeight / 2, s.c)
+			local slotH = if s.width > 5 then FH - SLAB else B.DoorHeight
+			local pos = if axis == "X" then Vector3.new(s.c, y + slotH / 2, fixed) else Vector3.new(fixed, y + slotH / 2, s.c)
 			Geo.marker(level, "DoorSlot", "DoorSlot", pos, {
 				Floor = i,
 				Lockable = not special,
 				Axis = axis,
 				Width = s.width,
-				Height = B.DoorHeight,
+				Height = slotH, -- un passage ouvert monte jusqu'au plafond
 				Link = s.index,
 			})
 		end
@@ -886,11 +903,8 @@ function HotelBuilder.build(seed: number?): Model
 	local pitHoles = {}
 	local f1 = plan.floors[1]
 	local pit: { number }? = nil
-	if f1.shaft then
-		local sm = f1.modules[f1.shaft]
-		local cx, cz = O.X + sm.x0 * CELL + CELL / 2, O.Z + sm.z0 * CELL + CELL / 2
-		local h = Modules.SHAFT_HALF
-		pit = { cx - h, cz - h, cx + h, cz + h }
+	pit = shaftHole(f1)
+	if pit then
 		table.insert(pitHoles, pit :: { number })
 	end
 	Geo.fillRect({ O.X - 2, O.Z - 2, O.X + SX + 2, O.Z + SZ + 2 }, pitHoles, function(x0, z0, x1, z1)

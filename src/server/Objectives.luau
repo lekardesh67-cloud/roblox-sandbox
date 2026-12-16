@@ -261,6 +261,9 @@ local ROOM_LABEL = {
 	Core = "dans un local de service",
 	Center = "dans la grande pièce centrale",
 	Hall = "dans le hall",
+	Service = "dans un local de service",
+	Barricaded = "dans la chambre barricadée",
+	Corridor = "dans un couloir",
 }
 
 local function spotsFor(floor: number, minDistFrom: { Vector3 }, roomKinds: { [string]: boolean }?): { BasePart }
@@ -411,11 +414,17 @@ function Objectives.setup()
 				local w = s:GetAttribute("Width") :: number
 				local h = s:GetAttribute("Height") :: number
 				local boxPos = s.Position + along * (w / 2 + 1.8) + out * 0.9 - Vector3.new(0, h / 2 - 4.5, 0)
-				local box = Geo.part(folder, "FuseBox", Vector3.new(2.4, 3.2, 0.8), CFrame.lookAt(boxPos, boxPos + out), { Color = Color3.fromRGB(130, 135, 120), Material = Enum.Material.Metal })
-				local led = Geo.part(box, "Led", Vector3.new(0.4, 0.4, 0.1), CFrame.lookAt(boxPos + out * 0.45 + Vector3.new(0, 1.1, 0), boxPos + out * 2), { Color = Color3.fromRGB(255, 50, 40), Material = Enum.Material.Neon, CanCollide = false })
+				local face = out
+				if s:GetAttribute("FuseX") then
+					-- position prévue par le plan : sur le mur du palier, à côté de l'escalier
+					boxPos = Vector3.new(s:GetAttribute("FuseX") :: number, s:GetAttribute("FuseY") :: number, s:GetAttribute("FuseZ") :: number)
+					face = Vector3.new(s:GetAttribute("FuseLookX") :: number, 0, s:GetAttribute("FuseLookZ") :: number)
+				end
+				local box = Geo.part(folder, "FuseBox", Vector3.new(2.4, 3.2, 0.8), CFrame.lookAt(boxPos, boxPos + face), { Color = Color3.fromRGB(130, 135, 120), Material = Enum.Material.Metal })
+				local led = Geo.part(box, "Led", Vector3.new(0.4, 0.4, 0.1), CFrame.lookAt(boxPos + face * 0.45 + Vector3.new(0, 1.1, 0), boxPos + face * 2), { Color = Color3.fromRGB(255, 50, 40), Material = Enum.Material.Neon, CanCollide = false })
 				Geo.light(led, Color3.fromRGB(255, 60, 40), 1, 6)
 				led:AddTag("Flicker")
-				Geo.plate(box, "Label", boxPos + out * 0.45 - Vector3.new(0, 0.4, 0), out, Vector2.new(2.2, 0.8), "⚡ TABLEAU", Color3.fromRGB(255, 220, 80), Color3.fromRGB(40, 40, 40))
+				Geo.plate(box, "Label", boxPos + face * 0.45 - Vector3.new(0, 0.4, 0), face, Vector2.new(2.2, 0.8), "⚡ TABLEAU", Color3.fromRGB(255, 220, 80), Color3.fromRGB(40, 40, 40))
 				st.fuseBox = box
 				local fuseFound = false -- commun au groupe : pas de blocage si celui qui le porte se noie
 				local prompt = Instance.new("ProximityPrompt")
@@ -455,7 +464,7 @@ function Objectives.setup()
 	local roof = #Floors
 	publish(roof, TEXT.battery)
 	local batteryFloor = rng:NextInteger(math.max(1, roof - 2), roof - 1)
-	local where = placeObject(batteryFloor, "battery", {}, { Suite = true, Center = true }, function(player)
+	local where = placeObject(batteryFloor, "battery", {}, { Suite = true, Center = true, Barricaded = true }, function(player)
 		hasBattery = true
 		publish(roof, TEXT.batteryOk)
 		local bst = floors[batteryFloor]
