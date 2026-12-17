@@ -149,6 +149,7 @@ local function solve(floor: number, player: Player?)
 		return
 	end
 	st.solved = true
+	ReplicatedStorage:SetAttribute(`StairOpen_{floor}`, true) -- marqueur « Escalier ↑ » (client)
 	for _, gate in st.gates do
 		openGate(gate)
 	end
@@ -266,17 +267,17 @@ local ROOM_LABEL = {
 	Corridor = "dans un couloir",
 }
 
-local function spotsFor(floor: number, minDistFrom: { Vector3 }, roomKinds: { [string]: boolean }?): { BasePart }
+local function spotsFor(floor: number, minDistFrom: { Vector3 }, roomKinds: { [string]: boolean }?, easy: boolean?): { BasePart }
 	local list = {}
 	for _, spot in CollectionService:GetTagged("LootSpawn") do
 		if spot:GetAttribute("Floor") == floor and not spot:GetAttribute("Reserved") then
 			local kind = spot:GetAttribute("RoomKind") :: string
-			if roomKinds and not roomKinds[kind] then
+			if (roomKinds and not roomKinds[kind]) or (easy and ((spot:GetAttribute("Depth") :: number?) or 0) > 1) then
 				continue
 			end
 			local far = true
 			for _, p in minDistFrom do
-				if ((spot :: BasePart).Position - p).Magnitude < Tuning.Objectives.MinDistanceFromStairs then
+				if ((spot :: BasePart).Position - p).Magnitude < (if easy then 16 else Tuning.Objectives.MinDistanceFromStairs) then
 					far = false
 				end
 			end
@@ -288,8 +289,11 @@ local function spotsFor(floor: number, minDistFrom: { Vector3 }, roomKinds: { [s
 	return list
 end
 
-local function placeObject(floor: number, kind: string, avoid: { Vector3 }, roomKinds: { [string]: boolean }?, onTaken: (Player) -> ()): string?
-	local candidates = spotsFor(floor, avoid, roomKinds)
+local function placeObject(floor: number, kind: string, avoid: { Vector3 }, roomKinds: { [string]: boolean }?, onTaken: (Player) -> (), easy: boolean?): string?
+	local candidates = spotsFor(floor, avoid, roomKinds, easy)
+	if #candidates == 0 and easy then
+		candidates = spotsFor(floor, avoid, roomKinds)
+	end
 	if #candidates == 0 then
 		candidates = spotsFor(floor, {}, nil)
 	end
@@ -314,6 +318,7 @@ local function placeObject(floor: number, kind: string, avoid: { Vector3 }, room
 		end
 		Sfx.at("Pickup", obj.Position)
 		obj:Destroy()
+		player:SetAttribute("RunTouched", ((player:GetAttribute("RunTouched") :: number?) or 0) + 1) -- XP
 		onTaken(player)
 	end)
 	return ROOM_LABEL[(spot:GetAttribute("RoomKind") :: string?) or ""]
@@ -342,6 +347,8 @@ function Objectives.clear()
 	batteryHint = nil
 	for i = 1, #Floors do
 		ReplicatedStorage:SetAttribute(`Objective_{i}`, nil)
+		ReplicatedStorage:SetAttribute(`StairOpen_{i}`, nil)
+		ReplicatedStorage:SetAttribute(`StairPos_{i}`, nil)
 	end
 end
 
@@ -381,6 +388,7 @@ function Objectives.setup()
 		local lock = options[rng:NextInteger(1, #options)]
 		local st: FloorState = { lock = lock, solved = false, gates = {} }
 		floors[floor] = st
+		ReplicatedStorage:SetAttribute(`StairPos_{floor}`, slots[1].Position)
 		local stairPositions = {}
 		for _, s in slots do
 			table.insert(stairPositions, s.Position)
@@ -390,6 +398,12 @@ function Objectives.setup()
 			-- Un escalier bloqué pour la partie ; l'autre reste libre.
 			local blocked = slots[rng:NextInteger(1, #slots)]
 			makeGate(blocked, "rubble")
+			for _, s in slots do
+				if s ~= blocked then
+					ReplicatedStorage:SetAttribute(`StairPos_{floor}`, s.Position)
+				end
+			end
+			ReplicatedStorage:SetAttribute(`StairOpen_{floor}`, true)
 			st.solved = true
 			publish(floor, TEXT.rubble)
 		else
@@ -401,7 +415,7 @@ function Objectives.setup()
 				local where = placeObject(floor, "key", stairPositions, nil, function(player)
 					say(nil, `{player.DisplayName} a trouvé la clé de l'étage {floor}`, "good")
 					solve(floor, player)
-				end)
+				end, floor == 1) -- étage 1 : clé près du chemin principal, toujours facile
 				if where then
 					publish(floor, `{TEXT.key} ({where})`)
 				end

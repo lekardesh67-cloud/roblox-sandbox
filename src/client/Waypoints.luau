@@ -1,0 +1,135 @@
+--!strict
+-- Marqueurs à travers les murs (même modèle que le repère de la clé) :
+--   « ESCALIER ↑ » dès que le verrou de l'étage est résolu, ou tout de suite si l'eau
+--                  atteint l'étage du joueur ;
+--   « SORTIE »     zone de secours du 3e étage, quand on y est ;
+--   « HÉLICO »     une fois la radio appelée.
+-- Ils disparaissent quand la cible est visible ou toute proche. Deux au plus à l'écran,
+-- texte gros et court, lisible sur téléphone.
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local ScreenMarker = require(script.Parent:WaitForChild("ScreenMarker"))
+
+local Waypoints = {}
+
+local player = Players.LocalPlayer
+local MAX_SHOWN = 2
+local NEAR = 14 -- studs : cible toute proche
+local SEEN = 45 -- studs : cible visible d'ici, inutile de la signaler
+local STUD_M = 0.28
+
+local function floorOf(y: number): number
+	local base = (ReplicatedStorage:GetAttribute("FloorBaseY") :: number?) or 4
+	local h = (ReplicatedStorage:GetAttribute("FloorHeight") :: number?) or 14
+	return math.floor((y + 0.5 - base) / h) + 1
+end
+
+function Waypoints.start()
+	local markers = {
+		heli = ScreenMarker.new(Color3.fromRGB(255, 220, 90), "HÉLICO"),
+		exit = ScreenMarker.new(Color3.fromRGB(110, 255, 160), "SORTIE"),
+		stair = ScreenMarker.new(Color3.fromRGB(120, 235, 255), "ESCALIER ↑"),
+	}
+	local ORDER = { "heli", "exit", "stair" } -- priorité quand il faut choisir
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+
+	local nextCheck = 0
+	local placed: { [string]: { pos: Vector3, text: string } } = {}
+	RunService.RenderStepped:Connect(function()
+		local now = os.clock()
+		-- position à chaque image (suit la caméra), décision toutes les 0,25 s
+		for key, m in markers do
+			local pl = placed[key]
+			if pl then
+				m:place(pl.pos, pl.text)
+			else
+				m:hide()
+			end
+		end
+		if now < nextCheck then
+			return
+		end
+		nextCheck = now + 0.25
+		local inRun = player:GetAttribute("Status") == "active"
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not inRun or not root then
+			for _, m in markers do
+				m:hide()
+				placed = {}
+			end
+			return
+		end
+		local floor = (player:GetAttribute("Floor") :: number?) or floorOf(root.Position.Y - 3)
+
+		-- Cibles voulues
+		local targets: { [string]: Vector3? } = {}
+		local roof = ReplicatedStorage:GetAttribute("RoofState")
+		if roof == "Calling" or roof == "Open" then
+			local pad = CollectionService:GetTagged("Helipad")[1] :: BasePart?
+			if pad then
+				targets.heli = pad.Position + Vector3.new(0, 4, 0)
+			end
+		end
+		if floor == 3 then
+			local best: Vector3? = nil
+			for _, ex in CollectionService:GetTagged("MidExit") do
+				if ex:IsA("BasePart") and ex:GetAttribute("Floor") == 3 then
+					if not best or (ex.Position - root.Position).Magnitude < ((best :: Vector3) - root.Position).Magnitude then
+						best = ex.Position
+					end
+				end
+			end
+			if best then
+				targets.exit = best + Vector3.new(0, 3, 0)
+			end
+		end
+		local stairPos = ReplicatedStorage:GetAttribute(`StairPos_{floor}`) :: Vector3?
+		if stairPos then
+			local base = (ReplicatedStorage:GetAttribute("FloorBaseY") :: number?) or 4
+			local h = (ReplicatedStorage:GetAttribute("FloorHeight") :: number?) or 14
+			local waterY = (ReplicatedStorage:GetAttribute("WaterY") :: number?) or -math.huge
+			-- au rez-de-chaussée l'eau est là dès le départ : seule la serrure compte
+			local flooded = floor >= 2 and waterY > base + (floor - 1) * h + 0.3
+			if ReplicatedStorage:GetAttribute(`StairOpen_{floor}`) or flooded then
+				targets.stair = stairPos
+			end
+		end
+
+		-- Masqués si la cible est toute proche ou visible ; deux au plus
+		local cam = workspace.CurrentCamera
+		params.FilterDescendantsInstances = { char, cam }
+		local shown = 0
+		for _, key in ORDER do
+			local m = markers[key]
+			local pos = targets[key]
+			local show = false
+			if pos and shown < MAX_SHOWN then
+				local d = (pos - root.Position).Magnitude
+				show = d > NEAR
+				if show and d < SEEN then
+					local from = cam.CFrame.Position
+					local hit = workspace:Raycast(from, pos - from, params)
+					if not hit or (hit.Position - pos).Magnitude < 3 then
+						show = false -- en vue directe
+					end
+				end
+				if show then
+					placed[key] = { pos = pos, text = `{math.floor(d * STUD_M + 0.5)} m` }
+					shown += 1
+				end
+			end
+			if not show then
+				placed[key] = nil
+			end
+		end
+	end)
+end
+
+return Waypoints
