@@ -31,6 +31,8 @@ local function itemsFor(rarity: string, floor: number)
 	return list
 end
 
+local RANK = { Common = 1, Uncommon = 2, Rare = 3, Legendary = 4 }
+
 local function pickRarity(weights: { [string]: number }): string
 	local total = 0
 	for _, w in weights do
@@ -204,7 +206,7 @@ function Loot.populate(playerCount: number)
 		local keyOf: { [BasePart]: number } = {}
 		for _, spot in list do
 			local depth = (spot:GetAttribute("Depth") :: number?) or 0
-			local weight = 1 + 0.6 * math.min(depth, 6)
+			local weight = (1 + 0.6 * math.min(depth, 6)) * (if spot:GetAttribute("DeadEnd") then 2 else 1)
 			keyOf[spot] = rng:NextNumber() ^ (1 / weight)
 		end
 		table.sort(list, function(a, b)
@@ -278,7 +280,15 @@ function Loot.populate(playerCount: number)
 			if not spot then
 				break
 			end
-			Loot.spawnAt(makeItem(pickRarity(def.rarityWeights), floor), spot.Position)
+			local rarity = pickRarity(def.rarityWeights)
+			if spot:GetAttribute("DeadEnd") then
+				-- cul-de-sac : deux tirages, on garde le meilleur (le détour paie)
+				local other = pickRarity(def.rarityWeights)
+				if (RANK[other] or 0) > (RANK[rarity] or 0) then
+					rarity = other
+				end
+			end
+			Loot.spawnAt(makeItem(rarity, floor), spot.Position)
 		end
 	end
 end

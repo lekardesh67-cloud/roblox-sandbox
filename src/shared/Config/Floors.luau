@@ -27,6 +27,7 @@ export type FloorDef = {
 	locks: { string }?, -- verrous possibles pour monter : "key", "fuse", "rubble" (tirés au hasard)
 	grade: { tint: Color3, brightness: number, saturation: number, contrast: number?, fog: number? }?, -- étalonnage client sur cet étage (fog : densité du brouillard intérieur)
 	lockedDoors: number,
+	roomMix: { { any } }?, -- pièces de l'étage : { libellé, poids, maximum par étage }
 	theme: Theme?,
 	lootCount: number,
 	lootPerExtraPlayer: number,
@@ -42,6 +43,8 @@ local Floors: { FloorDef } = {
 		grade = { tint = Color3.fromRGB(255, 228, 195), brightness = -0.02, saturation = -0.25, contrast = 0.12, fog = 0.42 },
 		stairsUp = { "cE", "cN" },
 		lockedDoors = 2,
+		-- Étage de service : cuisine, buanderie, réserves ; quelques chambres du personnel
+		roomMix = { { "Cuisine", 3, 1 }, { "Buanderie", 3, 1 }, { "Bureau", 3, 2 }, { "Lingerie", 2, 2 }, { "Local technique", 2, 2 }, { "Réserve", 2, 3 }, { "Chambre", 1, 99 } },
 		theme = {
 			wall = Color3.fromRGB(214, 196, 160),
 			wainscot = Color3.fromRGB(96, 62, 44),
@@ -64,6 +67,7 @@ local Floors: { FloorDef } = {
 		stairsUp = { "cW", "cS" },
 		bridge = true,
 		lockedDoors = 3,
+		roomMix = { { "Chambre", 8, 99 }, { "Suite", 2, 2 }, { "Lingerie", 1, 1 } },
 		theme = {
 			wall = Color3.fromRGB(116, 124, 126), -- gris-bleu sale : l'ancien bleu pâle renvoyait trop de lumière
 			wainscot = Color3.fromRGB(38, 48, 58),
@@ -87,6 +91,8 @@ local Floors: { FloorDef } = {
 		exit = "mid",
 		commitWarning = true,
 		lockedDoors = 3,
+		-- Spa : chambres avec vue, réserve de serviettes, local de la piscine
+		roomMix = { { "Chambre", 5, 99 }, { "Suite", 2, 2 }, { "Lingerie", 1, 1 }, { "Buanderie", 1, 1 }, { "Local technique", 1, 1 } },
 		theme = {
 			wall = Color3.fromRGB(196, 210, 170),
 			wainscot = Color3.fromRGB(70, 90, 50),
@@ -109,6 +115,7 @@ local Floors: { FloorDef } = {
 		stairsUp = { "cN", "cW" },
 		debris = true,
 		lockedDoors = 4,
+		roomMix = { { "Chambre", 8, 99 }, { "Suite", 1, 1 }, { "Local technique", 1, 1 } },
 		theme = {
 			wall = Color3.fromRGB(150, 140, 150),
 			wainscot = Color3.fromRGB(60, 50, 60),
@@ -130,6 +137,7 @@ local Floors: { FloorDef } = {
 		grade = { tint = Color3.fromRGB(255, 220, 170), brightness = -0.02, saturation = -0.12, contrast = 0.16, fog = 0.44 },
 		stairsUp = { "cE", "cS" },
 		lockedDoors = 3,
+		roomMix = { { "Suite", 6, 99 }, { "Chambre", 2, 99 }, { "Lingerie", 1, 1 } },
 		theme = {
 			wall = Color3.fromRGB(230, 205, 190),
 			wainscot = Color3.fromRGB(110, 80, 40),
