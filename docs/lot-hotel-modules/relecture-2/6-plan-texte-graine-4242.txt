@@ -1,0 +1,108 @@
+PLAN DE L'HÔTEL · graine 4242 · tirage n°1 · vérification : OK
+Légende : L repère (au rez-de-chaussée : le hall, entrée par la façade Sud) · A arrivée · E escalier · P palier
+          F foyer · C couloir du chemin principal · c couloir de branche · T trémie · X sortie balcon
+          r pièce · R pièce en cul-de-sac · B chambre barricadée
+          | et --- mur · espace = passage ouvert · d porte · D porte du repère · > < ^ v raccourci (sens où il s'ouvre)
+          chiffre = n° de branche · orienté comme la vue de dessus : façade d'entrée (Sud, z = 0) en haut, x vers la droite
+
+ÉTAGE 6 · Toit : arrivée de l'escalier en (4,0) 2×1, sortie E
+
+ÉTAGE 5 · Suites · repère ballroom : rectangle 3×3, côté (portes S et E) · 5 branches · 4 culs-de-sac (dont 4 éloignés, profondeur max 5)
+      0   1   2   3   4   5   6   7
+    +---+---+---+---+---+---+---+---+
+  0 | r1d c1| R3d c3| E*  E*  P*  C*|
+    +-d-+   +---+   +---+---+---+   +
+  1 | P*  C*  c3  c3d r3| r2d r2| C*|
+    +   +   +---+---+-d-+-d-+-d-+   +
+  2 | A*| C*  T*  C*  F*< c2  c2  C*|
+    +   +   +   +-d-+-D-+---+---+   +
+  3 | A*| c5  c5d r4| L   L   L | C*|
+    +---+   +   +---+   +   +   +   +
+  4 | c5  c5  c5  c5| L   L   L | C*|
+    +   +---+-d-+-d-+   +   +   +   +
+  5 | c5d R5| R5| R5| L   L   L D F*|
+    +---+---+---+---+---+---+---+---+
+  Chemin principal : Arrival(0,2) → Palier(0,1) → Corridor(1,1) → Corridor(1,2) → Shaft(2,2) → Corridor(3,2) → foyer(4,2) → REPÈRE (ballroom) → foyer(7,5) → Corridor(7,4) → Corridor(7,3) → Corridor(7,2) → Corridor(7,1) → Corridor(7,0) → Palier(6,0) → Stair(4,0)
+  Raccourci : porte (5,2) → (4,2), ne s'ouvre que depuis la zone de l'escalier
+  Trémie : (2,2), vue sur l'étage 4
+  Pièces : 501 Chambre (3,3) prof.1 · 502 Chambre (4,1) prof.3 · 503 Suite (2,0) prof.4 · cul-de-sac · 504 Chambre (2,5) prof.4 · cul-de-sac · 505 Lingerie (6,1) prof.2 · 506 Chambre (0,0) prof.2 · 507 Suite (1,5) prof.5 · cul-de-sac · 508 Suite (3,5) prof.5 · cul-de-sac · 509 Suite (5,1) prof.3
+
+ÉTAGE 4 · Chambres condamnées · repère ruins : rectangle 4×2, angle (portes N et W) · 4 branches · 5 culs-de-sac (dont 4 éloignés, profondeur max 10)
+      0   1   2   3   4   5   6   7
+    +---+---+---+---+---+---+---+---+
+  0 | C*  C*  C*  F*D L   L   L   L |
+    +   + v +-d-+---+   +   +   +   +
+  1 | P*| r4| R3| R4| L   L   L   L |
+    +   +-d-+---+-d-+-D-+---+---+---+
+  2 | E*| c4| c4  c4  F*| A*  A*  P*|
+    +   +   +   +---+   +---+---+   +
+  3 | E*| c4  c4d R4| C*  C*  T*  C*|
+    +---+   +---+---+   +---+---+   +
+  4 | R4| c4  c4  c4  c2  c2| r1d c1|
+    +-d-+---+   +-d-+-d-+-d-+-d-+   +
+  5 | c4  c4  c4| r4d r2| R2| r1d c1|
+    +---+---+---+---+---+---+---+---+
+  Chemin principal : Arrival(5,2) → Palier(7,2) → Corridor(7,3) → Shaft(6,3) → Corridor(5,3) → Corridor(4,3) → foyer(4,2) → REPÈRE (ruins) → foyer(3,0) → Corridor(2,0) → Corridor(1,0) → Corridor(0,0) → Palier(0,1) → Stair(0,2)
+  Raccourci : porte (1,0) → (1,1), ne s'ouvre que depuis la zone de l'escalier
+  Trémie : (6,3), vue sur l'étage 3
+  Pièces : 401 Chambre (2,1) prof.1 · cul-de-sac · 402 Chambre (3,1) prof.2 · cul-de-sac · 403 Chambre (6,4) prof.2 · 404 Chambre (3,3) prof.4 · cul-de-sac · 405 Chambre (1,1) prof.6 · 406 Chambre (3,5) prof.8 · 407 Chambre (0,4) prof.10 · cul-de-sac · 408 Local technique (4,5) prof.2 · 409 Chambre (5,5) prof.3 · cul-de-sac · 410 Chambre (6,5) prof.3
+
+ÉTAGE 3 · Terrasse · repère spa : L de 8 cases, côté (portes S et E) · 5 branches · 4 culs-de-sac (dont 4 éloignés, profondeur max 8)
+      0   1   2   3   4   5   6   7
+    +---+---+---+---+---+---+---+---+
+  0 | r4d c2d r2d r1| c1d X1| c1d R1|
+    +-d-+   +---+-d-+   +---+   +---+
+  1 | c4  P*  C*  c1  c1  c1  c1< r3|
+    +   +   +   +   +   +---+---+-d-+
+  2 | c4| A*| F*  c1  c1| E*  E*  P*|
+    +   +   +-D-+---+---+---+---+   +
+  3 | c4| A*| L   L   L   L | r5d C*|
+    +   +---+---+---+   +   +-d-+   +
+  4 | c4  c4  c4  c4| L   L | c5  C*|
+    +-d-+-d-+-d-+-d-+   +   +---+   +
+  5 | r4d r4| R4| R4| L   L D F*  T*|
+    +---+---+---+---+---+---+---+---+
+  Chemin principal : Arrival(1,2) → Palier(1,1) → Corridor(2,1) → foyer(2,2) → REPÈRE (spa) → foyer(6,5) → Shaft(7,5) → Corridor(7,4) → Corridor(7,3) → Palier(7,2) → Stair(5,2)
+  Raccourci : porte (7,1) → (6,1), ne s'ouvre que depuis la zone de l'escalier
+  Trémie : (7,5), vue sur l'étage 2
+  Pièces : 301 Chambre (7,1) prof.1 · 302 Buanderie (6,3) prof.2 · 303 Suite (0,0) prof.2 · 304 Suite (2,0) prof.2 · 305 Lingerie (0,5) prof.5 · 306 Chambre (1,5) prof.6 · 307 Chambre (2,5) prof.7 · cul-de-sac · 308 Chambre (3,0) prof.3 · 309 Chambre (3,5) prof.8 · cul-de-sac · 310 Terrasse (5,0) prof.5 · cul-de-sac · 311 Chambre (7,0) prof.7 · cul-de-sac
+
+ÉTAGE 2 · Chambres · repère mezzanine : au-dessus du hall, côté (portes N et W) · 4 branches · 6 culs-de-sac (dont 6 éloignés, profondeur max 7)
+      0   1   2   3   4   5   6   7
+    +---+---+---+---+---+---+---+---+
+  0 | c1  c1| F*D L   L   L | B2| R2|
+    +   +   +   +   +   +   +-d-+-d-+
+  1 | c1| P*  C*| L   L   L | c2  c2|
+    +   +   + v +---+---+-D-+---+   +
+  2 | c1| E*| c3d r3| r4d F*| R2d c2|
+    +   +   +   +-d-+-d-+   +---+   +
+  3 | c1| E*| c3| r4d c4  C*| R2d c2|
+    +   +---+   +---+   +   +---+   +
+  4 | c1| r3d c3  c3| T*  C*  c2  c2|
+    +-d-+-d-+---+   +   +---+---+-d-+
+  5 | R1| r3d c3  c3  P*  A*  A*| R2|
+    +---+---+---+---+---+---+---+---+
+  Chemin principal : Arrival(5,5) → Palier(4,5) → Shaft(4,4) → Corridor(5,4) → Corridor(5,3) → foyer(5,2) → REPÈRE (mezzanine) → foyer(2,0) → Corridor(2,1) → Palier(1,1) → Stair(1,2)
+  Raccourci : porte (2,1) → (2,2), ne s'ouvre que depuis la zone de l'escalier
+  Trémie : (4,4), vue sur l'étage 1
+  Pièces : 201 Chambre (3,3) prof.2 · 202 Chambre (4,2) prof.2 · 203 Chambre (7,5) prof.3 · cul-de-sac · 204 Suite (6,3) prof.4 · cul-de-sac · 205 Suite (7,0) prof.6 · cul-de-sac · 206 Chambre (6,2) prof.5 · cul-de-sac · 207 Chambre (1,4) prof.4 · 208 Chambre (0,5) prof.7 · cul-de-sac · 209 Chambre (1,5) prof.3 · 210 Chambre (3,2) prof.6 · 211 Chambre barricadée (6,0) prof.7 · cul-de-sac
+
+ÉTAGE 1 · Réception · repère hall : rectangle 3×2, côté (portes N et W) · 5 branches · 4 culs-de-sac (dont 4 éloignés, profondeur max 5)
+      0   1   2   3   4   5   6   7
+    +---+---+---+--E+E--+---+---+---+
+  0 | r1d c1  F*D L   L   L | c2d R2|
+    +-d-+   +   +   +   +   +   +---+
+  1 | r1d c1  C*| L   L   L | c2d r2|
+    +---+---+   +---+---+-D-+   +-d-+
+  2 | r4d r4| C*| R5| R5| F*  c2d r2|
+    +-d-+-d-+   +-d-+-d-+   +   +---+
+  3 | c4  c4  C*  c5  c5> c3| c2  c2|
+    +   +   +   +   +---+-d-+-d-+   +
+  4 | c4| c4| C*| c5d r5| r3d r2| c2|
+    +-d-+-d-+   +   +-d-+---+---+-d-+
+  5 | r4d r4| C*  T*  P*  E*  E*| R2|
+    +---+---+---+---+---+---+---+---+
+  Chemin principal : entrée → REPÈRE (hall) → foyer(2,0) → Corridor(2,1) → Corridor(2,2) → Corridor(2,3) → Corridor(2,4) → Corridor(2,5) → Shaft(3,5) → Palier(4,5) → Stair(5,5)
+  Raccourci : porte (4,3) → (5,3), ne s'ouvre que depuis la zone de l'escalier
+  Trémie : (3,5), vue sur l'étage inondé du sous-sol
+  Pièces : 101 Cuisine (0,0) prof.2 · 102 Buanderie (3,2) prof.3 · cul-de-sac · 103 Réserve (4,4) prof.2 · 104 Lingerie (1,2) prof.2 · 105 Réserve (7,1) prof.3 · 106 Bureau (7,0) prof.4 · cul-de-sac · 107 Local technique (7,2) prof.2 · 108 Local technique (0,1) prof.3 · 109 Bureau (0,2) prof.3 · 110 Réserve (0,5) prof.4 · 111 Lingerie (1,5) prof.3 · 112 Chambre (4,2) prof.4 · cul-de-sac · 113 Chambre (5,4) prof.2 · 114 Chambre (6,4) prof.3 · 115 Chambre (7,5) prof.5 · cul-de-sac
