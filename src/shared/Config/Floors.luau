@@ -56,7 +56,7 @@ local Floors: { FloorDef } = {
 		},
 		lootCount = 5,
 		lootPerExtraPlayer = 2,
-		rarityWeights = { Common = 80, Uncommon = 20, Rare = 0, Legendary = 0 },
+		rarityWeights = { Common = 75, Uncommon = 23, Rare = 2 },
 	},
 	{
 		name = "Chambres",
@@ -79,7 +79,7 @@ local Floors: { FloorDef } = {
 		},
 		lootCount = 6,
 		lootPerExtraPlayer = 2,
-		rarityWeights = { Common = 65, Uncommon = 30, Rare = 5, Legendary = 0 },
+		rarityWeights = { Common = 60, Uncommon = 32, Rare = 8 },
 	},
 	{
 		name = "Terrasse",
@@ -104,7 +104,7 @@ local Floors: { FloorDef } = {
 		},
 		lootCount = 6,
 		lootPerExtraPlayer = 2,
-		rarityWeights = { Common = 50, Uncommon = 38, Rare = 12, Legendary = 0 },
+		rarityWeights = { Common = 45, Uncommon = 35, Rare = 15, Epic = 5 },
 	},
 	{
 		name = "Chambres condamnées",
@@ -127,7 +127,7 @@ local Floors: { FloorDef } = {
 		},
 		lootCount = 7,
 		lootPerExtraPlayer = 2,
-		rarityWeights = { Common = 35, Uncommon = 40, Rare = 22, Legendary = 3 },
+		rarityWeights = { Common = 30, Uncommon = 35, Rare = 22, Epic = 10, Legendary = 3 },
 	},
 	{
 		name = "Suites",
@@ -149,7 +149,7 @@ local Floors: { FloorDef } = {
 		},
 		lootCount = 7,
 		lootPerExtraPlayer = 2,
-		rarityWeights = { Common = 20, Uncommon = 40, Rare = 32, Legendary = 8 },
+		rarityWeights = { Common = 18, Uncommon = 32, Rare = 28, Epic = 14, Legendary = 6.5, Mythic = 1.5 },
 	},
 	{
 		name = "Toit",

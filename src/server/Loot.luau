@@ -12,6 +12,7 @@ local Floors = require(Config:WaitForChild("Floors"))
 local Items = require(Config:WaitForChild("Items"))
 local Tuning = require(Config:WaitForChild("Tuning"))
 local ItemModels = require(script.Parent:WaitForChild("ItemModels"))
+local ItemStyle = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ItemStyle"))
 
 export type LootItem = { id: string, name: string, rarity: string, value: number }
 
@@ -31,7 +32,9 @@ local function itemsFor(rarity: string, floor: number)
 	return list
 end
 
-local RANK = { Common = 1, Uncommon = 2, Rare = 3, Legendary = 4 }
+local function rank(rarity: string): number
+	return Items.rank(rarity)
+end
 
 local function pickRarity(weights: { [string]: number }): string
 	local total = 0
@@ -39,7 +42,7 @@ local function pickRarity(weights: { [string]: number }): string
 		total += w
 	end
 	local roll = rng:NextNumber() * total
-	for _, name in { "Common", "Uncommon", "Rare", "Legendary" } do
+	for _, name in Items.Order do
 		local w = weights[name] or 0
 		if roll < w then
 			return name
@@ -89,6 +92,8 @@ function Loot.spawnAt(item: LootItem, position: Vector3): BasePart
 		visual:ScaleTo(scale)
 	end
 	visual:PivotTo(base)
+	-- Couvert de vase : on voit la couleur de rareté (anneau, lueur), pas la variante
+	ItemStyle.mud(visual, rng:NextInteger(1, 1e6))
 	visual.Parent = part
 	part:SetAttribute("BaseCFrame", base)
 
@@ -100,7 +105,7 @@ function Loot.spawnAt(item: LootItem, position: Vector3): BasePart
 	ring.CFrame = CFrame.new(ground + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Color = style.color
 	ring.Material = Enum.Material.Neon
-	ring.Transparency = if item.rarity == "Common" then 0.6 else 0.25
+	ring.Transparency = if item.rarity == "Common" then 0.6 else 0.2
 	ring.Anchored = true
 	ring.CanCollide = false
 	ring.CanQuery = false
@@ -110,18 +115,20 @@ function Loot.spawnAt(item: LootItem, position: Vector3): BasePart
 	if item.rarity ~= "Common" then
 		local light = Instance.new("PointLight")
 		light.Color = style.color
-		light.Range = if item.rarity == "Legendary" then 14 else 9
-		light.Brightness = if item.rarity == "Legendary" then 2.5 else 1.4
+		light.Range = if rank(item.rarity) >= 5 then 14 elseif rank(item.rarity) == 4 then 11 else 9
+		light.Brightness = if rank(item.rarity) >= 5 then 2.5 elseif rank(item.rarity) == 4 then 1.9 else 1.4
 		light.Parent = ring
 	end
-	if item.rarity == "Rare" or item.rarity == "Legendary" then
+	if rank(item.rarity) >= 3 then
 		local sparkle = Instance.new("ParticleEmitter")
-		sparkle.Rate = if item.rarity == "Legendary" then 14 else 6
+		sparkle.Rate = if rank(item.rarity) >= 5 then 14 elseif rank(item.rarity) == 4 then 10 else 6
 		sparkle.Lifetime = NumberRange.new(0.8, 1.4)
 		sparkle.Speed = NumberRange.new(1, 2.5)
 		sparkle.SpreadAngle = Vector2.new(180, 180)
 		sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0) })
-		sparkle.Color = ColorSequence.new(style.color)
+		sparkle.Color = if (style :: any).rainbow
+			then ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 70, 70)), ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 220, 60)), ColorSequenceKeypoint.new(0.66, Color3.fromRGB(70, 220, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 90, 255)) })
+			else ColorSequence.new(style.color)
 		sparkle.LightEmission = 1
 		sparkle.Parent = part
 	end
@@ -133,7 +140,7 @@ function Loot.spawnAt(item: LootItem, position: Vector3): BasePart
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Ramasser"
-	prompt.ObjectText = `{item.name} · {item.value} cr ({style.label})`
+	prompt.ObjectText = `{item.name} · {style.label} · couvert de vase`
 	prompt.HoldDuration = Tuning.Loot.PickupHoldTime
 	prompt.MaxActivationDistance = 8
 	prompt.RequiresLineOfSight = false
@@ -167,20 +174,8 @@ function Loot.setup(pickupHandler: (Player, BasePart) -> ())
 		f.Parent = workspace
 	end
 	folder = f :: Folder
-	-- Modèles de référence pour l'interface (cases du sac), un par objet du catalogue.
-	ItemModels.preload()
-	local templates = ReplicatedStorage:FindFirstChild("ItemTemplates")
-	if not templates then
-		templates = Instance.new("Folder")
-		templates.Name = "ItemTemplates"
-		for _, def in Items.List do
-			local style = Items.Rarities[def.rarity] or Items.Rarities.Common
-			local m = ItemModels.build(def.id, style.color)
-			m.Name = def.id
-			m.Parent = templates
-		end
-		templates.Parent = ReplicatedStorage
-	end
+	-- Modèles de référence pour l'interface (cases du sac, nettoyage, catalogue)
+	ItemModels.publishTemplates()
 end
 
 function Loot.clear()
@@ -284,7 +279,7 @@ function Loot.populate(playerCount: number)
 			if spot:GetAttribute("DeadEnd") then
 				-- cul-de-sac : deux tirages, on garde le meilleur (le détour paie)
 				local other = pickRarity(def.rarityWeights)
-				if (RANK[other] or 0) > (RANK[rarity] or 0) then
+				if rank(other) > rank(rarity) then
 					rarity = other
 				end
 			end

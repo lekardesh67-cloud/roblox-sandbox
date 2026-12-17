@@ -284,6 +284,138 @@ local Builders: { [string]: (k: Kit) -> () } = {
 		k.cyl("Button", 0.06, 0.18, CFrame.new(0.82, 0.18, -0.5), Color3.fromRGB(220, 36, 36))
 	end,
 
+	mini_bottle = function(k)
+		-- Mignonnette ambrée : épaules arrondies, bouchon doré, étiquette crème à liseré
+		local glass = Color3.fromRGB(176, 96, 34)
+		k.cyl("Body", 0.9, 0.56, CFrame.new(0, 0.45, 0), glass, Enum.Material.Glass).Transparency = 0.15
+		k.ell("Shoulder", Vector3.new(0.56, 0.36, 0.56), CFrame.new(0, 0.92, 0), glass, Enum.Material.Glass).Transparency = 0.15
+		k.cyl("Neck", 0.34, 0.2, CFrame.new(0, 1.2, 0), glass, Enum.Material.Glass).Transparency = 0.15
+		k.cyl("Cap", 0.18, 0.24, CFrame.new(0, 1.42, 0), GOLD, Enum.Material.Metal)
+		k.cyl("Label", 0.42, 0.575, CFrame.new(0, 0.48, 0), Color3.fromRGB(242, 230, 200), Enum.Material.SmoothPlastic)
+		k.cyl("LabelTrim", 0.05, 0.58, CFrame.new(0, 0.7, 0), Color3.fromRGB(150, 26, 34))
+		k.add("Crest", Vector3.new(0.16, 0.16, 0.02), CFrame.new(0, 0.5, -0.29), GOLD, Enum.Material.Metal)
+	end,
+
+	ice_bucket = function(k)
+		-- Seau en argent sur pied, anses, glaçons et goulot vert qui dépasse
+		local silver = Color3.fromRGB(206, 210, 218)
+		local metal = Enum.Material.Metal
+		k.cyl("Foot", 0.12, 0.8, CFrame.new(0, 0.06, 0), silver, metal)
+		k.cyl("Stem", 0.18, 0.36, CFrame.new(0, 0.2, 0), silver, metal)
+		k.cyl("Bucket", 0.95, 1.2, CFrame.new(0, 0.76, 0), silver, metal).Reflectance = 0.3
+		k.cyl("Rim", 0.08, 1.28, CFrame.new(0, 1.24, 0), Color3.fromRGB(230, 232, 238), metal)
+		for _, s in { -1, 1 } do
+			k.ring("Handle", 0.14, 0.05, 8, CFrame.new(s * 0.68, 1.0, 0) * CFrame.Angles(0, 0, math.rad(90)), silver, metal)
+		end
+		for i, p in { Vector3.new(-0.25, 1.24, -0.2), Vector3.new(0.22, 1.26, -0.05), Vector3.new(-0.05, 1.27, 0.25), Vector3.new(0.3, 1.22, 0.28) } do
+			local ice = k.add(`Ice{i}`, Vector3.new(0.24, 0.22, 0.24), CFrame.new(p) * CFrame.Angles(0.4 * i, 0.7 * i, 0.2), Color3.fromRGB(210, 236, 255), Enum.Material.Ice)
+			ice.Transparency = 0.25
+		end
+		k.cyl("Bottle", 0.7, 0.22, CFrame.new(-0.18, 1.45, 0.1) * CFrame.Angles(0, 0, math.rad(-14)), Color3.fromRGB(30, 82, 44), Enum.Material.Glass)
+		k.cyl("Foil", 0.18, 0.24, CFrame.new(-0.27, 1.82, 0.1) * CFrame.Angles(0, 0, math.rad(-14)), GOLD, Enum.Material.Foil)
+	end,
+
+	caviar = function(k)
+		-- Boîte ronde ouverte : couvercle bleu nuit posé contre, perles noires brillantes, cuillère nacrée
+		local metal = Enum.Material.Metal
+		local navy = Color3.fromRGB(26, 44, 96)
+		k.cyl("Tin", 0.36, 1.2, CFrame.new(0, 0.18, 0), Color3.fromRGB(196, 198, 206), metal)
+		k.cyl("Band", 0.16, 1.22, CFrame.new(0, 0.2, 0), navy, metal)
+		k.cyl("Roe", 0.06, 1.08, CFrame.new(0, 0.37, 0), Color3.fromRGB(20, 22, 26), Enum.Material.Glass).Reflectance = 0.4
+		for i = 1, 10 do
+			local a = i * 2.4
+			local r = 0.12 + (i % 4) * 0.1
+			k.ell(`Pearl{i}`, Vector3.new(0.09, 0.07, 0.09), CFrame.new(math.cos(a) * r, 0.41, math.sin(a) * r), Color3.fromRGB(34, 36, 42), Enum.Material.Glass).Reflectance = 0.5
+		end
+		k.cyl("Lid", 0.08, 1.24, CFrame.new(0.62, 0.55, 0.42) * CFrame.Angles(math.rad(70), 0, 0), navy, metal)
+		k.add("Fish", Vector3.new(0.42, 0.02, 0.14), CFrame.new(0.62, 0.56, 0.36) * CFrame.Angles(math.rad(-20), 0, 0), GOLD, metal)
+		k.add("Spoon", Vector3.new(0.08, 0.04, 0.7), CFrame.new(-0.25, 0.45, -0.25) * CFrame.Angles(0, math.rad(35), math.rad(8)), Color3.fromRGB(246, 238, 222), Enum.Material.SmoothPlastic)
+		k.ell("SpoonBowl", Vector3.new(0.16, 0.05, 0.22), CFrame.new(-0.05, 0.47, -0.52), Color3.fromRGB(246, 238, 222))
+	end,
+
+	dentures = function(k)
+		-- Dentier entrouvert : gencives roses, dents blanches et deux dents en or
+		local gum = Color3.fromRGB(226, 104, 120)
+		for jaw, y in { 0.2, 0.62 } do
+			local tilt = if jaw == 2 then CFrame.Angles(math.rad(-18), 0, 0) else CFrame.new()
+			local base = CFrame.new(0, y, 0.1) * tilt
+			k.arc("Gum", 0.55, 0.22, 0.32, math.rad(200), math.rad(340), 8, base * CFrame.Angles(math.rad(90), 0, 0), gum)
+			for t = 0, 7 do
+				local a = math.rad(205 + t * 18.5)
+				local cf = base * CFrame.new(math.cos(a) * 0.5, if jaw == 1 then 0.16 else -0.16, math.sin(a) * 0.5)
+				local gold = t == 2 or t == 5
+				k.add(`Tooth{jaw}{t}`, Vector3.new(0.13, 0.17, 0.12), cf * CFrame.Angles(0, -a, 0), if gold then GOLD_LIGHT else WHITE, if gold then Enum.Material.Metal else Enum.Material.SmoothPlastic)
+			end
+		end
+		k.add("Hinge", Vector3.new(0.08, 0.42, 0.1), CFrame.new(-0.5, 0.41, 0.3), Color3.fromRGB(190, 190, 196), Enum.Material.Metal)
+		k.add("Hinge2", Vector3.new(0.08, 0.42, 0.1), CFrame.new(0.5, 0.41, 0.3), Color3.fromRGB(190, 190, 196), Enum.Material.Metal)
+	end,
+
+	views_plaque = function(k)
+		-- Plaque de récompense « 1M » : cadre doré, bouton lecture, pied chevalet
+		local metal = Enum.Material.Metal
+		k.add("Frame", Vector3.new(1.5, 1.9, 0.12), CFrame.new(0, 1.08, 0.1) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(40, 32, 28), Enum.Material.Wood)
+		k.add("Plate", Vector3.new(1.3, 1.7, 0.06), CFrame.new(0, 1.08, 0.02) * CFrame.Angles(math.rad(-12), 0, 0), GOLD, metal).Reflectance = 0.35
+		k.add("Button", Vector3.new(0.86, 0.6, 0.06), CFrame.new(0, 1.22, -0.03) * CFrame.Angles(math.rad(-12), 0, 0), GOLD_LIGHT, metal)
+		k.add("Play", Vector3.new(0.12, 0.3, 0.07), CFrame.new(-0.05, 1.22, -0.07) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(150, 100, 30), metal)
+		k.add("PlayTip", Vector3.new(0.12, 0.16, 0.07), CFrame.new(0.07, 1.22, -0.07) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(150, 100, 30), metal)
+		k.add("Plate1M", Vector3.new(0.6, 0.18, 0.05), CFrame.new(0, 0.58, -0.08) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(30, 30, 34))
+		k.add("Easel", Vector3.new(0.12, 1.4, 0.1), CFrame.new(0, 0.66, 0.42) * CFrame.Angles(math.rad(25), 0, 0), Color3.fromRGB(40, 32, 28), Enum.Material.Wood)
+	end,
+
+	chandelier_tear = function(k)
+		-- Grande pampille de cristal en goutte, accroche dorée, posée sur un coussin velours
+		k.add("Cushion", Vector3.new(1.4, 0.24, 1.1), CFrame.new(0, 0.12, 0), Color3.fromRGB(110, 24, 40), Enum.Material.Fabric)
+		local drop = k.ell("Drop", Vector3.new(0.72, 1.3, 0.72), CFrame.new(0, 0.95, 0), Color3.fromRGB(214, 236, 255), Enum.Material.Glass)
+		drop.Transparency = 0.25
+		drop.Reflectance = 0.35
+		local tip = k.ell("Tip", Vector3.new(0.36, 0.6, 0.36), CFrame.new(0, 1.62, 0), Color3.fromRGB(214, 236, 255), Enum.Material.Glass)
+		tip.Transparency = 0.25
+		k.ell("Core", Vector3.new(0.26, 0.5, 0.26), CFrame.new(0, 0.95, 0), Color3.fromRGB(190, 230, 255), Enum.Material.Neon).Transparency = 0.4
+		k.cyl("Cap", 0.12, 0.22, CFrame.new(0, 1.94, 0), GOLD, Enum.Material.Metal)
+		k.ring("Loop", 0.1, 0.04, 8, CFrame.new(0, 2.06, 0) * CFrame.Angles(math.rad(90), 0, 0), GOLD, Enum.Material.Metal)
+	end,
+
+	trident = function(k)
+		-- Trident de Neptune couché : hampe dorée, trois pointes, perle bleue et algue
+		local metal = Enum.Material.Metal
+		k.cyl("Shaft", 2.0, 0.12, CFrame.new(0.2, 0.12, 0) * ALONG_X, GOLD, metal)
+		k.add("Crossbar", Vector3.new(0.12, 0.12, 0.72), CFrame.new(-0.84, 0.12, 0), GOLD, metal)
+		for i, z in { -0.32, 0, 0.32 } do
+			local len = if z == 0 then 0.72 else 0.56
+			k.add(`Prong{i}`, Vector3.new(len, 0.1, 0.1), CFrame.new(-0.9 - len / 2, 0.12, z), GOLD_LIGHT, metal)
+			k.add(`Barb{i}`, Vector3.new(0.18, 0.08, 0.14), CFrame.new(-0.86 - len, 0.12, z) * CFrame.Angles(0, math.rad(45), 0), GOLD_LIGHT, metal)
+		end
+		k.ell("Pearl", Vector3.new(0.26, 0.26, 0.26), CFrame.new(-0.72, 0.14, 0), Color3.fromRGB(80, 200, 255), Enum.Material.Neon)
+		k.cyl("Grip", 0.4, 0.15, CFrame.new(0.7, 0.12, 0) * ALONG_X, Color3.fromRGB(30, 90, 110), Enum.Material.Fabric)
+		k.ell("Weed", Vector3.new(0.5, 0.06, 0.2), CFrame.new(0.2, 0.2, 0.12) * CFrame.Angles(0, 0.5, 0), Color3.fromRGB(40, 110, 60))
+	end,
+
+	mermaid_egg = function(k)
+		-- Œuf nacré irisé dans un nid de coquillages
+		local egg = k.ell("Egg", Vector3.new(0.95, 1.25, 0.95), CFrame.new(0, 0.82, 0), Color3.fromRGB(190, 240, 230), Enum.Material.Glass)
+		egg.Reflectance = 0.3
+		k.ell("Glow", Vector3.new(0.6, 0.8, 0.6), CFrame.new(0, 0.82, 0), Color3.fromRGB(120, 255, 230), Enum.Material.Neon).Transparency = 0.45
+		for i = 0, 5 do
+			local a = i / 6 * math.pi * 2
+			k.ell(`Shell{i}`, Vector3.new(0.42, 0.18, 0.34), CFrame.new(math.cos(a) * 0.55, 0.1, math.sin(a) * 0.55) * CFrame.Angles(0, -a, 0), if i % 2 == 0 then Color3.fromRGB(250, 214, 200) else Color3.fromRGB(236, 180, 170))
+		end
+		k.ell("Pearl", Vector3.new(0.18, 0.18, 0.18), CFrame.new(0.5, 0.26, -0.4), WHITE, Enum.Material.Glass)
+	end,
+
+	groom_cap = function(k)
+		-- Casquette du Groom : rouge sombre, galon doré, visière vernie, deux yeux qui luisent dessous
+		local red = Color3.fromRGB(130, 18, 24)
+		k.cyl("Crown", 0.62, 1.2, CFrame.new(0, 0.42, 0.04), red, Enum.Material.Fabric)
+		k.cyl("Top", 0.08, 1.26, CFrame.new(0, 0.76, 0.04), Color3.fromRGB(110, 14, 20), Enum.Material.Fabric)
+		k.cyl("Band", 0.16, 1.24, CFrame.new(0, 0.22, 0.04), GOLD, Enum.Material.Metal)
+		k.add("Badge", Vector3.new(0.3, 0.24, 0.04), CFrame.new(0, 0.48, -0.58), GOLD_LIGHT, Enum.Material.Metal)
+		k.add("Visor", Vector3.new(0.96, 0.06, 0.5), CFrame.new(0, 0.14, -0.72) * CFrame.Angles(math.rad(-12), 0, 0), BLACK, Enum.Material.Glass)
+		for _, s in { -1, 1 } do
+			k.ell("Eye", Vector3.new(0.14, 0.08, 0.06), CFrame.new(s * 0.2, 0.06, -0.62), Color3.fromRGB(255, 40, 40), Enum.Material.Neon)
+		end
+	end,
+
 	key = function(k)
 		-- Vieille clé d'hôtel couchée : anneau, tige, panneton et porte-clé losange numéroté
 		local metal = Enum.Material.Metal
@@ -426,6 +558,33 @@ end
 function ItemModels.preload()
 	for id in ItemMeshes do
 		meshTemplate(id)
+	end
+end
+
+-- Modèles de référence pour l'interface, un par objet du catalogue, dans
+-- ReplicatedStorage.ItemTemplates (cases du sac, nettoyage, catalogue). Une seule fois.
+local publishing = false
+function ItemModels.publishTemplates()
+	if publishing then
+		return
+	end
+	publishing = true
+	ItemModels.preload()
+	local Items = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Items"))
+	-- Le dossier peut déjà exister (objets de survie, module Survival) : on le complète
+	local templates = ReplicatedStorage:FindFirstChild("ItemTemplates")
+	if not templates then
+		templates = Instance.new("Folder")
+		templates.Name = "ItemTemplates"
+		templates.Parent = ReplicatedStorage
+	end
+	for _, def in Items.List do
+		if not (templates :: Instance):FindFirstChild(def.id) then
+			local style = (Items.Rarities :: any)[def.rarity] or Items.Rarities.Common
+			local m = ItemModels.build(def.id, style.color)
+			m.Name = def.id
+			m.Parent = templates
+		end
 	end
 end
 
