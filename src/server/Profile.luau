@@ -1,10 +1,15 @@
 --!strict
 -- Profil persistant d'un joueur : crédits, record d'étage, niveaux d'amélioration,
--- expérience de récupérateur, compteurs de parties (difficulté douce cachée) et options.
+-- expérience de récupérateur, compteurs de parties (difficulté douce cachée), options,
+-- et collection (catalogue, réserve, stand, objets à nettoyer, caisse du stand).
 -- Sauvegardé dans un DataStore (clé = UserId). Si les DataStores ne sont pas accessibles
 -- (Studio sans « Enable Studio Access to API Services »), le jeu continue en mémoire.
--- Les valeurs sont exposées en attributs joueur : Credits, BestFloor, Upg_<id>, Xp,
--- AccountLevel, Runs, DeathStreak, OptBrightness.
+-- Les valeurs simples sont exposées en attributs joueur : Credits, BestFloor, Upg_<id>, Xp,
+-- AccountLevel, Runs, DeathStreak, OptBrightness. La collection vit dans Profile.coll(player),
+-- gérée par le module Collection.
+-- Verrou de session : un seul serveur écrit le profil d'un joueur à la fois (port ou partie).
+-- Un serveur qui a perdu le verrou n'écrit plus : une sauvegarde récente n'est jamais écrasée
+-- par un serveur en retard (déconnexion pendant une partie, puis retour rapide au port).
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -13,6 +18,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Upgrades = require(Config:WaitForChild("Upgrades"))
 local Progression = require(Config:WaitForChild("Progression"))
+local Items = require(Config:WaitForChild("Items"))
+local Collection = require(Config:WaitForChild("Collection"))
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 
 local Profile = {}
@@ -27,11 +34,31 @@ type Data = {
 	brightness: number,
 }
 
+-- Objet de la collection : id, variante (normal, gold, rainbow), valeur de base,
+-- s = emplacement du stand, u = identifiant d'un objet à nettoyer, c = déjà nettoyé.
+export type Entry = { id: string, v: string, b: number, s: number?, u: string?, c: boolean? }
+export type Coll = {
+	catalog: { [string]: string }, -- id -> variantes trouvées, en lettres (n, g, r)
+	reserve: { Entry },
+	stand: { Entry },
+	pending: { Entry },
+	till: number, -- crédits accumulés dans la caisse du stand
+	lastSeen: number, -- os.time() de la dernière sauvegarde (revenu hors connexion)
+	lastXp: number, -- XP de la dernière partie, rappelée à la fin du nettoyage
+}
+
 local STORE_NAME = "EWTL_Profiles_v1"
+local LOCK_STALE = 75 -- secondes : un verrou non rafraîchi depuis plus longtemps est libre
+local LOCK_WAIT = 20 -- secondes d'attente au plus pour un verrou tenu par un autre serveur
+
 local store: DataStore? = nil
 local available = true
 local loaded: { [Player]: boolean } = {}
 local dirty: { [Player]: boolean } = {}
+local lostLock: { [Player]: boolean } = {}
+local colls: { [Player]: Coll } = {}
+local offlineGap: { [Player]: number } = {}
+local loadedCallbacks: { (Player, number) -> () } = {}
 
 local function getStore(): DataStore?
 	if not available then
@@ -55,6 +82,67 @@ local function keyOf(player: Player): string
 	return `p_{player.UserId}`
 end
 
+local function jobId(): string
+	return if game.JobId ~= "" then game.JobId else "studio"
+end
+
+local function emptyColl(): Coll
+	return { catalog = {}, reserve = {}, stand = {}, pending = {}, till = 0, lastSeen = os.time(), lastXp = 0 }
+end
+
+-- Relecture prudente d'un objet sauvegardé : tout champ douteux est corrigé ou rejeté.
+local function readEntry(raw: any): Entry?
+	if type(raw) ~= "table" or type(raw.id) ~= "string" or not Items.get(raw.id) then
+		return nil
+	end
+	local v = if raw.v == "gold" or raw.v == "rainbow" then raw.v else "normal"
+	local e: Entry = { id = raw.id, v = v, b = math.max(0, math.floor(tonumber(raw.b) or 0)) }
+	if tonumber(raw.s) then
+		e.s = math.floor(tonumber(raw.s) :: number)
+	end
+	if type(raw.u) == "string" then
+		e.u = raw.u
+	end
+	if raw.c == true then
+		e.c = true
+	end
+	return e
+end
+
+local function readList(raw: any, limit: number): { Entry }
+	local out = {}
+	if type(raw) == "table" then
+		for _, r in raw do
+			local e = readEntry(r)
+			if e and #out < limit then
+				table.insert(out, e)
+			end
+		end
+	end
+	return out
+end
+
+local function readColl(raw: any): Coll
+	local c = emptyColl()
+	if type(raw) ~= "table" then
+		return c
+	end
+	if type(raw.catalog) == "table" then
+		for id, found in raw.catalog do
+			if type(id) == "string" and Items.get(id) and type(found) == "string" then
+				c.catalog[id] = string.gsub(found, "[^ngr]", "")
+			end
+		end
+	end
+	c.reserve = readList(raw.reserve, Collection.ReserveSize)
+	c.stand = readList(raw.stand, 64)
+	c.pending = readList(raw.pending, 64)
+	c.till = math.max(0, tonumber(raw.till) or 0)
+	c.lastSeen = tonumber(raw.lastSeen) or os.time()
+	c.lastXp = math.max(0, math.floor(tonumber(raw.lastXp) or 0))
+	return c
+end
+
 local function apply(player: Player, data: Data)
 	player:SetAttribute("Credits", data.credits)
 	player:SetAttribute("BestFloor", data.bestFloor)
@@ -68,11 +156,12 @@ local function apply(player: Player, data: Data)
 	player:SetAttribute("OptBrightness", data.brightness)
 end
 
-local function snapshot(player: Player): Data
+local function snapshot(player: Player): { [string]: any }
 	local ups = {}
 	for _, def in Upgrades.List do
 		ups[def.id] = player:GetAttribute(`Upg_{def.id}`) or 0
 	end
+	local c = colls[player] or emptyColl()
 	return {
 		credits = player:GetAttribute("Credits") or 0,
 		bestFloor = player:GetAttribute("BestFloor") or 1,
@@ -81,16 +170,58 @@ local function snapshot(player: Player): Data
 		runs = player:GetAttribute("Runs") or 0,
 		deathStreak = player:GetAttribute("DeathStreak") or 0,
 		brightness = player:GetAttribute("OptBrightness") or 0,
+		coll = {
+			catalog = c.catalog,
+			reserve = c.reserve,
+			stand = c.stand,
+			pending = c.pending,
+			till = c.till,
+			lastSeen = os.time(),
+			lastXp = c.lastXp,
+		},
 	}
+end
+
+-- Lecture avec prise du verrou. Renvoie (données ou nil, réussite de la lecture).
+local function readLocked(ds: DataStore, player: Player): (any, boolean, any)
+	local deadline = os.clock() + LOCK_WAIT
+	while true do
+		local busy = false
+		local result: any = nil
+		local ok, err = pcall(function()
+			ds:UpdateAsync(keyOf(player), function(old: any)
+				local data = if type(old) == "table" then old else {}
+				local lock = data.lock
+				local force = os.clock() > deadline
+				if type(lock) == "table" and lock.job ~= jobId() and os.time() - (tonumber(lock.t) or 0) < LOCK_STALE and not force then
+					busy = true
+					return nil -- n'écrit rien : on réessaie plus tard
+				end
+				data.lock = { job = jobId(), t = os.time() }
+				result = data
+				return data
+			end)
+		end)
+		if not ok then
+			return nil, false, err
+		end
+		if not busy then
+			return result, true, nil
+		end
+		task.wait(2)
+		if not player.Parent then
+			return nil, false, "joueur parti"
+		end
+	end
 end
 
 function Profile.load(player: Player)
 	local data: Data = { credits = 0, bestFloor = 1, upgrades = {}, xp = 0, runs = 0, deathStreak = 0, brightness = 0 }
+	local c = emptyColl()
+	local gap = 0
 	local ds = getStore()
 	if ds then
-		local ok, result = pcall(function()
-			return ds:GetAsync(keyOf(player))
-		end)
+		local result, ok, err = readLocked(ds, player)
 		if ok and type(result) == "table" then
 			data.credits = tonumber(result.credits) or 0
 			data.bestFloor = tonumber(result.bestFloor) or 1
@@ -103,23 +234,49 @@ function Profile.load(player: Player)
 			data.runs = tonumber(result.runs) or 0
 			data.deathStreak = tonumber(result.deathStreak) or 0
 			data.brightness = math.clamp(tonumber(result.brightness) or 0, -2, 2)
+			if result.coll then
+				c = readColl(result.coll)
+				gap = math.max(0, os.time() - c.lastSeen)
+			end
 		elseif not ok then
 			available = false
-			warn("[Profile] Lecture impossible, progression en mémoire uniquement :", result)
+			warn("[Profile] Lecture impossible, progression en mémoire uniquement :", err)
 		end
 	end
 	if player.Parent then
+		colls[player] = c
+		offlineGap[player] = gap
 		apply(player, data)
 		loaded[player] = true
+		for _, cb in loadedCallbacks do
+			task.spawn(cb, player, gap)
+		end
 	end
+end
+
+-- Appelé quand le profil d'un joueur est prêt (gap = secondes passées hors connexion).
+function Profile.onLoaded(callback: (Player, number) -> ())
+	table.insert(loadedCallbacks, callback)
+	for player in loaded do
+		task.spawn(callback, player, offlineGap[player] or 0)
+	end
+end
+
+function Profile.coll(player: Player): Coll?
+	return colls[player]
 end
 
 function Profile.markDirty(player: Player)
 	dirty[player] = true
 end
 
-function Profile.save(player: Player)
-	if not loaded[player] or not dirty[player] then
+-- Écriture, seulement si ce serveur tient toujours le verrou. release = rend le verrou
+-- (départ du joueur ou téléportation : le serveur d'arrivée le prend sans attendre).
+local function write(player: Player, release: boolean)
+	if not loaded[player] or lostLock[player] then
+		return
+	end
+	if not dirty[player] and not release then
 		return
 	end
 	local ds = getStore()
@@ -128,23 +285,37 @@ function Profile.save(player: Player)
 	end
 	dirty[player] = nil
 	local data = snapshot(player)
+	local stolen = false
 	local ok, err = pcall(function()
-		ds:UpdateAsync(keyOf(player), function()
+		ds:UpdateAsync(keyOf(player), function(old: any)
+			local lock = if type(old) == "table" then old.lock else nil
+			if type(lock) == "table" and lock.job ~= jobId() and os.time() - (tonumber(lock.t) or 0) < LOCK_STALE then
+				stolen = true
+				return nil
+			end
+			data.lock = if release then { job = jobId(), t = 0 } else { job = jobId(), t = os.time() }
 			return data
 		end)
 	end)
 	if not ok then
 		dirty[player] = true
 		warn("[Profile] Sauvegarde échouée :", err)
+	elseif stolen then
+		lostLock[player] = true
+		warn(`[Profile] {player.Name} : profil repris par un autre serveur, plus d'écriture ici.`)
 	end
 end
 
+function Profile.save(player: Player)
+	write(player, false)
+end
+
 -- Sauvegarde immédiate et attendue, avant une téléportation : le lieu d'arrivée relit
--- le profil dans le même DataStore (même expérience) et doit trouver le butin crédité.
+-- le profil dans le même DataStore (même expérience) et doit trouver tout à jour.
 function Profile.flush(player: Player)
 	if loaded[player] then
 		dirty[player] = true
-		Profile.save(player)
+		write(player, true)
 	end
 end
 
@@ -212,21 +383,37 @@ function Profile.init()
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
-		Profile.save(player)
-		loaded[player] = nil
-		dirty[player] = nil
+		-- Différé : les autres modules (fin de partie, XP) finissent leurs mises à jour d'abord
+		task.defer(function()
+			write(player, true)
+			loaded[player] = nil
+			dirty[player] = nil
+			lostLock[player] = nil
+			colls[player] = nil
+			offlineGap[player] = nil
+		end)
 	end)
 	game:BindToClose(function()
+		local pending = 0
 		for _, player in Players:GetPlayers() do
-			Profile.save(player)
+			pending += 1
+			task.spawn(function()
+				write(player, true)
+				pending -= 1
+			end)
+		end
+		local deadline = os.clock() + 25
+		while pending > 0 and os.clock() < deadline do
+			task.wait(0.1)
 		end
 	end)
-	-- Sauvegarde périodique de sécurité
+	-- Sauvegarde périodique de sécurité ; rafraîchit aussi le verrou de session
 	task.spawn(function()
 		while true do
-			task.wait(60)
+			task.wait(45)
 			for _, player in Players:GetPlayers() do
-				Profile.save(player)
+				dirty[player] = true
+				task.spawn(Profile.save, player)
 			end
 		end
 	end)
