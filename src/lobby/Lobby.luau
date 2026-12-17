@@ -106,10 +106,27 @@ function Lobby.init(opts: Options)
 		openShop:FireClient(player)
 	end)
 
+	-- Toujours au port hors partie : le personnage peut apparaître avant que le quai
+	-- existe (point par défaut, au-dessus de l'hôtel) ; on le ramène sur la place.
+	local function atPort(player: Player)
+		if player:GetAttribute("Party") or player:GetAttribute("Status") == "active" then
+			return
+		end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and (root.Position - Port.spawnPosition()).Magnitude > 60 then
+			Lobby.welcomeBack(player)
+		end
+	end
 	local function onPlayer(player: Player)
 		if player:GetAttribute("Status") == nil then
 			player:SetAttribute("Status", "lobby")
 		end
+		player.CharacterAdded:Connect(function(char)
+			char:WaitForChild("HumanoidRootPart", 5)
+			task.defer(atPort, player)
+		end)
+		atPort(player)
 	end
 	Players.PlayerAdded:Connect(onPlayer)
 	for _, player in Players:GetPlayers() do
