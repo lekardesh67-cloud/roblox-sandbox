@@ -449,11 +449,9 @@ end
 ---------------------------------------------------------------------------
 
 local function ceilingLight(parent: Instance, pos: Vector3, color: Color3, brightness: number, range: number, flicker: boolean?): BasePart
-	local p = Geo.cylinder(parent, "CenterLight", pos, 1.2, 0.3, { Color = color, Material = Enum.Material.Neon, CanCollide = false })
-	Geo.light(p, color, brightness, range)
-	if flicker then
-		p:AddTag("Flicker")
-	end
+	-- couleur, intensité et portée : la règle du plafonnier (Config/Lights) l'emporte
+	local p = Geo.cylinder(parent, "CenterLight", pos, 1.2, 0.3, { CanCollide = false })
+	Geo.fixture(p, "plafonnier", nil, flicker == true)
 	return p
 end
 
@@ -581,7 +579,7 @@ local function buildSpa(parent: Instance, info: Info, pl: Placer, y: number, hei
 			palm(parent, cf.Position + Vector3.new(0, fy - y, 0), info.hub)
 		end
 	end
-	-- Lumières turquoise
+	-- Plafonniers
 	for k, p in spread(info, math.min(3, #info.cells), info.hub) do
 		ceilingLight(parent, Vector3.new(p.X, y + height - 0.2, p.Z), Color3.fromRGB(150, 230, 255), 0.8, 20, k > 1 and rng:NextNumber() < 0.4)
 	end
@@ -672,15 +670,12 @@ local function buildRuins(parent: Instance, info: Info, pl: Placer, y: number, h
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.6), NumberSequenceKeypoint.new(1, 1) })
 	e.Color = ColorSequence.new(Color3.fromRGB(200, 190, 175))
 	e.Parent = dust
-	-- Éclairage de secours rouge qui clignote
+	-- Blocs de secours sur batterie
 	for _, p in spread(info, math.min(4, #info.cells)) do
 		local lamp = Geo.box(parent, "EmergencyLight", Vector3.new(p.X - 0.6, y + height - 2.2, p.Z - 0.3), Vector3.new(p.X + 0.6, y + height - 1.6, p.Z + 0.3), {
-			Color = Color3.fromRGB(255, 40, 30),
-			Material = Enum.Material.Neon,
 			CanCollide = false,
 		}) :: Part
-		Geo.light(lamp, Color3.fromRGB(255, 40, 30), 2.2, 20)
-		lamp:AddTag("Flicker")
+		Geo.fixture(lamp, "secours", rng)
 	end
 end
 

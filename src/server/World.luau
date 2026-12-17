@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local B = require(Config:WaitForChild("Building"))
+local Lights = require(Config:WaitForChild("Lights"))
 local Geo = require(script.Parent:WaitForChild("Geo"))
 
 local World = {}
@@ -63,9 +64,10 @@ function World.setupLighting()
 	cc.TintColor = Color3.fromRGB(220, 228, 248)
 
 	local bloom = ensure(Lighting, "BloomEffect", "Glow") :: BloomEffect
-	bloom.Intensity = 0.85
-	bloom.Size = 30
-	bloom.Threshold = 0.9
+	local glow = Lights.Bloom -- discrète : pas de tache floue autour des lampes
+	bloom.Intensity = glow.Intensity
+	bloom.Size = glow.Size
+	bloom.Threshold = glow.Threshold
 
 	local rays = ensure(Lighting, "SunRaysEffect", "Rays") :: SunRaysEffect
 	rays.Enabled = false

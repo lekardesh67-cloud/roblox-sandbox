@@ -481,11 +481,7 @@ function Corridor.build(ctx: Modules.Ctx, opts: Opts?)
 			local shade = put("Sconce", Vector3.new(0.8, 0.7, 0.8), at(cf, 0, 7.5, 0.8), props(Color3.fromRGB(128, 124, 108), Enum.Material.Glass, false, { Transparency = 0.3 }))
 			shade:AddTag("FloorLight")
 			shade:SetAttribute("Floor", floorIndex)
-			local l = Geo.light(shade, theme.light:Lerp(Color3.fromRGB(170, 190, 230), 0.6), 0.4, 15)
-			l.Shadows = true
-			if forceFlicker or rng:NextNumber() < 0.3 then
-				shade:AddTag("Flicker")
-			end
+			Geo.fixture(shade, "applique", rng, if forceFlicker then true else nil)
 		end
 	elseif lightKind == "emergency" then
 		-- bloc de secours sur batterie : lueur froide et faible, toujours allumée
@@ -504,8 +500,7 @@ function Corridor.build(ctx: Modules.Ctx, opts: Opts?)
 		if cf then
 			put("EmergencyBox", Vector3.new(1.3, 0.45, 0.3), at(cf, 0, 10.6, 0.15), props(Color3.fromRGB(92, 90, 84), SMOOTH))
 			local lamp = put("EmergencyLamp", Vector3.new(0.9, 0.16, 0.2), at(cf, 0, 10.35, 0.2), props(Color3.fromRGB(58, 64, 74), Enum.Material.Glass, false, { Transparency = 0.2 }))
-			local l = Geo.light(lamp, Color3.fromRGB(150, 175, 225), 0.4, 13)
-			l.Shadows = true
+			Geo.fixture(lamp, "secours", rng)
 		end
 	end
 

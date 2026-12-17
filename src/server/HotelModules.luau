@@ -114,16 +114,11 @@ end
 
 local function ceilingLight(ctx: Ctx, pos: Vector3, name: string?)
 	local fixture = Geo.cylinder(ctx.level, name or "CeilingLight", Vector3.new(pos.X, ctx.top - 0.15, pos.Z), 1, 0.3, {
-		Color = ctx.theme.light,
-		Material = Enum.Material.Neon,
 		CanCollide = false,
 	})
 	fixture:AddTag("FloorLight")
 	fixture:SetAttribute("Floor", ctx.floor)
-	Geo.light(fixture, ctx.theme.light, ctx.theme.lightBrightness, 20)
-	if ctx.rng:NextNumber() < 0.15 then
-		fixture:AddTag("Flicker")
-	end
+	Geo.fixture(fixture, "plafonnier", ctx.rng)
 	return fixture
 end
 Modules.ceilingLight = ceilingLight
@@ -454,11 +449,9 @@ function Modules.placeholderRoom(ctx: Ctx)
 	end
 	-- Lampe de plafond (alimentée ou non selon la coupure de courant)
 	local lamp = Modules.piece(lv, f, "LampShade", Vector3.new(1.6, 0.5, 1.6), 0, ctx.top - ctx.y - 0.25, 8, {
-		Color = ctx.theme.light,
-		Material = Enum.Material.Neon,
 		CanCollide = false,
 	})
-	Geo.light(lamp, ctx.theme.light, ctx.theme.lightBrightness, 16)
+	Geo.fixture(lamp, "plafonnier", ctx.rng)
 	-- Culs-de-sac : un point de butin de plus (et un butin meilleur, voir Loot)
 	local count = 2 + (if m.depth >= 2 then 1 else 0) + (if m.deadEnd then 1 else 0)
 	for k = 1, math.min(count, #spots) do
@@ -491,11 +484,9 @@ function Modules.terraceRoom(ctx: Ctx)
 		end
 	end
 	local lamp = Modules.piece(lv, f, "LampShade", Vector3.new(1.6, 0.5, 1.6), 0, ctx.top - ctx.y - 0.25, 8, {
-		Color = ctx.theme.light,
-		Material = Enum.Material.Neon,
 		CanCollide = false,
 	})
-	Geo.light(lamp, ctx.theme.light, ctx.theme.lightBrightness, 16)
+	Geo.fixture(lamp, "plafonnier", ctx.rng)
 	Modules.doorPlate(ctx, f, "SORTIE · TERRASSE", Color3.fromRGB(90, 255, 140))
 	return f
 end

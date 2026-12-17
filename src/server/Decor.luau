@@ -3,6 +3,7 @@
 -- (u le long de l'entrée, v vers le fond) et renvoie les points d'apparition du butin.
 
 local Geo = require(script.Parent:WaitForChild("Geo"))
+local Lights = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Lights"))
 
 local Decor = {}
 
@@ -17,14 +18,9 @@ type Theme = { wall: Color3, wainscot: Color3, floor: Color3, carpet: Color3, li
 local function lamp(parent: Instance, pos: Vector3, theme: Theme, flicker: boolean)
 	Geo.cylinder(parent, "LampBase", pos + Vector3.new(0, 0.6, 0), 0.25, 1.2, { Color = BRASS, Material = Enum.Material.Metal })
 	local shade = Geo.cylinder(parent, "LampShade", pos + Vector3.new(0, 1.6, 0), 0.7, 0.9, {
-		Color = theme.light,
-		Material = Enum.Material.Neon,
 		CanCollide = false,
 	})
-	Geo.light(shade, theme.light, theme.lightBrightness, 18)
-	if flicker then
-		shade:AddTag("Flicker")
-	end
+	Geo.fixture(shade, "applique", nil, flicker)
 end
 
 function Decor.plant(parent: Instance, pos: Vector3, scale: number)
@@ -121,15 +117,10 @@ function Decor.small(parent: Instance, f: Geo.Frame, y: number, theme: Theme, rn
 	end
 	Geo.lbox(parent, f, "Cart", 0.8, 1, fy + 0.6, 3.2, 4.5, fy + 3, { Color = Color3.fromRGB(80, 80, 90), Material = Enum.Material.Metal })
 	local light = Geo.lbox(parent, f, "CeilingLight", W / 2 - 1, D / 2 - 1, y + 12.6, W / 2 + 1, D / 2 + 1, y + 12.8, {
-		Color = theme.light,
-		Material = Enum.Material.Neon,
 		CanCollide = false,
 	})
 	if light then
-		Geo.light(light, theme.light, theme.lightBrightness * 0.8, 14)
-		if rng:NextNumber() < 0.3 then
-			light:AddTag("Flicker")
-		end
+		Geo.fixture(light, "plafonnier", rng)
 	end
 	if debris then
 		scatterDebris(parent, f, fy, rng)
@@ -243,13 +234,10 @@ function Decor.storage(parent: Instance, f: Geo.Frame, y: number, theme: Theme, 
 	Geo.cylinder(parent, "Bucket", f.toWorld(f.W - 2, 4, fy + 0.8), 0.9, 1.6, { Color = Color3.fromRGB(220, 180, 40) })
 	Geo.lbox(parent, f, "Pipe", f.W - 1, 0, fy + 10, f.W - 0.4, f.D, fy + 10.6, { Color = Color3.fromRGB(120, 120, 130), Material = Enum.Material.Metal })
 	local light = Geo.lbox(parent, f, "CeilingLight", f.W / 2 - 1, f.D / 2 - 1, y + 12.6, f.W / 2 + 1, f.D / 2 + 1, y + 12.8, {
-		Color = Color3.fromRGB(210, 230, 255),
-		Material = Enum.Material.Neon,
 		CanCollide = false,
 	})
 	if light then
-		Geo.light(light, Color3.fromRGB(210, 230, 255), 0.7, 14)
-		light:AddTag("Flicker")
+		Geo.fixture(light, "plafonnier", nil, true)
 	end
 	return { f.toWorld(1.6, 5, fy + 3.9), f.toWorld(f.W / 2, f.D - 4, fy + 0.8) }
 end
@@ -302,14 +290,13 @@ function Decor.chandelier(parent: Instance, center: Vector3)
 		local a = i / 12 * math.pi * 2
 		local r = if i % 2 == 0 then 5 else 3.4
 		local pos = center + Vector3.new(math.cos(a) * r, -1 - (i % 2) * 1.2, math.sin(a) * r)
-		Geo.ball(parent, "Crystal", pos, 0.9, {
-			Color = Color3.fromRGB(255, 236, 200),
-			Material = Enum.Material.Neon,
-			CanCollide = false,
-		})
+		local crystal = Geo.ball(parent, "Crystal", pos, 0.9, { CanCollide = false })
+		local t = Lights.get("lustre")
+		crystal.Color, crystal.Material, crystal.Transparency = t.glow, t.material, t.transparency
 	end
-	Geo.light(hub, Color3.fromRGB(255, 210, 160), 2, 40)
-	hub:AddTag("Flicker")
+	local l = Geo.light(hub, Lights.get("lustre").color, Lights.get("lustre").brightness, Lights.get("lustre").range, Lights.get("lustre").shadows)
+	l.Name = "ChandelierLight"
+	hub:SetAttribute("LightKind", "lustre")
 end
 
 return Decor

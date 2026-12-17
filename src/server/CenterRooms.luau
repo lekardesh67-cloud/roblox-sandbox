@@ -57,11 +57,9 @@ local function quadrants(a: { number }): { { number } }
 end
 
 local function ceilingLight(parent: Instance, pos: Vector3, color: Color3, brightness: number, range: number, flicker: boolean?): BasePart
-	local p = Geo.cylinder(parent, "CenterLight", pos, 1.2, 0.3, { Color = color, Material = Enum.Material.Neon, CanCollide = false })
-	Geo.light(p, color, brightness, range)
-	if flicker then
-		p:AddTag("Flicker")
-	end
+	-- couleur, intensité et portée : la règle du plafonnier (Config/Lights) l'emporte
+	local p = Geo.cylinder(parent, "CenterLight", pos, 1.2, 0.3, { CanCollide = false })
+	Geo.fixture(p, "plafonnier", nil, flicker == true)
 	return p
 end
 
@@ -169,7 +167,7 @@ local function buildSpa(parent: Instance, a: { number }, y: number, height: numb
 			})
 		end
 	end
-	-- Lumières turquoise
+	-- Plafonniers
 	for _, x in { a[1] + 12, (a[1] + a[3]) / 2, a[3] - 12 } do
 		ceilingLight(parent, Vector3.new(x, y + height - 0.2, (a[2] + a[4]) / 2), Color3.fromRGB(150, 230, 255), 0.8, 20, rng:NextNumber() < 0.3)
 	end
@@ -255,16 +253,13 @@ local function buildRuins(parent: Instance, a: { number }, y: number, height: nu
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.6), NumberSequenceKeypoint.new(1, 1) })
 	e.Color = ColorSequence.new(Color3.fromRGB(200, 190, 175))
 	e.Parent = dust
-	-- Éclairage de secours rouge qui clignote
+	-- Blocs de secours sur batterie
 	for _, x in { a[1] + 8, a[3] - 8 } do
 		for _, z in { a[2] + 3, a[4] - 3 } do
 			local lamp = Geo.box(parent, "EmergencyLight", Vector3.new(x - 0.6, y + height - 2.2, z - 0.3), Vector3.new(x + 0.6, y + height - 1.6, z + 0.3), {
-				Color = Color3.fromRGB(255, 40, 30),
-				Material = Enum.Material.Neon,
 				CanCollide = false,
 			}) :: Part
-			Geo.light(lamp, Color3.fromRGB(255, 40, 30), 2.2, 20)
-			lamp:AddTag("Flicker")
+			Geo.fixture(lamp, "secours", rng)
 		end
 	end
 	return spots
@@ -349,8 +344,8 @@ local function buildBallroom(parent: Instance, a: { number }, y: number, height:
 	Decor.chandelier(parent, Vector3.new(cx, y + height - 6.5, cz))
 	for _, x in { a[1] + 8, a[3] - 8 } do
 		for _, z in { a[2] + 0.8, a[4] - 0.8 } do
-			local sconce = Geo.ball(parent, "Sconce", Vector3.new(x, y + 7, z), 0.8, { Color = Color3.fromRGB(255, 220, 160), Material = Enum.Material.Neon, CanCollide = false })
-			Geo.light(sconce, Color3.fromRGB(255, 200, 140), 1.4, 14)
+			local sconce = Geo.ball(parent, "Sconce", Vector3.new(x, y + 7, z), 0.8, { CanCollide = false })
+			Geo.fixture(sconce, "applique", rng)
 		end
 	end
 	return spots

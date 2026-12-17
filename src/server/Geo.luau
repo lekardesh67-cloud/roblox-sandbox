@@ -1,6 +1,8 @@
 --!strict
 -- Primitives de construction partagées par HotelBuilder et Decor.
 
+local Lights = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Lights"))
+
 local Geo = {}
 
 export type Rect = { number } -- { x0, z0, x1, z1 }
@@ -237,6 +239,22 @@ function Geo.light(parent: Instance, color: Color3, brightness: number, range: n
 	l.Range = range
 	l.Shadows = shadows == true
 	l.Parent = parent
+	return l
+end
+
+-- Luminaire selon la règle de Config/Lights : habille la pièce visible (diffuseur, abat-jour)
+-- et y place la lumière. flicker : nil = tirage selon le type, true/false = imposé.
+function Geo.fixture(part: BasePart, kind: string, rng: Random?, flicker: boolean?): PointLight
+	local t = Lights.get(kind)
+	part.Color = t.glow
+	part.Material = t.material
+	part.Transparency = t.transparency
+	part:SetAttribute("LightKind", kind)
+	local l = Geo.light(part, t.color, t.brightness, t.range, t.shadows)
+	local f = if flicker ~= nil then flicker else (rng or Random.new()):NextNumber() < t.flicker
+	if f then
+		part:AddTag("Flicker")
+	end
 	return l
 end
 
