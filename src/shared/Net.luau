@@ -20,6 +20,8 @@ Net.Names = {
 	Sprint = "Sprint", -- client -> serveur : sprint voulu (bool)
 	UseItem = "UseItem", -- client -> serveur : objet de survie (id, direction du regard)
 	LeaveBoat = "LeaveBoat", -- client -> serveur : descendre de la navette (retour sur le quai)
+	SetOption = "SetOption", -- client -> serveur : option du joueur (nom, valeur), sauvegardée au profil
+	Ping = "Ping", -- client -> serveur : signalement { kind, position } ; serveur -> clients : ping à afficher
 }
 
 function Net.get(name: string): RemoteEvent

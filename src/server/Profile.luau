@@ -1,8 +1,10 @@
 --!strict
--- Profil persistant d'un joueur : crédits, record d'étage, niveaux d'amélioration.
+-- Profil persistant d'un joueur : crédits, record d'étage, niveaux d'amélioration,
+-- expérience de récupérateur, compteurs de parties (difficulté douce cachée) et options.
 -- Sauvegardé dans un DataStore (clé = UserId). Si les DataStores ne sont pas accessibles
 -- (Studio sans « Enable Studio Access to API Services »), le jeu continue en mémoire.
--- Les valeurs sont exposées en attributs joueur : Credits, BestFloor, Upg_<id>.
+-- Les valeurs sont exposées en attributs joueur : Credits, BestFloor, Upg_<id>, Xp,
+-- AccountLevel, Runs, DeathStreak, OptBrightness.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -10,10 +12,20 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Upgrades = require(Config:WaitForChild("Upgrades"))
+local Progression = require(Config:WaitForChild("Progression"))
+local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 
 local Profile = {}
 
-type Data = { credits: number, bestFloor: number, upgrades: { [string]: number } }
+type Data = {
+	credits: number,
+	bestFloor: number,
+	upgrades: { [string]: number },
+	xp: number,
+	runs: number,
+	deathStreak: number,
+	brightness: number,
+}
 
 local STORE_NAME = "EWTL_Profiles_v1"
 local store: DataStore? = nil
@@ -49,6 +61,11 @@ local function apply(player: Player, data: Data)
 	for _, def in Upgrades.List do
 		player:SetAttribute(`Upg_{def.id}`, data.upgrades[def.id] or 0)
 	end
+	player:SetAttribute("Xp", data.xp)
+	player:SetAttribute("AccountLevel", (Progression.level(data.xp)))
+	player:SetAttribute("Runs", data.runs)
+	player:SetAttribute("DeathStreak", data.deathStreak)
+	player:SetAttribute("OptBrightness", data.brightness)
 end
 
 local function snapshot(player: Player): Data
@@ -60,11 +77,15 @@ local function snapshot(player: Player): Data
 		credits = player:GetAttribute("Credits") or 0,
 		bestFloor = player:GetAttribute("BestFloor") or 1,
 		upgrades = ups,
+		xp = player:GetAttribute("Xp") or 0,
+		runs = player:GetAttribute("Runs") or 0,
+		deathStreak = player:GetAttribute("DeathStreak") or 0,
+		brightness = player:GetAttribute("OptBrightness") or 0,
 	}
 end
 
 function Profile.load(player: Player)
-	local data: Data = { credits = 0, bestFloor = 1, upgrades = {} }
+	local data: Data = { credits = 0, bestFloor = 1, upgrades = {}, xp = 0, runs = 0, deathStreak = 0, brightness = 0 }
 	local ds = getStore()
 	if ds then
 		local ok, result = pcall(function()
@@ -78,6 +99,10 @@ function Profile.load(player: Player)
 					data.upgrades[id] = tonumber(lvl) or 0
 				end
 			end
+			data.xp = tonumber(result.xp) or 0
+			data.runs = tonumber(result.runs) or 0
+			data.deathStreak = tonumber(result.deathStreak) or 0
+			data.brightness = math.clamp(tonumber(result.brightness) or 0, -2, 2)
 		elseif not ok then
 			available = false
 			warn("[Profile] Lecture impossible, progression en mémoire uniquement :", result)
@@ -148,6 +173,10 @@ function Profile.buy(player: Player, id: any): (boolean, string)
 	if not cost then
 		return false, `{def.name} est déjà au maximum.`
 	end
+	local need = Upgrades.unlockLevel(def, lvl + 1)
+	if ((player:GetAttribute("AccountLevel") :: number?) or 1) < need then
+		return false, `Niveau de récupérateur {need} requis.`
+	end
 	local credits = player:GetAttribute("Credits") or 0
 	if credits < cost then
 		return false, `Il te manque {cost - credits} cr.`
@@ -159,7 +188,29 @@ function Profile.buy(player: Player, id: any): (boolean, string)
 	return true, `{def.name} niveau {lvl + 1} !`
 end
 
+-- Fin de partie d'un joueur : XP gagnée (même en cas d'échec), nombre de parties et
+-- série de morts (difficulté douce cachée). Renvoie le niveau avant et après.
+function Profile.addRun(player: Player, xpGained: number, died: boolean): (number, number)
+	local xp = (player:GetAttribute("Xp") :: number?) or 0
+	local before = Progression.level(xp)
+	xp += math.max(0, math.floor(xpGained))
+	local after = Progression.level(xp)
+	player:SetAttribute("Xp", xp)
+	player:SetAttribute("AccountLevel", after)
+	player:SetAttribute("Runs", ((player:GetAttribute("Runs") :: number?) or 0) + 1)
+	player:SetAttribute("DeathStreak", if died then ((player:GetAttribute("DeathStreak") :: number?) or 0) + 1 else 0)
+	Profile.markDirty(player)
+	return before, after
+end
+
 function Profile.init()
+	-- Options du joueur (réglage de luminosité), gardées avec son profil
+	Net.get(Net.Names.SetOption).OnServerEvent:Connect(function(player, name, value)
+		if name == "brightness" and typeof(value) == "number" and value == value then
+			player:SetAttribute("OptBrightness", math.clamp(math.floor(value + 0.5), -2, 2))
+			Profile.markDirty(player)
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		Profile.save(player)
 		loaded[player] = nil
@@ -190,6 +241,12 @@ function Profile.start()
 		end
 		if player:GetAttribute("BestFloor") == nil then
 			player:SetAttribute("BestFloor", 1)
+		end
+		if player:GetAttribute("AccountLevel") == nil then
+			player:SetAttribute("Xp", 0)
+			player:SetAttribute("AccountLevel", 1)
+			player:SetAttribute("Runs", 0)
+			player:SetAttribute("DeathStreak", 0)
 		end
 		task.spawn(Profile.load, player)
 	end

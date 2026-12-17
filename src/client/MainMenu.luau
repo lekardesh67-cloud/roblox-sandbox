@@ -227,10 +227,8 @@ function MainMenu.start()
 	local vistaTo = if vista then vista:GetAttribute("LookAt") :: Vector3? else nil
 	camera.CameraType = Enum.CameraType.Scriptable
 	setGameGuis(false)
-	-- Exposition relevée le temps du menu (changement local, rendu à « Commencer »)
-	local Lighting = game:GetService("Lighting")
-	local baseExposure = Lighting.ExposureCompensation
-	Lighting.ExposureCompensation = baseExposure + 1.3
+	-- Exposition relevée le temps du menu : Ambience s'en charge (attribut local MenuLift)
+	player:SetAttribute("MenuLift", true)
 	local angle = math.rad(150)
 	local open = true
 	local begin: () -> ()
@@ -267,7 +265,7 @@ function MainMenu.start()
 		open = false
 		Audio.play("UIClick")
 		orbit:Disconnect()
-		TweenService:Create(Lighting, TweenInfo.new(0.6), { ExposureCompensation = baseExposure }):Play()
+		player:SetAttribute("MenuLift", false)
 		freezeCharacter(false)
 		camera.CameraType = Enum.CameraType.Custom
 		local char = player.Character

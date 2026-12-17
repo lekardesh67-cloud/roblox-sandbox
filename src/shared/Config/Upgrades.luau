@@ -9,6 +9,7 @@ export type UpgradeDef = {
 	unit: string,
 	effect: number,
 	costs: { number }, -- coût du niveau 1, 2, 3...
+	unlock: { number }?, -- niveau de récupérateur (compte) requis pour chaque niveau
 	comingSoon: boolean?,
 }
 
@@ -22,6 +23,7 @@ Upgrades.List = {
 		unit = "place",
 		effect = 1,
 		costs = { 120, 300, 650 },
+		unlock = { 1, 3, 5 },
 	},
 	{
 		id = "oxygen",
@@ -30,6 +32,7 @@ Upgrades.List = {
 		unit = "s d'air",
 		effect = 4,
 		costs = { 100, 250, 550 },
+		unlock = { 1, 2, 4 },
 	},
 	{
 		id = "fins",
@@ -38,6 +41,7 @@ Upgrades.List = {
 		unit = "vitesse dans l'eau",
 		effect = 2,
 		costs = { 150, 400 },
+		unlock = { 2, 4 },
 	},
 	{
 		id = "sprint",
@@ -46,6 +50,7 @@ Upgrades.List = {
 		unit = "s de sprint",
 		effect = 1.5,
 		costs = { 200, 450, 900 },
+		unlock = { 2, 4, 6 },
 	},
 	{
 		id = "lure",
@@ -54,8 +59,15 @@ Upgrades.List = {
 		unit = "canard au départ",
 		effect = 1,
 		costs = { 150, 400 },
+		unlock = { 1, 3 },
 	},
 } :: { UpgradeDef }
+
+-- Niveau de récupérateur requis pour acheter le niveau lvl d'une amélioration
+function Upgrades.unlockLevel(def: UpgradeDef, lvl: number): number
+	local u = def.unlock
+	return if u then (u[lvl] or u[#u]) else 1
+end
 
 function Upgrades.get(id: string): UpgradeDef?
 	for _, def in Upgrades.List do

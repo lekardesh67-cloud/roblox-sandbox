@@ -458,8 +458,20 @@ function Corridor.build(ctx: Modules.Ctx, opts: Opts?)
 			nearBarricade = true
 		end
 	end
+	-- Nuit lisible : le chemin principal est guidé par la lumière (applique qui grésille aux
+	-- croisements, blocs de secours ailleurs) ; les couloirs de côté restent presque noirs.
+	local guide = ctx.guide
+	local junction = arms >= 3 or (open and next(corners) ~= nil)
 	local roll = rng:NextNumber()
-	local lightKind = if nearBarricade then "emergency" elseif roll < 0.5 then "sconce" elseif roll < 0.72 then "emergency" else "none"
+	local lightKind
+	if nearBarricade then
+		lightKind = "emergency"
+	elseif guide then
+		lightKind = if junction then "sconce" elseif roll < 0.6 then "emergency" else "none"
+	else
+		lightKind = if roll < 0.2 then "sconce" elseif roll < 0.3 then "emergency" else "none"
+	end
+	local forceFlicker = guide ~= nil and junction
 	if lightKind == "sconce" then
 		-- applique du réseau : la coupure de l'étage décide si elle s'allume (HotelBuilder.powerCut)
 		local cf = claim(1.2, 3)
@@ -471,7 +483,7 @@ function Corridor.build(ctx: Modules.Ctx, opts: Opts?)
 			shade:SetAttribute("Floor", floorIndex)
 			local l = Geo.light(shade, theme.light:Lerp(Color3.fromRGB(170, 190, 230), 0.6), 0.4, 15)
 			l.Shadows = true
-			if rng:NextNumber() < 0.3 then
+			if forceFlicker or rng:NextNumber() < 0.3 then
 				shade:AddTag("Flicker")
 			end
 		end
@@ -494,6 +506,83 @@ function Corridor.build(ctx: Modules.Ctx, opts: Opts?)
 			local lamp = put("EmergencyLamp", Vector3.new(0.9, 0.16, 0.2), at(cf, 0, 10.35, 0.2), props(Color3.fromRGB(58, 64, 74), Enum.Material.Glass, false, { Transparency = 0.2 }))
 			local l = Geo.light(lamp, Color3.fromRGB(150, 175, 225), 0.4, 13)
 			l.Shadows = true
+		end
+	end
+
+	---------------------------------------------------------------------------
+	-- 3 bis) Balisage du chemin principal, en matériau lumineux (aucune vraie lumière) :
+	-- bandes phosphorescentes au sol, chevrons vers l'escalier, flèche peinte au mur,
+	-- veilleuse verte au ras du sol.
+	---------------------------------------------------------------------------
+	if guide then
+		local SIDE = { N = Vector3.new(0, 0, 1), S = Vector3.new(0, 0, -1), E = Vector3.new(1, 0, 0), W = Vector3.new(-1, 0, 0) }
+		local PHOSPHOR = Color3.fromRGB(62, 150, 104)
+		local CHEVRON = Color3.fromRGB(96, 214, 146)
+		local cen = Vector3.new(x0 + CELL / 2, y + 0.1, z0 + CELL / 2)
+		local glowProps = function(color: Color3, transp: number): { [string]: any }
+			return props(color, Enum.Material.Neon, false, { Transparency = transp, CastShadow = false, CanQuery = false, CanTouch = false })
+		end
+		-- bandes en pointillés le long d'une jambe du trajet (du centre vers un bord)
+		local function dashes(dir: Vector3, from: number, to: number)
+			local lat = Vector3.new(-dir.Z, 0, dir.X)
+			local t = from
+			while t + 1.4 <= to do
+				for _, off in { -3.3, 3.3 } do
+					local p = cen + dir * (t + 0.7) + lat * off
+					put("GlowStrip", Vector3.new(0.16, 0.02, 1.4), CFrame.lookAt(p, p + dir), glowProps(PHOSPHOR, 0.3))
+				end
+				t += 2.2
+			end
+		end
+		local toward = if guide.toward then SIDE[guide.toward] else nil
+		local from = if guide.from then SIDE[guide.from] else nil
+		if toward and from and toward:Dot(from) < -0.5 then
+			dashes(toward, -CELL / 2, CELL / 2) -- tout droit : une seule bande continue
+		else
+			for _, d in { toward, from } do
+				if d then
+					dashes(d, 3.6, CELL / 2)
+				end
+			end
+		end
+		-- chevrons peints au centre, pointés vers l'escalier
+		if toward and not (collapsed and holeRect) then
+			for k = 0, 1 do
+				local tip = cen + toward * (0.4 + k * 1.3)
+				local lat = Vector3.new(-toward.Z, 0, toward.X)
+				for _, sgn in { -1, 1 } do
+					local mid = tip - toward * 0.55 + lat * sgn * 0.55
+					local cf = CFrame.lookAt(mid, mid + (tip - (tip - toward * 1.1 + lat * sgn * 1.1)))
+					put("GlowChevron", Vector3.new(0.22, 0.02, 1.5), cf, glowProps(CHEVRON, 0.15))
+				end
+			end
+		end
+		-- flèche « ESCALIER » peinte en peinture luminescente sur un mur latéral
+		if toward and not open then
+			for _ = 1, 3 do
+				local cf = claim(3.4, 3.6)
+				if not cf then
+					break
+				end
+				local right = -cf.RightVector -- droite de celui qui regarde le mur
+				local dot = toward:Dot(right)
+				if math.abs(dot) > 0.5 then
+					local plate = Geo.plate(lv, "StairArrowPaint", at(cf, 0, 5.2, 0.12).Position, cf.LookVector, Vector2.new(3.2, 0.75), if dot > 0 then "ESCALIER  →" else "←  ESCALIER", Color3.fromRGB(110, 225, 160))
+					plate.Transparency = 1
+					plate.CastShadow = false
+					local gui = plate:FindFirstChildOfClass("SurfaceGui")
+					if gui then
+						gui.Brightness = 1.1
+					end
+					break
+				end
+			end
+		end
+		-- veilleuse de secours au ras du sol
+		local cfv = claim(0.8, 2)
+		if cfv then
+			put("PilotLightBox", Vector3.new(0.6, 0.32, 0.12), at(cfv, 0, 1.0, 0.06), props(Color3.fromRGB(70, 72, 70), SMOOTH))
+			put("PilotLight", Vector3.new(0.44, 0.16, 0.04), at(cfv, 0, 1.0, 0.13), glowProps(Color3.fromRGB(120, 255, 170), 0.1))
 		end
 	end
 

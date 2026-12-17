@@ -25,7 +25,7 @@ export type FloorDef = {
 	debris: boolean?,
 	center: ("hall" | "mezzanine" | "spa" | "ruins" | "ballroom")?, -- cœur d'étage (zone centrale)
 	locks: { string }?, -- verrous possibles pour monter : "key", "fuse", "rubble" (tirés au hasard)
-	grade: { tint: Color3, brightness: number, saturation: number, contrast: number?, fog: number? }?, -- étalonnage client sur cet étage (fog : densité du brouillard intérieur)
+	grade: { tint: Color3, brightness: number, saturation: number, contrast: number?, fog: number?, ambient: Color3?, exposure: number? }?, -- étalonnage client sur cet étage (fog : brouillard intérieur ; ambient, exposure : clair de lune, nuit lisible)
 	lockedDoors: number,
 	roomMix: { { any } }?, -- pièces de l'étage : { libellé, poids, maximum par étage }
 	theme: Theme?,
@@ -39,8 +39,8 @@ local Floors: { FloorDef } = {
 		name = "Réception",
 		rooms = true,
 		center = "hall",
-		locks = { "key", "fuse" },
-		grade = { tint = Color3.fromRGB(255, 228, 195), brightness = -0.02, saturation = -0.25, contrast = 0.12, fog = 0.42 },
+		locks = { "key" }, -- toujours facile : la clé est posée près du chemin (Objectives)
+		grade = { tint = Color3.fromRGB(255, 228, 195), brightness = 0, saturation = -0.25, contrast = 0.12, fog = 0.4, ambient = Color3.fromRGB(46, 52, 68), exposure = 0.4 },
 		stairsUp = { "cE", "cN" },
 		lockedDoors = 2,
 		-- Étage de service : cuisine, buanderie, réserves ; quelques chambres du personnel
@@ -63,7 +63,7 @@ local Floors: { FloorDef } = {
 		rooms = true,
 		center = "mezzanine",
 		locks = { "key", "fuse", "rubble" },
-		grade = { tint = Color3.fromRGB(205, 210, 232), brightness = -0.07, saturation = -0.35, contrast = 0.18, fog = 0.5 },
+		grade = { tint = Color3.fromRGB(205, 210, 232), brightness = -0.03, saturation = -0.35, contrast = 0.18, fog = 0.46, ambient = Color3.fromRGB(40, 45, 60), exposure = 0.32 },
 		stairsUp = { "cW", "cS" },
 		bridge = true,
 		lockedDoors = 3,
@@ -86,7 +86,7 @@ local Floors: { FloorDef } = {
 		rooms = true,
 		center = "spa",
 		locks = { "key", "fuse" },
-		grade = { tint = Color3.fromRGB(185, 245, 240), brightness = -0.02, saturation = -0.2, contrast = 0.14, fog = 0.48 },
+		grade = { tint = Color3.fromRGB(185, 245, 240), brightness = -0.02, saturation = -0.2, contrast = 0.14, fog = 0.48, ambient = Color3.fromRGB(31, 35, 48), exposure = 0.22 },
 		stairsUp = { "cE" },
 		exit = "mid",
 		commitWarning = true,
@@ -111,7 +111,7 @@ local Floors: { FloorDef } = {
 		rooms = true,
 		center = "ruins",
 		locks = { "fuse", "key", "rubble" },
-		grade = { tint = Color3.fromRGB(255, 175, 165), brightness = -0.05, saturation = -0.4, contrast = 0.25, fog = 0.55 },
+		grade = { tint = Color3.fromRGB(255, 175, 165), brightness = -0.05, saturation = -0.4, contrast = 0.25, fog = 0.55, ambient = Color3.fromRGB(23, 26, 37), exposure = 0.12 },
 		stairsUp = { "cN", "cW" },
 		debris = true,
 		lockedDoors = 4,
@@ -134,7 +134,7 @@ local Floors: { FloorDef } = {
 		rooms = true,
 		center = "ballroom",
 		locks = { "key", "rubble" },
-		grade = { tint = Color3.fromRGB(255, 220, 170), brightness = -0.02, saturation = -0.12, contrast = 0.16, fog = 0.44 },
+		grade = { tint = Color3.fromRGB(255, 220, 170), brightness = -0.02, saturation = -0.12, contrast = 0.16, fog = 0.5, ambient = Color3.fromRGB(18, 20, 30), exposure = 0.06 },
 		stairsUp = { "cE", "cS" },
 		lockedDoors = 3,
 		roomMix = { { "Suite", 6, 99 }, { "Chambre", 2, 99 }, { "Lingerie", 1, 1 } },

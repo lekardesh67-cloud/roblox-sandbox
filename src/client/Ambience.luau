@@ -413,11 +413,14 @@ local function startLoot()
 			a.Position = Vector3.new(0, 0.6, 0)
 			local e = Instance.new("ParticleEmitter")
 			e.Texture = SPARKLE
-			e.Rate = 0.8
+			-- petit reflet intermittent, visible même dans le noir complet (non éclairé)
+			e.Rate = 0.7
 			e.Lifetime = NumberRange.new(0.35, 0.5)
 			e.Speed = NumberRange.new(0)
-			e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.4, 0.7), NumberSequenceKeypoint.new(1, 0) })
+			e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.4, 0.95), NumberSequenceKeypoint.new(1, 0) })
 			e.LightEmission = 1
+			e.LightInfluence = 0
+			e.Brightness = 1.6
 			e.Color = ColorSequence.new(Color3.fromRGB(255, 250, 230))
 			e.Parent = a
 			a.Parent = inst
@@ -502,6 +505,11 @@ function Ambience.start()
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
 	local baseDensity = if atmo then atmo.Density else 0.4
 	local fogTarget = baseDensity
+	-- Nuit lisible : un clair de lune bleuté très faible (Lighting.Ambient) laisse deviner
+	-- murs, portes et couloirs ; plus généreux aux étages 1 et 2, il s'éteint en montant.
+	-- Le réglage « Luminosité » des options (-2 à +2, 0 = notre ambiance) le module.
+	local baseAmbient = Lighting.Ambient
+	local baseExposure = Lighting.ExposureCompensation
 	local function applyGrade()
 		local def = if inRun() then Floors[currentFloor()] else nil
 		local g = def and def.grade
@@ -512,7 +520,16 @@ function Ambience.start()
 			Contrast = if g then (g.contrast or 0) else 0,
 		}):Play()
 		fogTarget = if g and g.fog then g.fog else baseDensity
+		local opt = math.clamp((player:GetAttribute("OptBrightness") :: number?) or 0, -2, 2)
+		local amb = if g and g.ambient then g.ambient else baseAmbient
+		local k = 1 + 0.4 * opt
+		TweenService:Create(Lighting, TweenInfo.new(1.5), {
+			Ambient = Color3.new(math.min(1, amb.R * k), math.min(1, amb.G * k), math.min(1, amb.B * k)),
+			ExposureCompensation = (if g and g.exposure then g.exposure else baseExposure) + 0.2 * opt + (if player:GetAttribute("MenuLift") then 1.3 else 0),
+		}):Play()
 	end
+	player:GetAttributeChangedSignal("OptBrightness"):Connect(applyGrade)
+	player:GetAttributeChangedSignal("MenuLift"):Connect(applyGrade)
 	local function applyCamera()
 		-- Caméra rapprochée dans l'hôtel (on voit moins, on entend plus), libre au camp.
 		if inRun() then

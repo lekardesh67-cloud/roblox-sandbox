@@ -313,6 +313,14 @@ local function buildStairs(parent: Instance, stair: any, i: number, theme)
 	end
 	local out = -f.dirIn
 	Geo.plate(parent, "StairsSign", f.toWorld(f.W / 2, -0.65, y + 12), out, Vector2.new(10, 1.4), text, color)
+	-- Lueur froide qui descend de la cage d'escalier : visible du palier, elle attire vers la montée
+	local glow = Geo.part(parent, "StairGlow", Vector3.new(0.4, 0.2, 0.4), CFrame.new(f.toWorld(f.W / 2, back - landing / 2, yMid + 3.5)), {
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+	})
+	Geo.light(glow, Color3.fromRGB(165, 185, 230), 1.8, 20)
 	-- Grille de sécurité (Objectives décide à chaque partie si elle est fermée)
 	local gateH = LINTEL
 	local fusePos, fuseLook = fusePlacement(stair, y)
@@ -623,6 +631,43 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 	local cellLinks = linksByCell(pf)
 	local openVerts, openCorners = openVertices(pf, cellLinks)
 
+	-- Chemin principal : pour chaque case, le côté qui mène vers l'escalier (module suivant
+	-- du chemin) et celui d'où l'on vient. Sert au balisage lumineux des couloirs.
+	local guide: { [number]: { toward: string?, from: string? } } = {}
+	do
+		local DIRS = { N = { 0, 1 }, S = { 0, -1 }, E = { 1, 0 }, W = { -1, 0 } }
+		local mp = pf.mainPath or {}
+		local function center(mm: any): (number, number)
+			return mm.x0 + mm.w / 2, mm.z0 + mm.h / 2
+		end
+		for k, id in mp do
+			local m = pf.modules[id]
+			local nextM = if mp[k + 1] then pf.modules[mp[k + 1]] else nil
+			local prevM = if mp[k - 1] then pf.modules[mp[k - 1]] else nil
+			for cx = m.x0, m.x0 + m.w - 1 do
+				for cz = m.z0, m.z0 + m.h - 1 do
+					local g: { toward: string?, from: string? } = {}
+					local links = cellLinks[key(cx, cz)] or {}
+					for side, d in DIRS do
+						local nid = pf.grid[key(cx + d[1], cz + d[2])]
+						if nextM and nid == nextM.id and links[side] then
+							g.toward = side
+						elseif prevM and nid == prevM.id and links[side] then
+							g.from = side
+						end
+					end
+					-- case intérieure d'un grand palier : direction dominante vers le module suivant
+					if not g.toward and nextM then
+						local nx, nz = center(nextM)
+						local dx, dz = nx - (cx + 0.5), nz - (cz + 0.5)
+						g.toward = if math.abs(dx) > math.abs(dz) then (if dx > 0 then "E" else "W") else (if dz > 0 then "N" else "S")
+					end
+					guide[key(cx, cz)] = g
+				end
+			end
+		end
+	end
+
 	local spotCount = 0
 	local function makeCtx(m: any, cx: number, cz: number): Modules.Ctx
 		local facade = {}
@@ -651,6 +696,7 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 			corners = openCorners[key(cx, cz)] or {},
 			inner = inner,
 			near = near,
+			guide = if m.main then guide[key(cx, cz)] else nil,
 			facade = facade,
 			module = m,
 			spot = function(pos: Vector3, roomKind: string?)

@@ -79,8 +79,8 @@ function Flashlight.start()
 
 	beam = Instance.new("SpotLight")
 	beam.Face = Enum.NormalId.Front
-	beam.Angle = 58
-	beam.Range = 40
+	beam.Angle = 66 -- nuit lisible : faisceau un peu plus large et plus long
+	beam.Range = 48
 	beam.Brightness = BEAM_BRIGHTNESS
 	beam.Color = Color3.fromRGB(255, 238, 210)
 	beam.Shadows = true
@@ -90,7 +90,7 @@ function Flashlight.start()
 	hotspot = Instance.new("SpotLight")
 	hotspot.Face = Enum.NormalId.Front
 	hotspot.Angle = 22
-	hotspot.Range = 55
+	hotspot.Range = 62
 	hotspot.Brightness = HOT_BRIGHTNESS
 	hotspot.Color = Color3.fromRGB(255, 245, 225)
 	hotspot.Shadows = false
@@ -98,8 +98,8 @@ function Flashlight.start()
 	hotspot.Parent = rig
 
 	fill = Instance.new("PointLight")
-	fill.Range = 7
-	fill.Brightness = 0.25
+	fill.Range = 13 -- halo faible autour du joueur
+	fill.Brightness = 0.32
 	fill.Color = Color3.fromRGB(200, 210, 230)
 	fill.Shadows = false
 	fill.Enabled = false

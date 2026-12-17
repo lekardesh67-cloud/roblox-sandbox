@@ -680,6 +680,58 @@ function Hud.start()
 	end
 	Net.get(Net.Names.OpenShop).OnClientEvent:Connect(openShop)
 
+	-- Options : réglage de luminosité (0 = notre ambiance), sauvegardé avec le profil
+	local optionRemote = Net.get(Net.Names.SetOption)
+	local BRIGHT_LABELS = { [-2] = "Très sombre", [-1] = "Sombre", [0] = "Normale (conseillée)", [1] = "Claire", [2] = "Très claire" }
+	local optionsOpen = false
+	local function openOptions()
+		if optionsOpen then
+			return
+		end
+		optionsOpen = true
+		local o = overlay(40)
+		local p = panel(o, 420, 230, 41)
+		text(p, { Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 24, Text = "OPTIONS", TextColor3 = ACCENT, ZIndex = 42 })
+		text(p, { Position = UDim2.fromOffset(0, 62), Size = UDim2.new(1, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Center, FontFace = BOLD, TextSize = 18, Text = "Luminosité", ZIndex = 42 })
+		local value = text(p, { Position = UDim2.fromOffset(70, 96), Size = UDim2.new(1, -140, 0, 44), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 18, ZIndex = 42 })
+		local function current(): number
+			return math.clamp((player:GetAttribute("OptBrightness") :: number?) or 0, -2, 2)
+		end
+		local function refresh()
+			value.Text = BRIGHT_LABELS[current()] or ""
+		end
+		local function step(d: number)
+			local v = math.clamp(current() + d, -2, 2)
+			player:SetAttribute("OptBrightness", v) -- effet immédiat ; le serveur confirme et sauvegarde
+			optionRemote:FireServer("brightness", v)
+			refresh()
+		end
+		button(p, "−", Color3.fromRGB(55, 58, 70), { Position = UDim2.fromOffset(20, 96), Size = UDim2.fromOffset(56, 44), TextSize = 28, ZIndex = 42 }).Activated:Connect(function()
+			step(-1)
+		end)
+		button(p, "+", Color3.fromRGB(55, 58, 70), { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 96), Size = UDim2.fromOffset(56, 44), TextSize = 28, ZIndex = 42 }).Activated:Connect(function()
+			step(1)
+		end)
+		refresh()
+		button(p, "Fermer", Color3.fromRGB(55, 58, 70), {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -16),
+			Size = UDim2.fromOffset(200, 40),
+			ZIndex = 42,
+		}).Activated:Connect(function()
+			o:Destroy()
+			optionsOpen = false
+		end)
+	end
+	local gear = button(canvas, "Options", Color3.fromRGB(30, 32, 40), {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 12),
+		Size = UDim2.fromOffset(92, 38),
+		TextSize = 15,
+		BackgroundTransparency = 0.3,
+	})
+	gear.Activated:Connect(openOptions)
+
 	-- Bilan de fin : les lignes apparaissent une à une, les crédits défilent.
 	local TITLES = {
 		extracted = { "EXTRAIT !", GOOD },
