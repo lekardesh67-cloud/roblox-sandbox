@@ -35,6 +35,9 @@ export type Ctx = {
 	x0: number, -- coin Sud-Ouest de la cellule (monde)
 	z0: number,
 	links: { [string]: string }, -- côté -> type de liaison (open, door, shortcut, wide)
+	corners: { [string]: boolean }?, -- coins ouverts (carrefour d'un seul tenant) : SW, SE, NW, NE
+	inner: { [string]: boolean }?, -- côtés intérieurs au module (cellule voisine du même module)
+	near: { [string]: string }?, -- côté -> type du module voisin relié
 	facade: { [string]: boolean },
 	module: any,
 	spot: (pos: Vector3, roomKind: string?) -> (),

@@ -18,6 +18,7 @@ local CenterRooms = require(script.Parent:WaitForChild("CenterRooms"))
 local FloorPlan = require(script.Parent:WaitForChild("FloorPlan"))
 local Modules = require(script.Parent:WaitForChild("HotelModules"))
 local RoomBarricaded = require(script.Parent:WaitForChild("RoomBarricaded"))
+local Corridor = require(script.Parent:WaitForChild("Corridor"))
 local Landmarks = require(script.Parent:WaitForChild("Landmarks"))
 
 local HotelBuilder = {}
@@ -107,6 +108,58 @@ local function linksByCell(pf: FloorPlan.Floor): { [number]: { [string]: string 
 		end
 	end
 	return cellLinks
+end
+
+
+-- Carrefours ouverts : sommet intérieur entouré de 4 cellules de circulation (couloir,
+-- palier, foyer) reliées entre elles par des passages ouverts. Sans traitement, les recoins
+-- des quatre couloirs y formaient un bloc carré de 2 × 2 au milieu du passage : on ouvre
+-- ces recoins (sols et murs) pour un vrai carrefour d'un seul tenant.
+-- Renvoie l'ensemble des sommets ouverts et, par cellule, les coins à ouvrir.
+local OPEN_KINDS = { Corridor = true, Palier = true, Foyer = true }
+local function openVertices(pf: FloorPlan.Floor, cellLinks: { [number]: { [string]: string } }): ({ [number]: boolean }, { [number]: { [string]: boolean } })
+	local verts: { [number]: boolean } = {}
+	local corners: { [number]: { [string]: boolean } } = {}
+	local function kindAt(x: number, z: number): string?
+		local id = pf.grid[key(x, z)]
+		return id and pf.modules[id] and pf.modules[id].kind
+	end
+	local function joined(x: number, z: number, side: string, nx: number, nz: number): boolean
+		if pf.grid[key(x, z)] == pf.grid[key(nx, nz)] then
+			return true
+		end
+		local kind = (cellLinks[key(x, z)] or {})[side]
+		return kind == "open" or kind == "wide"
+	end
+	for gx = 1, FloorPlan.COLS - 1 do
+		for gz = 1, FloorPlan.ROWS - 1 do
+			local cells = { { gx - 1, gz - 1, "NE" }, { gx, gz - 1, "NW" }, { gx - 1, gz, "SE" }, { gx, gz, "SW" } }
+			local ok, anyCorridor = true, false
+			for _, c in cells do
+				local k = kindAt(c[1] :: number, c[2] :: number)
+				if not k or not OPEN_KINDS[k] then
+					ok = false
+					break
+				end
+				anyCorridor = anyCorridor or k == "Corridor"
+			end
+			ok = ok
+				and anyCorridor
+				and joined(gx - 1, gz - 1, "E", gx, gz - 1)
+				and joined(gx - 1, gz, "E", gx, gz)
+				and joined(gx - 1, gz - 1, "N", gx - 1, gz)
+				and joined(gx, gz - 1, "N", gx, gz)
+			if ok then
+				verts[key(gx, gz)] = true
+				for _, c in cells do
+					local k = key(c[1] :: number, c[2] :: number)
+					corners[k] = corners[k] or {}
+					corners[k][c[3] :: string] = true
+				end
+			end
+		end
+	end
+	return verts, corners
 end
 
 -- Trou de la trémie de l'étage (coordonnées monde), le même que celui du module Shaft
@@ -568,12 +621,22 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 	end
 
 	local cellLinks = linksByCell(pf)
+	local openVerts, openCorners = openVertices(pf, cellLinks)
 
 	local spotCount = 0
 	local function makeCtx(m: any, cx: number, cz: number): Modules.Ctx
 		local facade = {}
 		for _, s in FloorPlan.facadeSides(cx, cz) do
 			facade[s] = true
+		end
+		local inner, near = {}, {}
+		for side, d in { N = { 0, 1 }, S = { 0, -1 }, E = { 1, 0 }, W = { -1, 0 } } do
+			local nid = pf.grid[key(cx + d[1], cz + d[2])]
+			if nid and nid == m.id then
+				inner[side] = true
+			elseif nid and (cellLinks[key(cx, cz)] or {})[side] then
+				near[side] = pf.modules[nid].kind
+			end
 		end
 		return {
 			level = level,
@@ -585,6 +648,9 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 			x0 = O.X + cx * CELL,
 			z0 = O.Z + cz * CELL,
 			links = cellLinks[key(cx, cz)] or {},
+			corners = openCorners[key(cx, cz)] or {},
+			inner = inner,
+			near = near,
 			facade = facade,
 			module = m,
 			spot = function(pos: Vector3, roomKind: string?)
@@ -603,11 +669,12 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 	-- Intérieur des modules
 	for _, m in pf.modules do
 		if m.kind == "Corridor" then
-			Modules.corridor(makeCtx(m, m.x0, m.z0))
+			local roll = rng:NextNumber()
+			Corridor.build(makeCtx(m, m.x0, m.z0), { variant = if roll < 0.14 then "collapsed" elseif roll < 0.28 then "flooded" else "normal" })
 		elseif m.kind == "Palier" or m.kind == "Foyer" then
 			for cx = m.x0, m.x0 + m.w - 1 do
 				for cz = m.z0, m.z0 + m.h - 1 do
-					Modules.openCell(makeCtx(m, cx, cz))
+					Corridor.build(makeCtx(m, cx, cz), { open = true })
 				end
 			end
 			if m.kind == "Foyer" then
@@ -662,12 +729,28 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 			Geo.box(level, "Lintel", Vector3.new(fixed - W_T / 2, y + LINTEL, a), Vector3.new(fixed + W_T / 2, top, b), upper)
 		end
 	end
-	local function processLine(axis: string, fixed: number, count: number, cellsOf: (number) -> (number, number))
+	local function processLine(axis: string, fixed: number, count: number, cellsOf: (number) -> (number, number), vertexAt: (number) -> number)
 		local runStart: number? = nil
 		local openings: { any } = {}
 		local slots: { any } = {}
 		local function flush(runEnd: number)
 			if runStart then
+				-- passages ouverts contigus (carrefour ouvert) : une seule ouverture, bornée au tronçon
+				table.sort(openings, function(p, q)
+					return p.a < q.a
+				end)
+				local merged: { any } = {}
+				for _, o in openings do
+					o.a = math.max(o.a, (runStart :: number) - 0.5)
+					o.b = math.min(o.b, runEnd + 0.5)
+					local last = merged[#merged]
+					if last and last.wide and o.wide and o.a <= last.b + 0.01 then
+						last.b = math.max(last.b, o.b)
+					else
+						table.insert(merged, o)
+					end
+				end
+				openings = merged
 				Geo.wall(level, axis, fixed, (runStart :: number) - 0.5, runEnd + 0.5, y, top, W_T, openings, upper, lower, 3.2)
 				for _, o in openings do
 					if o.landmark then
@@ -703,8 +786,17 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 						local pos = if axis == "X" then Vector3.new(c, y + B.DoorHeight + 2.6, fixed) else Vector3.new(fixed, y + B.DoorHeight + 2.6, c)
 						Geo.plate(level, "CenterSign", pos + out * 1.05, out, Vector2.new(8, 1.4), lmStyle.sign, lmStyle.signColor)
 					elseif l.kind == "open" then
-						table.insert(openings, { a = c - 4, b = c + 4, bottom = y, top = top })
-						table.insert(slots, { c = c, width = 8, link = l, index = e.index })
+						local o = { a = c - 4, b = c + 4, bottom = y, top = top, wide = true }
+						local v0, v1 = openVerts[vertexAt(k)], openVerts[vertexAt(k + 1)]
+						if v0 then
+							o.a = a - 0.6
+						end
+						if v1 then
+							o.b = a + CELL + 0.6
+						end
+						table.insert(openings, o)
+						-- au bord d'un carrefour ouvert, on contournerait la barricade : pas condamnable
+						table.insert(slots, { c = c, width = 8, link = l, index = e.index, nearOpen = v0 or v1 })
 					elseif l.kind == "door" or l.kind == "shortcut" then
 						table.insert(openings, { a = c - 2.5, b = c + 2.5, bottom = y, top = y + B.DoorHeight, door = true })
 						if l.kind == "door" then
@@ -735,7 +827,7 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 			local pos = if axis == "X" then Vector3.new(s.c, y + slotH / 2, fixed) else Vector3.new(fixed, y + slotH / 2, s.c)
 			Geo.marker(level, "DoorSlot", "DoorSlot", pos, {
 				Floor = i,
-				Lockable = not special,
+				Lockable = not special and not s.nearOpen,
 				Axis = axis,
 				Width = s.width,
 				Height = slotH, -- un passage ouvert monte jusqu'au plafond
@@ -746,11 +838,15 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 	for gx = 1, FloorPlan.COLS - 1 do
 		processLine("Z", O.X + gx * CELL, FloorPlan.ROWS, function(k)
 			return key(gx - 1, k), key(gx, k)
+		end, function(k)
+			return key(gx, k)
 		end)
 	end
 	for gz = 1, FloorPlan.ROWS - 1 do
 		processLine("X", O.Z + gz * CELL, FloorPlan.COLS, function(k)
 			return key(k, gz - 1), key(k, gz)
+		end, function(k)
+			return key(k, gz)
 		end)
 	end
 	buildFacadeLining(level, i, theme)
