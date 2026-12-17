@@ -181,6 +181,52 @@ function Ui.button(parent: Instance, label: string, color: Color3, props: { [str
 	return b
 end
 
+-- Panneau de fenêtre (taille en pixels) toujours entier à l'écran : sur un téléphone en
+-- paysage, l'échelle minimale de l'écran ne suffit pas, on réduit alors le panneau seul.
+-- baseScale : échelle voulue quand la place ne manque pas (1 par défaut).
+function Ui.fit(panel: GuiObject, baseScale: number?)
+	local s: UIScale = panel:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", {}, panel)
+	local margin = 16
+	local function update()
+		local gui = panel:FindFirstAncestorOfClass("ScreenGui")
+		if not gui then
+			return
+		end
+		-- Échelles des parents (cadre de l'écran) multipliées
+		local parentScale = 1
+		local a = panel.Parent
+		while a and a ~= gui do
+			local us = a:FindFirstChildOfClass("UIScale")
+			if us then
+				parentScale *= us.Scale
+			end
+			a = a.Parent
+		end
+		local w = panel.Size.X.Offset * parentScale
+		local h = panel.Size.Y.Offset * parentScale
+		local avail = gui.AbsoluteSize
+		local k = baseScale or 1
+		if w > 0 then
+			k = math.min(k, (avail.X - margin * 2) / w)
+		end
+		if h > 0 then
+			k = math.min(k, (avail.Y - margin * 2) / h)
+		end
+		s.Scale = math.max(k, 0.3)
+	end
+	local function later()
+		task.defer(update)
+	end
+	panel:GetPropertyChangedSignal("Size"):Connect(later)
+	panel.AncestryChanged:Connect(later)
+	local conn = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(later)
+	panel.Destroying:Connect(function()
+		conn:Disconnect()
+	end)
+	update()
+	later()
+end
+
 -- ScreenGui avec un cadre à l'échelle de l'écran (base 860 px de haut, comme le HUD)
 function Ui.screen(name: string, order: number): (ScreenGui, Frame, UIScale)
 	local player = Players.LocalPlayer

@@ -87,6 +87,7 @@ local function build(onClosed: (() -> ())?)
 	local panel = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(560, 640), BackgroundColor3 = Ui.PANEL, BackgroundTransparency = 0.05, ZIndex = 52 }, canvas)
 	Ui.corner(panel, 16)
 	Ui.stroke(panel, Ui.LINE, 1, 0.1)
+	Ui.fit(panel) -- entier à l'écran, même sur un téléphone en paysage
 	local header = Ui.text(panel, { Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 30), FontFace = Ui.HEAVY, TextSize = 26, TextColor3 = Ui.ACCENT, Text = "", ZIndex = 53 })
 	local sub = Ui.text(panel, { Position = UDim2.fromOffset(0, 48), Size = UDim2.new(1, 0, 0, 20), TextSize = 15, TextColor3 = Ui.DIM, Text = "Frotte la vase pour découvrir ta trouvaille", ZIndex = 53 })
 	local body = Ui.new("Frame", { Position = UDim2.fromOffset(0, 76), Size = UDim2.new(1, 0, 1, -76), BackgroundTransparency = 1, ZIndex = 53 }, panel)

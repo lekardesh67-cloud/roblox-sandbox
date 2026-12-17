@@ -565,7 +565,7 @@ function Hud.start()
 		}, parent)
 		corner(p, 14)
 		stroke(p, LINE, 1, 0.1)
-		new("UIScale", { Scale = scale.Scale }, p)
+		Ui.fit(p, scale.Scale) -- échelle de l'écran, réduite si le panneau ne tient pas (téléphone)
 		return p
 	end
 
@@ -623,18 +623,19 @@ function Hud.start()
 			return `<font color="#{style.color:ToHex()}"><b>{it.name}</b></font> ({it.value} cr)`
 		end
 		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local width = if touch then 700 else 620
+		local textWidth = if touch then -214 else -24
 		local b = new("Frame", {
 			Name = "FullBagBanner",
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.new(0.5, 0, 1, -18 - SLOT - 48),
-			Size = UDim2.fromOffset(if touch then 700 else 620, 66),
+			Size = UDim2.fromOffset(width, 66),
 			BackgroundColor3 = PANEL,
 			BackgroundTransparency = 0.12,
 		}, canvas)
 		corner(b, 12)
 		stroke(b, Color3.fromRGB(235, 150, 60), 1.5, 0.1)
-		local textWidth = if touch then -200 else -24
-		text(b, {
+		local question = text(b, {
 			Position = UDim2.fromOffset(14, 8),
 			Size = UDim2.new(1, textWidth, 0, 26),
 			RichText = true,
@@ -642,13 +643,24 @@ function Hud.start()
 			TextWrapped = true,
 			Text = `Sac plein : remplacer {colored(bag[cheapest])} par {colored(data.item)} ?`,
 		})
-		text(b, {
+		local hint = text(b, {
 			Position = UDim2.fromOffset(14, 36),
 			Size = UDim2.new(1, textWidth, 0, 18),
 			TextSize = 14,
 			TextColor3 = DIM,
 			Text = if touch then "Touche une case du sac pour lâcher un autre objet" else `E  remplacer   ·   1 à {math.min(count, #DROP_KEYS)}  lâcher un autre objet`,
 		})
+		-- Une ligne si la phrase tient, sinon le bandeau grandit d'une ligne (noms longs, téléphone)
+		local function fitLines()
+			-- TextBounds est en pixels d'écran (échelle comprise) : on compte les lignes
+			local k = question.AbsoluteSize.Y / math.max(question.Size.Y.Offset, 1)
+			local two = question.TextBounds.Y > question.TextSize * k * 1.5
+			b.Size = UDim2.fromOffset(width, if two then 88 else 66)
+			question.Size = UDim2.new(1, textWidth, 0, if two then 48 else 26)
+			hint.Position = UDim2.fromOffset(14, if two then 60 else 36)
+		end
+		question:GetPropertyChangedSignal("TextBounds"):Connect(fitLines)
+		fitLines()
 		local timer = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -4), Size = UDim2.new(1, -20, 0, 3), BackgroundColor3 = Color3.fromRGB(235, 150, 60), BorderSizePixel = 0 }, b)
 		corner(timer, 2)
 		bagBanner = b
