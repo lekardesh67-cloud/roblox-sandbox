@@ -33,7 +33,7 @@ local BOLD = Font.new(FAMILY, Enum.FontWeight.Bold)
 local HEAVY = Font.new(FAMILY, Enum.FontWeight.Heavy)
 
 -- Interfaces de jeu masquées pendant le menu
-local HIDDEN_GUIS = { "ExpeditionHud", "SurvivalHud" }
+local HIDDEN_GUIS = { "ExpeditionHud", "SurvivalHud", "CollectionHud" }
 
 local function new(className: string, props: { [string]: any }, parent: Instance?): any
 	local inst = Instance.new(className)
