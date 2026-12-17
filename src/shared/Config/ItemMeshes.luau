@@ -1,27 +1,28 @@
 --!strict
--- Modèles 3D texturés du butin (générés pour ce jeu et publiés sur le compte du créateur).
+-- Modèles 3D texturés du butin, générés pour ce jeu sur le compte principal du créateur
+-- (ceux de l'ancien compte, devenus inaccessibles, ont été régénérés en décembre 2026).
 -- size : plus grande dimension visée, en studs. Un objet absent d'ici garde son modèle
 -- construit en pièces (ItemModels). Remplacer un modèle = changer ses deux ids.
 
 export type MeshDef = { mesh: number, texture: number, size: number }
 
 local ItemMeshes: { [string]: MeshDef } = {
-	phone = { mesh = 115884189842260, texture = 71990857594884, size = 1.5 },
-	duck = { mesh = 117008630618670, texture = 94957634628596, size = 1.6 },
-	selfie_stick = { mesh = 82595696909182, texture = 102294058368233, size = 2 },
-	whoopee = { mesh = 133051776199227, texture = 106834025775723, size = 1.7 },
-	watch = { mesh = 129732055712062, texture = 108871861988631, size = 1.3 },
-	rgb_headset = { mesh = 74750586802787, texture = 80337503147981, size = 1.8 },
-	viral_plush = { mesh = 93459280444101, texture = 135824211258850, size = 1.8 },
-	jewel = { mesh = 136882389758345, texture = 114963143496853, size = 1.5 },
-	golden_toilet = { mesh = 103905820095129, texture = 78185813707165, size = 2.4 },
-	diamond_shades = { mesh = 133642621786314, texture = 93461888111292, size = 1.4 },
-	relic = { mesh = 80530823337515, texture = 95591286339592, size = 2 },
-	energy_can = { mesh = 107254297885479, texture = 133887158220693, size = 1.6 },
-	singing_fish = { mesh = 96758032813021, texture = 94167928987947, size = 1.9 },
-	fuse = { mesh = 106850651234518, texture = 120042682199568, size = 1.3 },
-	key = { mesh = 102308886787719, texture = 84452117326419, size = 1.5 },
-	battery = { mesh = 139627457377356, texture = 127652055192761, size = 1.5 },
+	phone = { mesh = 89518100455670, texture = 122536847411922, size = 1.5 },
+	duck = { mesh = 92708813737969, texture = 132719089777204, size = 1.6 },
+	selfie_stick = { mesh = 107280377219025, texture = 122386639061327, size = 2 },
+	whoopee = { mesh = 129783877929463, texture = 131702513855678, size = 1.7 },
+	watch = { mesh = 72389954613891, texture = 125785048618472, size = 1.3 },
+	rgb_headset = { mesh = 109764796238005, texture = 132376396021490, size = 1.8 },
+	viral_plush = { mesh = 86967897618507, texture = 126897137816800, size = 1.8 },
+	jewel = { mesh = 113609470974654, texture = 129832026644508, size = 1.5 },
+	golden_toilet = { mesh = 137967471221023, texture = 104763630180085, size = 2.4 },
+	diamond_shades = { mesh = 139555363790942, texture = 129281171721981, size = 1.4 },
+	relic = { mesh = 91949870158416, texture = 126211895573953, size = 2 },
+	energy_can = { mesh = 120360245275297, texture = 107421125477752, size = 1.6 },
+	singing_fish = { mesh = 134850461371730, texture = 129686773536158, size = 1.9 },
+	fuse = { mesh = 130533954990541, texture = 129978179716551, size = 1.3 },
+	key = { mesh = 110197110774114, texture = 113790400912594, size = 1.5 },
+	battery = { mesh = 125073728863489, texture = 131575353988424, size = 1.5 },
 }
 
 return ItemMeshes
