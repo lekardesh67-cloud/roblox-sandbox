@@ -649,6 +649,9 @@ function Hud.start()
 				elseif not cost then
 					buy.Text = "MAX"
 					buy.BackgroundColor3 = Color3.fromRGB(140, 110, 40)
+				elseif ((player:GetAttribute("AccountLevel") :: number?) or 1) < Upgrades.unlockLevel(def, lvl + 1) then
+					buy.Text = `Niv. {Upgrades.unlockLevel(def, lvl + 1)} requis`
+					buy.BackgroundColor3 = Color3.fromRGB(55, 58, 70)
 				else
 					buy.Text = `{cost} cr`
 					buy.BackgroundColor3 = if credits >= cost then Color3.fromRGB(40, 150, 80) else Color3.fromRGB(90, 52, 48)
@@ -660,7 +663,7 @@ function Hud.start()
 			table.insert(refreshers, refresh)
 		end
 		local function refreshAll()
-			wallet.Text = `Banque : {player:GetAttribute("Credits") or 0} cr   ·   Record : étage {player:GetAttribute("BestFloor") or 1}`
+			wallet.Text = `Récupérateur niv. {player:GetAttribute("AccountLevel") or 1}   ·   Banque : {player:GetAttribute("Credits") or 0} cr   ·   Record : étage {player:GetAttribute("BestFloor") or 1}`
 			for _, r in refreshers do
 				r()
 			end
@@ -742,7 +745,8 @@ function Hud.start()
 	}
 	Net.get(Net.Names.Summary).OnClientEvent:Connect(function(s)
 		local o = overlay(30)
-		local p = panel(o, 460, 330, 31)
+		local xp = s.xp
+		local p = panel(o, 480, if xp then 470 else 330, 31)
 		local t = TITLES[s.result] or { "FIN", TEXT }
 		text(p, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 40), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 34, Text = t[1], TextColor3 = t[2], ZIndex = 32 })
 		local big = text(p, { Position = UDim2.fromOffset(0, 78), Size = UDim2.new(1, 0, 0, 50), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 44, ZIndex = 32 })
@@ -750,7 +754,7 @@ function Hud.start()
 		if s.result == "extracted" then
 			table.insert(lines, `Sortie : {s.where}`)
 		else
-			table.insert(lines, "Le butin est resté dans l'hôtel")
+			table.insert(lines, "Le sac est resté dans l'hôtel… pas ton expérience")
 		end
 		table.insert(lines, `Étage atteint : {s.maxFloor}   ·   Record : {s.bestFloor}`)
 		table.insert(lines, `Banque : {s.credits} cr`)
@@ -759,6 +763,33 @@ function Hud.start()
 			local l = text(p, { Position = UDim2.fromOffset(0, 138 + (i - 1) * 28), Size = UDim2.new(1, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = DIM, Text = line, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 32 })
 			table.insert(labels, l)
 		end
+
+		-- Expérience de récupérateur : gagnée même en cas d'échec
+		local xpBlock: Frame? = nil
+		local xpTitle: TextLabel? = nil
+		local xpFill: Frame? = nil
+		local xpLevel: TextLabel? = nil
+		if xp then
+			local blk = new("Frame", { Position = UDim2.fromOffset(30, 228), Size = UDim2.new(1, -60, 0, 170), BackgroundColor3 = Color3.fromRGB(24, 26, 34), BackgroundTransparency = 1, ZIndex = 32 }, p)
+			corner(blk, 10)
+			xpBlock = blk
+			xpTitle = text(blk, { Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, 28), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 24, TextColor3 = Color3.fromRGB(120, 220, 255), Text = "+0 XP", ZIndex = 33 })
+			local detail = {}
+			for _, l in xp.lines do
+				if l[2] > 0 then
+					table.insert(detail, `{l[1]} +{l[2]}`)
+				end
+			end
+			text(blk, { Position = UDim2.fromOffset(12, 40), Size = UDim2.new(1, -24, 0, 54), TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, TextSize = 14, TextColor3 = DIM, Text = table.concat(detail, "   ·   "), ZIndex = 33 })
+			local track = new("Frame", { Position = UDim2.fromOffset(20, 104), Size = UDim2.new(1, -40, 0, 14), BackgroundColor3 = Color3.fromRGB(40, 44, 56), ZIndex = 33 }, blk)
+			corner(track, 7)
+			local before = if xp.levelUp then 0 else math.max(0, xp.into - xp.total)
+			local fill = new("Frame", { Size = UDim2.fromScale(math.clamp(before / xp.need, 0, 1), 1), BackgroundColor3 = Color3.fromRGB(120, 220, 255), ZIndex = 34 }, track)
+			corner(fill, 7)
+			xpFill = fill
+			xpLevel = text(blk, { Position = UDim2.fromOffset(0, 126), Size = UDim2.new(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Center, FontFace = BOLD, TextSize = 17, Text = `Récupérateur niv. {xp.levelBefore}`, ZIndex = 33 })
+		end
+
 		local cont = button(p, "Continuer", Color3.fromRGB(55, 58, 70), {
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.new(0.5, 0, 1, -18),
@@ -772,7 +803,7 @@ function Hud.start()
 			local target = if s.result == "extracted" then s.gained else s.lost
 			local sign = if s.result == "extracted" then "+" else "−"
 			big.TextColor3 = if s.result == "extracted" then ACCENT else DANGER
-			local steps = 24
+			local steps = if target > 0 then 24 else 0
 			for k = 1, steps do
 				if not big.Parent then
 					return
@@ -780,12 +811,43 @@ function Hud.start()
 				big.Text = `{sign}{math.floor(target * k / steps)} cr`
 				task.wait(0.03)
 			end
+			if target <= 0 then
+				big.Text = if s.result == "extracted" then "0 cr" else "Sac vide"
+				big.TextColor3 = DIM
+			end
 			if s.result == "extracted" and target > 0 then
 				Audio.play("Coins")
 			end
 			for _, l in labels do
 				TweenService:Create(l, TweenInfo.new(0.3), { TextTransparency = 0, TextStrokeTransparency = 0.75 }):Play()
 				task.wait(0.2)
+			end
+			if xp and xpBlock and xpTitle and xpFill and xpLevel then
+				TweenService:Create(xpBlock, TweenInfo.new(0.3), { BackgroundTransparency = 0 }):Play()
+				for k = 1, 20 do
+					if not xpTitle.Parent then
+						return
+					end
+					xpTitle.Text = `+{math.floor(xp.total * k / 20)} XP`
+					task.wait(0.03)
+				end
+				TweenService:Create(xpFill, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(math.clamp(xp.into / xp.need, 0, 1), 1) }):Play()
+				task.wait(0.8)
+				if xp.levelUp then
+					Audio.play("Coins", 1, 1.3)
+					local unlocked = false
+					for _, def in Upgrades.List do
+						for _, need in def.unlock or {} do
+							if need > xp.levelBefore and need <= xp.level then
+								unlocked = true
+							end
+						end
+					end
+					xpLevel.TextColor3 = ACCENT
+					xpLevel.Text = if unlocked then `NIVEAU {xp.level} !  Nouvelles améliorations au Comptoir` else `NIVEAU {xp.level} !`
+				else
+					xpLevel.Text = `Récupérateur niv. {xp.level}   ·   {xp.into} / {xp.need} XP`
+				end
 			end
 		end)
 	end)
@@ -838,7 +900,7 @@ function Hud.start()
 	-- Repères des objets d'objectif (clé, fusible, batterie) : seulement ceux de l'étage du
 	-- joueur ; visibles à travers les murs de près, puis de partout sur l'étage après un
 	-- moment passé à chercher (aide pour ne pas rester bloqué).
-	local HELP_AFTER = 40
+	local HELP_AFTER = 45 -- le repère n'apparaît qu'après ~45 s de recherche sur l'étage
 	local floorSince = os.clock()
 	player:GetAttributeChangedSignal("Floor"):Connect(function()
 		floorSince = os.clock()
@@ -854,8 +916,8 @@ function Hud.start()
 		for _, item in CollectionService:GetTagged("ObjectiveItem") do
 			local bb = item:FindFirstChild("Marker") :: BillboardGui?
 			if bb then
-				bb.Enabled = inRun and item:GetAttribute("Floor") == floor
-				bb.MaxDistance = if help then 1000 else 45
+				bb.Enabled = inRun and help and item:GetAttribute("Floor") == floor
+				bb.MaxDistance = 1000
 			end
 		end
 		-- Butin noyé : une lueur douce de sa couleur de rareté traverse l'eau trouble,
@@ -900,7 +962,7 @@ function Hud.start()
 			objectiveLine.TextColor3 = ACCENT
 		else
 			floorTitle.Text = if inGamePlace then "BATEAU DE RÉCUP" else "PORT DE RÉCUP & FILS"
-			objectiveLine.Text = `Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
+			objectiveLine.Text = `Récupérateur niv. {player:GetAttribute("AccountLevel") or 1}   ·   Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
 			objectiveLine.TextColor3 = DIM
 		end
 		goalCard.Visible = not inRun and not inGamePlace
@@ -968,7 +1030,7 @@ function Hud.start()
 		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		lampButton.Visible = inRun and touch
 		keyHint.Visible = inRun and not touch
-		keyHint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Y  lampe   ·   L3  sprint" else "F  lampe   ·   Maj  sprint"
+		keyHint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Y  lampe   ·   L3  sprint   ·   ↓  signaler" else "F  lampe   ·   Maj  sprint   ·   Q  signaler"
 
 		-- Oxygène
 		local o2 = (player:GetAttribute("Oxygen") :: number?) or 0
