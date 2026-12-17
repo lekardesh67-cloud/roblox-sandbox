@@ -9,7 +9,13 @@
       "Shared": {
         "$path": "src/shared",
         "PlaceRole": { "$path": "src/places/dev.luau" }
-      }
+      },
+      "StudioAssets": { "$path": "assets/replicated" }
+    },
+
+    "ServerStorage": {
+      "$ignoreUnknownInstances": true,
+      "StudioAssets": { "$path": "assets/server" }
     },
 
     "ServerScriptService": {

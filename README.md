@@ -44,6 +44,9 @@ src/
   client/  -> StarterPlayer.StarterPlayerScripts.Client (LocalScript, commun aux deux lieux)
   shared/  -> ReplicatedStorage.Shared              (Folder de ModuleScripts, commun)
   places/  -> ReplicatedStorage.Shared.PlaceRole    (un fichier par projet : lobby, game, dev)
+assets/                # modèles construits dans Studio, exportés en .rbxm (communs aux deux lieux)
+  replicated/ -> ReplicatedStorage.StudioAssets     (visibles par les clients : objets, interfaces, vignettes)
+  server/     -> ServerStorage.StudioAssets         (serveur seulement : décors, pièces, gabarits)
 ```
 
 Modules communs aux deux lieux : `Shared` (dont `Config`), `Profile` (même DataStore, lisible des deux côtés), `Travel` (téléportations), `Geo`, `ItemModels`, `Hub` (boutique), `World`, `Gear`, `Boats`.
@@ -182,11 +185,12 @@ Hors périmètre pour l'instant :
 
 ## Règles de cohabitation Rojo / Studio / MCP (important)
 
-Rojo ne synchronise que **dans un sens : fichiers → Studio**. Il ne gère que trois zones :
+Rojo ne synchronise que **dans un sens : fichiers → Studio**. Il gère trois zones de code, plus deux zones de modèles exportés depuis Studio (voir « Construit dans Studio ») :
 
 - `ServerScriptService.Server`
 - `StarterPlayer.StarterPlayerScripts.Client`
 - `ReplicatedStorage.Shared`
+- `ReplicatedStorage.StudioAssets` et `ServerStorage.StudioAssets` (fichiers `.rbxm` de `assets/`)
 
 Comportement vérifié par test le 14/12/2026 :
 
@@ -199,7 +203,7 @@ Comportement vérifié par test le 14/12/2026 :
 Précautions :
 
 1. **Le code des 3 zones se modifie uniquement dans les fichiers `src/`**, jamais dans Studio ni via MCP.
-2. **Tout ce qui est construit dans Studio va hors des 3 zones** (ex. `Workspace`, `StarterGui`, `ReplicatedStorage.Assets`, `ServerStorage`).
+2. **Tout ce qui est construit dans Studio se construit hors de ces zones** (ex. `Workspace`), **puis s'exporte en `.rbxm` dans `assets/`** : c'est le fichier qui fait foi. Ne jamais modifier directement un objet de `StudioAssets` dans Studio : Rojo l'écrase.
 3. `default.project.json` ne définit **aucune propriété** de service ni d'objet de la carte, et chaque service porte `$ignoreUnknownInstances: true` : Rojo ne touche pas à ce qu'il ne connaît pas. Ne pas ajouter `$properties` sur Workspace, Lighting, etc. sans en mesurer l'effet.
 4. **Toujours lire la fenêtre de confirmation Rojo avant « Accept »** : si elle annonce une suppression inattendue, cliquer sur **Abort**.
 5. Ne pas activer la synchro bidirectionnelle expérimentale (« Two-Way Sync ») du plugin.
@@ -209,8 +213,71 @@ Précautions :
 
 Le MCP Roblox Studio et Rojo passent par des canaux séparés (Rojo : HTTP sur `localhost:34872` ; MCP : son propre connecteur Studio) et fonctionnent en même temps sans conflit.
 
+## Construit dans Studio : export en .rbxm
+
+Règle du projet (voir `CLAUDE.md`) : tout ce qui est construit dans Studio (modèles, décors, interfaces, modèles du Creator Store, meshes générés) est exporté en `.rbxm` dans le dépôt. Rojo le synchronise dans **les trois projets** : le port, la partie et la place de test le reçoivent à l'identique.
+
+| Dossier du dépôt | Arrive dans Studio | Pour quoi |
+|---|---|---|
+| `assets/replicated/` | `ReplicatedStorage.StudioAssets` | Ce que les clients doivent voir ou cloner : objets, interfaces, vignettes |
+| `assets/server/` | `ServerStorage.StudioAssets` | Ce que seul le serveur place dans le monde : décors, pièces de l'hôtel, gabarits |
+
+Principes :
+- **Un fichier = un objet racine**, et le nom du fichier devient le nom de l'objet (`assets/server/Lustre.rbxm` → `ServerStorage.StudioAssets.Lustre`). Mettre de préférence un `Model` ou un `Folder` à la racine.
+- **Modèles du Creator Store : supprimer leurs scripts avant l'export.**
+- Le code s'en sert ainsi : `ServerStorage.StudioAssets:WaitForChild("Lustre"):Clone()`.
+- Un `.rbxm` est binaire : Git ne montre pas de différence lisible. Écrire un message de commit précis (quoi et pourquoi).
+
+### Exporter à la main (dans Studio)
+
+1. Construire l'objet dans le `Workspace`, puis le grouper en un seul `Model` (Ctrl+G) et le nommer.
+2. Dans l'Explorateur : clic droit sur l'objet → **Enregistrer dans un fichier…** (*Save to File…*).
+3. Choisir le format binaire **.rbxm** et l'enregistrer dans `assets/replicated/` ou `assets/server/` du dépôt.
+4. Rojo l'envoie dans `StudioAssets` en quelques secondes. La copie de travail du `Workspace` peut alors être supprimée.
+5. Commiter le fichier.
+
+Pour **modifier** un objet déjà exporté : glisser une copie de `StudioAssets` dans le `Workspace`, la modifier, puis l'exporter de nouveau **sous le même nom** (le fichier est remplacé).
+
+### Exporter via le MCP (Claude)
+
+Le MCP ne sait pas écrire de fichier, mais Studio sait sérialiser un objet au format `.rbxm`. Dans `execute_luau` :
+
+```lua
+local SS = game:GetService("SerializationService")
+local ES = game:GetService("EncodingService")
+local obj = workspace.MonModele
+return buffer.tostring(ES:Base64Encode(SS:SerializeInstancesAsync({ obj })))
+```
+
+Puis décoder le texte obtenu vers le fichier, en une seule écriture : Rojo signale un fichier « malformé » s'il le lit pendant qu'il s'écrit. Exemple en PowerShell, avec le texte placé dans `$b64` :
+
+```powershell
+[IO.File]::WriteAllBytes("$PWD\assets\server\MonModele.rbxm", [Convert]::FromBase64String($b64))
+```
+
+Méthode vérifiée le 17/12/2026 : elle produit un fichier que Rojo lit dans les trois projets.
+
+## Hors Git
+
+Ces réglages vivent sur Roblox (paramètres de l'expérience, sur le Creator Hub ou dans Studio) et ne peuvent pas être dans le dépôt. À refaire à la main si l'expérience est recréée, et à tenir à jour ici.
+
+| Réglage | Où | État au 17/12/2026 |
+|---|---|---|
+| Expérience et ses deux lieux (port, partie) | Creator Hub → Lieux | Pas encore créés : `LobbyPlaceId` et `GamePlaceId` valent `0` dans `src/shared/Config/Places.luau`, à renseigner une fois les lieux créés |
+| Lieu de départ | Creator Hub → Lieux | Doit être le port |
+| Nombre de joueurs par serveur | Paramètres de chaque lieu | Port : environ 20. Partie : 4 |
+| Accès de Studio aux services d'API (DataStores) | Paramètres de l'expérience → Sécurité | Désactivé : en Studio, la progression reste en mémoire |
+| Avatar (R15/R6, contrôleur de personnage) | Paramètres de l'expérience → Avatar | Par défaut. Le Character Controller Library est à choisir ici le jour où on l'adopte |
+| Nom, description, icône, miniatures, genre, appareils | Paramètres de l'expérience → Infos de base | À faire avant publication (téléphone en priorité) |
+| Questionnaire de maturité, confidentialité, publication | Creator Hub | Jamais sans l'accord de Cyrille |
+| Collaborateurs, permissions, Team Create | Paramètres de l'expérience → Permissions | — |
+| Fichiers téléversés (textures, sons, meshes générés) | Compte Roblox (Inventaire / Creator Store) | Seuls leurs identifiants `rbxassetid://` sont dans le code |
+| Produits et passes (Robux) | Creator Hub → Monétisation | Aucun dans le prototype |
+| Données des joueurs | DataStore `EWTL_Profiles_v1` | Hors dépôt par nature |
+| Terrain (s'il est utilisé un jour) | Dans la place | Le Terrain ne s'exporte pas en `.rbxm` : il reste sauvegardé avec la place |
+
 ## Git
 
 - Branche principale : `main`. Travailler sur des branches (`setup/...`, `feature/...`) puis fusionner.
-- `.gitignore` exclut les fichiers de place, les verrous Studio et `sourcemap.json`.
-- `.gitattributes` force les fins de ligne LF pour `.luau`, `.json`, `.toml`, `.md`.
+- `.gitignore` exclut les fichiers de place, les verrous Studio et `sourcemap.json`. Il exclut aussi les `.rbxm`/`.rbxmx`, **sauf ceux du dossier `assets/`**.
+- `.gitattributes` force les fins de ligne LF pour `.luau`, `.json`, `.toml`, `.md`, et marque les `.rbxm` comme binaires.
