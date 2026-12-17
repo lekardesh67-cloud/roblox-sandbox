@@ -20,6 +20,7 @@ local Places = require(Config:WaitForChild("Places"))
 local Net = require(Shared:WaitForChild("Net"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local Cleaning = {}
 
@@ -87,9 +88,10 @@ local function build(onClosed: (() -> ())?)
 	local panel = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(560, 640), BackgroundColor3 = Ui.PANEL, BackgroundTransparency = 0.05, ZIndex = 52 }, canvas)
 	Ui.corner(panel, 16)
 	Ui.stroke(panel, Ui.LINE, 1, 0.1)
+	Kit.panel(panel) -- style du kit : lagon cerclé de bois
 	Ui.fit(panel) -- entier à l'écran, même sur un téléphone en paysage
-	local header = Ui.text(panel, { Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 30), FontFace = Ui.HEAVY, TextSize = 26, TextColor3 = Ui.ACCENT, Text = "", ZIndex = 53 })
-	local sub = Ui.text(panel, { Position = UDim2.fromOffset(0, 48), Size = UDim2.new(1, 0, 0, 20), TextSize = 15, TextColor3 = Ui.DIM, Text = "Frotte la vase pour découvrir ta trouvaille", ZIndex = 53 })
+	local header = Kit.label(panel, { Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 34), FontFace = Kit.FONT, TextSize = 32, Text = "", ZIndex = 53 })
+	local sub = Kit.label(panel, { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 0, 20), TextSize = 15, TextColor3 = Kit.SOFT, Text = "Frotte la vase pour découvrir ta trouvaille", ZIndex = 53 })
 	local body = Ui.new("Frame", { Position = UDim2.fromOffset(0, 76), Size = UDim2.new(1, 0, 1, -76), BackgroundTransparency = 1, ZIndex = 53 }, panel)
 	local soldTotal = 0
 	local total = #queue
@@ -113,12 +115,12 @@ local function build(onClosed: (() -> ())?)
 		clear()
 		header.Text = "NETTOYAGE TERMINÉ"
 		sub.Text = "Tes trouvailles sont propres"
-		local big = Ui.text(body, { Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 70), FontFace = Ui.HEAVY, TextSize = 60, TextColor3 = Ui.ACCENT, Text = "+0 cr", ZIndex = 54 })
-		local soldLabel = Ui.text(body, { Position = UDim2.fromOffset(0, 134), Size = UDim2.new(1, 0, 0, 22), TextSize = 17, TextColor3 = Ui.DIM, Text = "gagnés en vendant", ZIndex = 54 })
+		local big = Kit.label(body, { Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 70), FontFace = Kit.FONT, TextSize = 60, TextColor3 = Kit.GOLD, Text = "+0 cr", ZIndex = 54 })
+		local soldLabel = Kit.label(body, { Position = UDim2.fromOffset(0, 134), Size = UDim2.new(1, 0, 0, 22), TextSize = 17, TextColor3 = Kit.SOFT, Text = "gagnés en vendant", ZIndex = 54 })
 		local xp = (player:GetAttribute("LastRunXp") :: number?) or 0
-		local xpLine = Ui.text(body, { Position = UDim2.fromOffset(0, 190), Size = UDim2.new(1, 0, 0, 34), FontFace = Ui.HEAVY, TextSize = 28, TextColor3 = Color3.fromRGB(120, 220, 255), Text = "", ZIndex = 54 })
-		local bank = Ui.text(body, { Position = UDim2.fromOffset(0, 240), Size = UDim2.new(1, 0, 0, 22), TextSize = 17, Text = "", ZIndex = 54 })
-		local done = Ui.button(body, "Super !", Color3.fromRGB(40, 150, 80), { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(220, 50), ZIndex = 54 })
+		local xpLine = Kit.label(body, { Position = UDim2.fromOffset(0, 190), Size = UDim2.new(1, 0, 0, 34), FontFace = Kit.FONT, TextSize = 28, TextColor3 = Color3.fromRGB(120, 220, 255), Text = "", ZIndex = 54 })
+		local bank = Kit.label(body, { Position = UDim2.fromOffset(0, 240), Size = UDim2.new(1, 0, 0, 22), TextSize = 17, Text = "", ZIndex = 54 })
+		local done = Kit.button(body, "SUPER !", Kit.GREEN, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(240, 62), ZIndex = 54 })
 		done.Activated:Connect(close)
 		task.spawn(function()
 			for k = 1, 30 do
@@ -158,7 +160,7 @@ local function build(onClosed: (() -> ())?)
 		end
 		if duplicate then
 			soldTotal += value
-			Ui.button(row, "Suivant", Ui.GREY, { Size = UDim2.fromScale(1, 1), ZIndex = 55 }).Activated:Connect(next)
+			Kit.button(row, "SUIVANT", Kit.DEEP, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(0, 280, 1, 0), ZIndex = 55 }).Activated:Connect(next)
 			return
 		end
 		Ui.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 10) }, row)
@@ -188,18 +190,18 @@ local function build(onClosed: (() -> ())?)
 			end
 			next()
 		end
-		local sell = Ui.button(row, `Vendre\n+{Ui.fmt(value)} cr`, Color3.fromRGB(40, 150, 80), { Size = UDim2.fromOffset(156, 64), TextSize = 17, ZIndex = 55 })
+		local sell = Kit.button(row, `VENDRE\n+{Ui.fmt(value)} cr`, Kit.GREEN, { Size = UDim2.fromOffset(156, 64), ZIndex = 55 })
 		sell.Activated:Connect(function()
 			pick("sell")
 		end)
-		local show = Ui.button(row, if free > 0 then `Exposer\n{free} place(s) au stand` else "Exposer\nstand plein", if free > 0 then Ui.BLUE else Ui.GREY, { Size = UDim2.fromOffset(156, 64), TextSize = 15, ZIndex = 55, AutoButtonColor = free > 0 })
+		local show = Kit.button(row, if free > 0 then `EXPOSER\n{free} libre(s)` else "EXPOSER\nstand plein", if free > 0 then Kit.ORANGE else Kit.GREY, { Size = UDim2.fromOffset(156, 64), ZIndex = 55, AutoButtonColor = free > 0 })
 		show.Activated:Connect(function()
 			if free > 0 then
 				pick("stand")
 			end
 		end)
 		local full = reserveN >= Collection.ReserveSize
-		local keep = Ui.button(row, `Réserve\n{reserveN}/{Collection.ReserveSize}`, if full then Ui.GREY else Color3.fromRGB(110, 84, 50), { Size = UDim2.fromOffset(156, 64), TextSize = 16, ZIndex = 55, AutoButtonColor = not full })
+		local keep = Kit.button(row, `RÉSERVE\n{reserveN}/{Collection.ReserveSize}`, if full then Kit.GREY else Color3.fromRGB(150, 110, 70), { Size = UDim2.fromOffset(156, 64), ZIndex = 55, AutoButtonColor = not full })
 		keep.Activated:Connect(function()
 			if not full then
 				pick("reserve")
@@ -258,7 +260,7 @@ local function build(onClosed: (() -> ())?)
 		end
 		local name = if def then def.name else e.id
 		local headline = if v == "gold" then `DORÉE !  ×{variant.value}` elseif v == "rainbow" then `ARC-EN-CIEL !  ×{variant.value}` else "PROPRE !"
-		local big = Ui.text(body, { Position = UDim2.fromOffset(0, 346), Size = UDim2.new(1, 0, 0, 40), FontFace = Ui.HEAVY, TextSize = if v == "normal" then 28 else 36, TextColor3 = if v == "gold" then Color3.fromRGB(255, 214, 90) elseif v == "rainbow" then Color3.fromRGB(255, 255, 255) else Ui.TEXT, Text = headline, ZIndex = 56 })
+		local big = Kit.label(body, { Position = UDim2.fromOffset(0, 346), Size = UDim2.new(1, 0, 0, 40), FontFace = Kit.FONT, TextSize = if v == "normal" then 28 else 36, TextColor3 = if v == "gold" then Color3.fromRGB(255, 214, 90) elseif v == "rainbow" then Color3.fromRGB(255, 255, 255) else Ui.TEXT, Text = headline, ZIndex = 56 })
 		if v == "rainbow" then
 			task.spawn(function()
 				while big.Parent do
@@ -274,6 +276,9 @@ local function build(onClosed: (() -> ())?)
 		if res.duplicate then
 			table.insert(lines, `Doublon : déjà dans ta collection, vendu automatiquement +{Ui.fmt(res.value)} cr`)
 		end
+		if res.protectedDup then
+			table.insert(lines, "🔒 Doublon d'un objet sous cadenas : pas de vente automatique, à toi de choisir.")
+		end
 		if res.seriesDone then
 			for _, s in Items.Series do
 				if s.id == res.seriesDone then
@@ -282,16 +287,16 @@ local function build(onClosed: (() -> ())?)
 				end
 			end
 		end
-		Ui.text(body, { Position = UDim2.fromOffset(20, 410), Size = UDim2.new(1, -40, 0, 64), TextWrapped = true, TextSize = 16, TextColor3 = Ui.GOOD, FontFace = Ui.BOLD, Text = table.concat(lines, "\n"), ZIndex = 56 })
+		Kit.label(body, { Position = UDim2.fromOffset(20, 410), Size = UDim2.new(1, -40, 0, 64), TextWrapped = true, TextSize = 19, TextColor3 = Kit.GOLD, FontFace = Kit.FONT, Text = table.concat(lines, "\n"), ZIndex = 56 })
 		if res.isNew or res.newVariant then
-			local badge = Ui.text(card, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -24, 0, 18), Size = UDim2.fromOffset(170, 40), Rotation = 12, BackgroundTransparency = 0, BackgroundColor3 = Ui.DANGER, FontFace = Ui.HEAVY, TextSize = if res.isNew then 24 else 16, Text = if res.isNew then "NOUVEAU !" else "NOUVELLE\nVARIANTE !", ZIndex = 60 })
+			local badge = Kit.label(card, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -24, 0, 18), Size = UDim2.fromOffset(170, 40), Rotation = 12, BackgroundTransparency = 0, BackgroundColor3 = Ui.DANGER, FontFace = Kit.FONT, TextSize = if res.isNew then 24 else 16, Text = if res.isNew then "NOUVEAU !" else "NOUVELLE\nVARIANTE !", ZIndex = 60 })
 			Ui.corner(badge, 8)
 			local bs = Ui.new("UIScale", { Scale = 0 }, badge)
 			task.delay(0.35, function()
 				TweenService:Create(bs, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 				Audio.play("Pickup", 0.8, 1.6)
 			end)
-			Ui.text(body, { Position = UDim2.fromOffset(0, 388), Size = UDim2.new(1, 0, 0, 20), TextSize = 14, TextColor3 = Ui.ACCENT, Text = "Ajouté au catalogue, pour toujours", ZIndex = 56 })
+			Kit.label(body, { Position = UDim2.fromOffset(0, 388), Size = UDim2.new(1, 0, 0, 20), TextSize = 14, TextColor3 = Kit.GOLD, Text = "Ajouté au catalogue, pour toujours", ZIndex = 56 })
 		end
 		choices(index, e, res.value, res.duplicate == true)
 	end
@@ -302,13 +307,13 @@ local function build(onClosed: (() -> ())?)
 		header.Text = `NETTOYAGE  ·  {index} / {total}`
 		sub.Text = "Frotte la vase pour découvrir ta trouvaille"
 		local style = Ui.rarity(e.id)
-		local card = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(300, 300), BackgroundColor3 = Ui.CARD, ZIndex = 54, ClipsDescendants = false }, body)
-		Ui.corner(card, 14)
-		Ui.stroke(card, style.color, 3, 0)
-		local rarityTag = Ui.text(card, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(150, 26), BackgroundTransparency = 0, BackgroundColor3 = style.color, FontFace = Ui.HEAVY, TextSize = 15, TextColor3 = Color3.fromRGB(20, 20, 24), TextStrokeTransparency = 1, Text = Ui.upper(style.label), ZIndex = 58 })
+		local card = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(300, 300), BackgroundColor3 = Color3.fromRGB(18, 42, 62), ZIndex = 54, ClipsDescendants = false }, body)
+		Ui.corner(card, 22)
+		Ui.stroke(card, style.color, 5, 0)
+		local rarityTag = Kit.label(card, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(150, 26), BackgroundTransparency = 0, BackgroundColor3 = style.color, FontFace = Kit.FONT, TextSize = 17, Text = Ui.upper(style.label), ZIndex = 58 })
 		Ui.corner(rarityTag, 6)
 		local view = Ui.new("Frame", { Position = UDim2.fromOffset(20, 40), Size = UDim2.new(1, -40, 1, -60), BackgroundTransparency = 1, ZIndex = 57 }, card)
-		local info = Ui.text(body, { Position = UDim2.fromOffset(0, 316), Size = UDim2.new(1, 0, 0, 24), TextSize = 18, FontFace = Ui.BOLD, Text = "", ZIndex = 56 })
+		local info = Kit.label(body, { Position = UDim2.fromOffset(0, 316), Size = UDim2.new(1, 0, 0, 24), TextSize = 18, FontFace = Kit.FONT, Text = "", ZIndex = 56 })
 		if e.c then
 			-- Déjà nettoyé (partie précédente interrompue) : directement au choix
 			local value = math.floor(e.b * Collection.variant(e.v or "normal").value + 0.5)
@@ -317,8 +322,8 @@ local function build(onClosed: (() -> ())?)
 		end
 		info.Text = `??? · {style.label} · couvert de vase`
 		local _, model = Ui.viewport(view, e.id, { mud = true, spin = true })
-		local scrub = Ui.button(body, "🧽  FROTTER", Color3.fromRGB(60, 140, 200), { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(280, 64), TextSize = 26, FontFace = Ui.HEAVY, ZIndex = 55 })
-		local progress = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 356), Size = UDim2.fromOffset(280, 12), BackgroundColor3 = Color3.fromRGB(40, 44, 56), ZIndex = 55 }, body)
+		local scrub = Kit.button(body, "🧽  FROTTER", Kit.ORANGE, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(280, 64), ZIndex = 55 })
+		local progress = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 356), Size = UDim2.fromOffset(280, 12), BackgroundColor3 = Kit.INK, ZIndex = 55 }, body)
 		Ui.corner(progress, 6)
 		local fill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(120, 210, 255), ZIndex = 56 }, progress)
 		Ui.corner(fill, 6)

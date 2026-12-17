@@ -265,6 +265,14 @@ Tout le décor du port est construit dans Studio : quai, pontons, place des 20 s
 - Les dimensions du port (`Config/Building`, `Port.rect`) et les abscisses des navettes (`Config/Tuning`, `Port.Berths`) doivent rester d'accord avec le modèle.
 - L'ambiance (coucher de soleil, sons, phare, fenêtres de l'hôtel) se règle dans `Config/PortMood`.
 
+### Le kit d'interface (`assets/replicated/UiKit.rbxm`)
+
+Style « simulateur » validé par Cyrille : formes épaisses et arrondies en relief, police Fredoka One, fonds bleu lagon, boutons d'action orange bouée, cadres en bois clair. Couleurs de rareté inchangées.
+- Les modèles sont construits dans Studio : `Button`, `Panel`, `Pill`, `ItemCard` (carte de la collection), `BagSlot` (case du sac et de la ceinture), `PortWindow` (fenêtre Collection, Réserve et Stand) et `HudButton`. La palette est dans les attributs du dossier (`Lagoon`, `Deep`, `Orange`, `Wood`, `Ink`). `src/client/Kit.luau` les clone et les remplit.
+- Les fonds sont des images 9-slice téléversées (panneau, bouton, cadre, case, pastille), générées par `tools/ui-kit/make-9slice.ps1`. Pour un nouveau téléversement, `tools/ui-kit/serve.ps1` les sert en local, car le MCP n'accepte que des adresses http.
+- `tools/ui-kit/build-kit.luau` reconstruit le kit de zéro, dans `ReplicatedStorage.UiKit_Build`. `tools/ui-kit/export-kit.luau` l'exporte en base64, avec la commande de décodage en tête de fichier.
+- **Ne pas poser de `UICorner` sur une image 9-slice** : il en abîme les coins. Pour un contour arrondi (sélection, marquage), utiliser un cadre transparent à part, avec son propre `UICorner` et son `UIStroke` (voir `SelectRing`).
+
 ## Hors Git
 
 Ces réglages vivent sur Roblox (paramètres de l'expérience, sur le Creator Hub ou dans Studio) et ne peuvent pas être dans le dépôt. À refaire à la main si l'expérience est recréée, et à tenir à jour ici.

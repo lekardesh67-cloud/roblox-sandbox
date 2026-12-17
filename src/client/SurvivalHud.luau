@@ -18,6 +18,7 @@ local Audio = require(script.Parent:WaitForChild("Audio"))
 local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Controls = require(script.Parent:WaitForChild("Controls"))
 local ToolsClient = require(script.Parent:WaitForChild("Tools"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local SurvivalHud = {}
 
@@ -36,8 +37,8 @@ local MEDIUM = Font.new(FAMILY, Enum.FontWeight.Medium)
 local BOLD = Font.new(FAMILY, Enum.FontWeight.Bold)
 local HEAVY = Font.new(FAMILY, Enum.FontWeight.Heavy)
 
-local SLOT, GAP = 64, 8 -- mêmes cases que le sac
-local BELT = 62
+local SLOT, GAP = 68, 8 -- mêmes cases que le sac
+local BELT = 64
 
 local KEYS = {
 	lure_duck = { key = "G", pad = "◀" },
@@ -85,12 +86,14 @@ function SurvivalHud.start()
 	local canvas = new("Frame", { Name = "Canvas", BackgroundTransparency = 1 }, gui)
 	local scale = new("UIScale", {}, canvas)
 	local function rescale()
-		scale.Scale = math.clamp(workspace.CurrentCamera.ViewportSize.Y / 860, 0.6, 1.3)
+		-- Écran tactile : base 600 px, comme le sac (Hud)
+		scale.Scale = math.clamp(workspace.CurrentCamera.ViewportSize.Y / (if Kit.touch() then 600 else 860), 0.6, 1.3)
 		-- la barre d'objets native (outils d'expédition) occupe le bas : on lui laisse la place
 		canvas.Size = UDim2.new(1 / scale.Scale, 0, 1 / scale.Scale, -ToolsClient.inset() / scale.Scale)
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	ToolsClient.InsetChanged:Connect(rescale)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(rescale)
 	rescale()
 
 	---------------------------------------------------------------------------
@@ -118,28 +121,33 @@ function SurvivalHud.start()
 		Visible = false,
 	}, canvas)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Bottom }, belt)
-	type BeltSlot = { frame: TextButton, count: TextLabel, key: TextLabel, stroke: UIStroke, icon: TextLabel, pop: UIScale, last: number }
+	type BeltSlot = { frame: TextButton, count: TextLabel, key: TextLabel, tile: ImageLabel, icon: TextLabel, pop: UIScale, last: number }
 	local beltSlots: { [string]: BeltSlot } = {}
 	for i, def in Consumables.List do
 		local size = if def.action then BELT else BELT - 12
 		local f = new("TextButton", {
 			LayoutOrder = i,
 			Size = UDim2.fromOffset(size, size),
-			BackgroundColor3 = PANEL,
-			BackgroundTransparency = 0.25,
+			BackgroundTransparency = 1,
 			Text = "",
 			AutoButtonColor = false,
 		}, belt)
-		corner(f, 10)
-		local st = stroke(f, def.color, 1.5, 0.35)
+		-- Même case que le sac (kit « simulateur »), cadre à la couleur de l'objet, assombri
+		local tile = Kit.clone("BagSlot")
+		tile.Size = UDim2.fromScale(1, 1)
+		tile.ImageColor3 = def.color:Lerp(Color3.new(0, 0, 0), 0.35)
+		tile.Value:Destroy()
+		tile.Key:Destroy()
+		tile.View:Destroy()
+		tile.Parent = f
 		local pop = new("UIScale", {}, f)
-		local icon = label(f, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromScale(1, 1), Text = def.icon, TextSize = math.floor(size * 0.8), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 1, ZIndex = 2 })
-		local count = label(f, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -5, 1, -2), Size = UDim2.fromOffset(30, 16), TextXAlignment = Enum.TextXAlignment.Right, FontFace = HEAVY, TextSize = 15, ZIndex = 3 })
-		local key = label(f, { Position = UDim2.fromOffset(5, 3), Size = UDim2.fromOffset(40, 13), FontFace = BOLD, TextSize = 11, TextColor3 = DIM, ZIndex = 3 })
+		local icon = label(f, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(1, 1), Text = def.icon, TextSize = math.floor(size * 0.6), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 1, ZIndex = 2 })
+		local count = Kit.label(f, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -6, 1, -3), Size = UDim2.fromOffset(30, 18), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 17, TextColor3 = Kit.GOLD, ZIndex = 3 })
+		local key = Kit.label(f, { Position = UDim2.fromOffset(7, 4), Size = UDim2.fromOffset(40, 14), TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(210, 214, 224), ZIndex = 3 })
 		if def.action then
 			Controls.bindButton(def.action, f)
 		end
-		beltSlots[def.id] = { frame = f, count = count, key = key, stroke = st, icon = icon, pop = pop, last = 0 }
+		beltSlots[def.id] = { frame = f, count = count, key = key, tile = tile, icon = icon, pop = pop, last = 0 }
 	end
 	local function refreshBelt()
 		local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
@@ -150,7 +158,7 @@ function SurvivalHud.start()
 			local k = KEYS[id]
 			s.key.Text = if touch then (if k.key == "AUTO" then "AUTO" else "") elseif pad then k.pad else k.key
 			s.icon.TextTransparency = if n > 0 then 0 else 0.7
-			s.stroke.Transparency = if n > 0 then 0.35 else 0.85
+			s.tile.ImageTransparency = if n > 0 then 0.08 else 0.55
 			if n > s.last then
 				s.pop.Scale = 1.3
 				TweenService:Create(s.pop, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()

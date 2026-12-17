@@ -1,10 +1,14 @@
 --!strict
--- Catalogue et stand, au port.
---   Catalogue : les 5 séries de 4 objets et les objets secrets ; trouvés (avec leurs
---   variantes trouvées), les autres en silhouette « ??? » ; avancement et bonus de série.
---   Mon stand : objets exposés et réserve, pour exposer, ranger ou vendre (vente en deux
---   touches pour éviter les erreurs).
--- Boutons du HUD au port : 📖 Catalogue, 🧽 Nettoyer (quand des trouvailles attendent).
+-- Collection, réserve et stand, au port : une seule fenêtre à onglets (modèle PortWindow du
+-- kit d'interface construit dans Studio, assets/replicated/UiKit.rbxm).
+--   Collection : les 5 séries de 4 objets et les objets secrets ; trouvés en couleur de leur
+--   rareté, les autres en silhouette « ??? ».
+--   Réserve et Stand : les objets possédés ; panneau de détail à droite (nom, rareté,
+--   variante, revenu par minute) avec Exposer ou Ranger, Vendre (en deux touches) et un
+--   cadenas qui protège l'objet de toute vente, y compris la vente auto des doublons.
+--   « Exposer le meilleur » remplit le stand avec les objets qui rapportent le plus.
+--   Pied de fenêtre : revenu du stand par minute et caisse.
+-- Gros boutons du HUD au port, à gauche : Collection, Stand, Boutique, Nettoyer.
 -- Invites des stands : le propriétaire voit « Récupérer la caisse » et « Gérer mon stand »,
 -- les visiteurs voient « 👍 J'aime ce stand ».
 
@@ -21,7 +25,9 @@ local Collection = require(Config:WaitForChild("Collection"))
 local Places = require(Config:WaitForChild("Places"))
 local Net = require(Shared:WaitForChild("Net"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 local Cleaning = require(script.Parent:WaitForChild("Cleaning"))
+local Hud = require(script.Parent:WaitForChild("Hud"))
 
 local Catalog = {}
 
@@ -38,175 +44,28 @@ local function valueOf(e: any): number
 	return math.floor((e.b or 0) * Collection.variant(e.v or "normal").value + 0.5)
 end
 
-local VARIANT_COLORS = { normal = Color3.fromRGB(200, 200, 206), gold = Color3.fromRGB(255, 205, 70), rainbow = Color3.fromRGB(255, 120, 200) }
-local LETTERS = { { "n", "normal" }, { "g", "gold" }, { "r", "rainbow" } }
-
--- Carte d'un objet du catalogue
-local function itemCard(parent: Instance, def: Items.ItemDef, found: string?, order: number, secret: boolean)
-	local style = (Items.Rarities :: any)[def.rarity]
-	local known = found ~= nil and found ~= ""
-	local card = Ui.new("Frame", { Size = UDim2.fromOffset(150, 178), BackgroundColor3 = Ui.CARD, LayoutOrder = order, ZIndex = 33 }, parent)
-	Ui.corner(card, 10)
-	Ui.stroke(card, if known then style.color else Ui.LINE, if known then 2 else 1, if known then 0 else 0.5)
-	local view = Ui.new("Frame", { Position = UDim2.fromOffset(15, 8), Size = UDim2.fromOffset(120, 100), BackgroundTransparency = 1, ZIndex = 34 }, card)
-	if known or not secret then
-		local best = if known and string.find(found :: string, "r") then "rainbow" elseif known and string.find(found :: string, "g") then "gold" else "normal"
-		Ui.viewport(view, def.id, { silhouette = not known, variant = best })
-	else
-		Ui.text(view, { Size = UDim2.fromScale(1, 1), Text = "?", FontFace = Ui.HEAVY, TextSize = 64, TextColor3 = Color3.fromRGB(60, 62, 72), ZIndex = 35 })
-	end
-	Ui.text(card, { Position = UDim2.fromOffset(6, 110), Size = UDim2.new(1, -12, 0, 34), TextWrapped = true, FontFace = Ui.BOLD, TextSize = 13, Text = if known then def.name else "???", TextColor3 = if known then Ui.TEXT else Ui.DIM, ZIndex = 34 })
-	Ui.text(card, { Position = UDim2.fromOffset(0, 142), Size = UDim2.new(1, 0, 0, 14), TextSize = 12, FontFace = Ui.BOLD, Text = if known or not secret then style.label else "Objet secret", TextColor3 = if known then style.color else Ui.DIM, ZIndex = 34 })
-	-- Variantes trouvées : trois pastilles
-	for k, pair in LETTERS do
-		local has = known and string.find(found :: string, pair[1], 1, true) ~= nil
-		local dot = Ui.new("Frame", { Position = UDim2.new(0.5, -33 + (k - 1) * 24, 0, 160), Size = UDim2.fromOffset(18, 10), BackgroundColor3 = VARIANT_COLORS[pair[2]], BackgroundTransparency = if has then 0 else 0.85, ZIndex = 34 }, card)
-		Ui.corner(dot, 5)
-	end
-end
-
-local function catalogTab(page: ScrollingFrame)
-	local data = coll()
-	local catalog = data.catalog or {}
-	local order = 0
-	local function nextOrder(): number
-		order += 1
-		return order
-	end
-	local foundCount = 0
-	for _, def in Items.List do
-		if catalog[def.id] and catalog[def.id] ~= "" then
-			foundCount += 1
-		end
-	end
-	Ui.text(page, { Size = UDim2.new(1, 0, 0, 24), FontFace = Ui.BOLD, TextSize = 16, TextColor3 = Ui.DIM, Text = `{foundCount} / {#Items.List} objets trouvés · une trouvaille reste au catalogue même vendue`, LayoutOrder = nextOrder(), ZIndex = 33 })
-	local function section(title: string, count: number, totalN: number, bonusText: string?, done: boolean)
-		local head = Ui.new("Frame", { Size = UDim2.new(1, -10, 0, 40), BackgroundTransparency = 1, LayoutOrder = nextOrder(), ZIndex = 33 }, page)
-		Ui.text(head, { Size = UDim2.new(0.5, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, FontFace = Ui.HEAVY, TextSize = 20, Text = `{title}   {count}/{totalN}`, TextColor3 = if done then Ui.GOOD else Ui.ACCENT, ZIndex = 34 })
-		if bonusText then
-			Ui.text(head, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.5, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = true, TextSize = 14, FontFace = Ui.BOLD, Text = if done then `✓ BONUS ACTIF : {bonusText}` else `Bonus : {bonusText}`, TextColor3 = if done then Ui.GOOD else Ui.DIM, ZIndex = 34 })
-		end
-		local row = Ui.new("Frame", { Size = UDim2.new(1, -10, 0, 182), BackgroundTransparency = 1, LayoutOrder = nextOrder(), ZIndex = 33 }, page)
-		Ui.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }, row)
-		return row
-	end
-	for _, s in Items.Series do
-		local list = Items.inSeries(s.id)
-		local n = 0
-		for _, def in list do
-			if catalog[def.id] and catalog[def.id] ~= "" then
-				n += 1
-			end
-		end
-		local bonus = (Collection.SeriesBonus :: any)[s.id]
-		local row = section(`{s.icon}  {s.name}`, n, #list, bonus and bonus.text, n == #list)
-		for k, def in list do
-			itemCard(row, def, catalog[def.id], k, false)
-		end
-	end
-	local secrets = {}
-	for _, def in Items.List do
-		if not def.series then
-			table.insert(secrets, def)
-		end
-	end
-	local n = 0
-	for _, def in secrets do
-		if catalog[def.id] and catalog[def.id] ~= "" then
-			n += 1
-		end
-	end
-	local row = section("🤫  Objets secrets", n, #secrets, nil, n == #secrets)
-	for k, def in secrets do
-		itemCard(row, def, catalog[def.id], k, true)
-	end
-end
-
--- Carte d'un objet possédé, avec deux actions
-local function ownedCard(parent: Instance, e: any, order: number, actions: { { string } }, where: string, index: number)
-	local def = Items.get(e.id)
+local function rateOf(id: string, v: string?): number
+	local def = Items.get(id)
 	if not def then
-		return
+		return 0
 	end
-	local style = (Items.Rarities :: any)[def.rarity]
-	local card = Ui.new("Frame", { Size = UDim2.fromOffset(150, 196), BackgroundColor3 = Ui.CARD, LayoutOrder = order, ZIndex = 33 }, parent)
-	Ui.corner(card, 10)
-	Ui.stroke(card, if e.v == "gold" then VARIANT_COLORS.gold elseif e.v == "rainbow" then VARIANT_COLORS.rainbow else style.color, 2, 0)
-	local view = Ui.new("Frame", { Position = UDim2.fromOffset(20, 6), Size = UDim2.fromOffset(110, 80), BackgroundTransparency = 1, ZIndex = 34 }, card)
-	Ui.viewport(view, e.id, { variant = e.v })
-	local variantLabel = if e.v ~= "normal" then ` · {Collection.variant(e.v).label}` else ""
-	Ui.text(card, { Position = UDim2.fromOffset(6, 86), Size = UDim2.new(1, -12, 0, 30), TextWrapped = true, FontFace = Ui.BOLD, TextSize = 12, Text = def.name, ZIndex = 34 })
-	Ui.text(card, { Position = UDim2.fromOffset(0, 116), Size = UDim2.new(1, 0, 0, 14), TextSize = 12, FontFace = Ui.BOLD, TextColor3 = style.color, Text = style.label .. variantLabel, ZIndex = 34 })
-	local rate = ((Collection.Income :: any)[def.rarity] or 0) * Collection.variant(e.v).income * Collection.IncomeScale
-	Ui.text(card, { Position = UDim2.fromOffset(0, 130), Size = UDim2.new(1, 0, 0, 14), TextSize = 12, TextColor3 = Ui.DIM, Text = `{Ui.fmt(valueOf(e))} cr · +{math.floor(rate * 100 + 0.5) / 100} cr/min exposé`, ZIndex = 34 })
-	for k, a in actions do
-		local op, label = a[1], a[2]
-		local color = if op == "sell" then Color3.fromRGB(40, 150, 80) elseif op == "stand" then Ui.BLUE else Color3.fromRGB(110, 84, 50)
-		local b = Ui.button(card, label, color, { Position = UDim2.new(if k == 1 then 0 else 0.5, 6, 0, 152), Size = UDim2.new(0.5, -9, 0, 36), TextSize = 13, ZIndex = 35 })
-		local armed = false
-		b.Activated:Connect(function()
-			if op == "sell" and not armed then
-				armed = true
-				b.Text = `Sûr ?\n+{Ui.fmt(valueOf(e))} cr`
-				b.BackgroundColor3 = Color3.fromRGB(190, 120, 30)
-				task.delay(2.5, function()
-					if b.Parent then
-						armed = false
-						b.Text = label
-						b.BackgroundColor3 = color
-					end
-				end)
-				return
-			end
-			action:FireServer({ op = op, where = where, index = index })
-		end)
-	end
+	return ((Collection.Income :: any)[def.rarity] or 0) * Collection.variant(v or "normal").income * Collection.IncomeScale
 end
 
-local function standTab(page: ScrollingFrame)
-	local data = coll()
-	local slots = (player:GetAttribute("StandSlots") :: number?) or Collection.StandBase
-	local stand = data.stand or {}
-	local reserve = data.reserve or {}
-	local rate = (player:GetAttribute("StandRate") :: number?) or 0
-	local order = 0
-	local function nextOrder(): number
-		order += 1
-		return order
+-- 1.5 -> « 1,5 » ; 3.0 -> « 3 »
+local function num(n: number): string
+	local r = math.floor(n * 10 + 0.5) / 10
+	if r == math.floor(r) then
+		return Ui.fmt(r)
 	end
-	Ui.text(page, { Size = UDim2.new(1, 0, 0, 24), FontFace = Ui.BOLD, TextSize = 16, TextColor3 = Ui.GOOD, Text = `Stand N° {player:GetAttribute("Display") or "?"}  ·  +{rate} cr/min  ·  Caisse : {player:GetAttribute("Till") or 0} cr (touche la caisse du stand pour la vider)`, LayoutOrder = nextOrder(), ZIndex = 33 })
-	local function grid(title: string): Frame
-		Ui.text(page, { Size = UDim2.new(1, -10, 0, 32), TextXAlignment = Enum.TextXAlignment.Left, FontFace = Ui.HEAVY, TextSize = 20, TextColor3 = Ui.ACCENT, Text = title, LayoutOrder = nextOrder(), ZIndex = 33 })
-		local g = Ui.new("Frame", { Size = UDim2.new(1, -10, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = nextOrder(), ZIndex = 33 }, page)
-		Ui.new("UIGridLayout", { CellSize = UDim2.fromOffset(150, 196), CellPadding = UDim2.fromOffset(12, 12), SortOrder = Enum.SortOrder.LayoutOrder }, g)
-		return g
-	end
-	local g1 = grid(`EXPOSÉS  {#stand}/{slots}`)
-	table.sort(stand, function(a, b)
-		return (a.s or 0) < (b.s or 0)
-	end)
-	for k, e in stand do
-		ownedCard(g1, e, k, { { "reserve", "Ranger" }, { "sell", "Vendre" } }, "stand", e.s or 0)
-	end
-	for k = #stand + 1, slots do
-		local empty = Ui.new("Frame", { BackgroundColor3 = Ui.CARD, BackgroundTransparency = 0.5, LayoutOrder = 100 + k, ZIndex = 33 }, g1)
-		Ui.corner(empty, 10)
-		Ui.stroke(empty, Ui.LINE, 1, 0.5)
-		Ui.text(empty, { Size = UDim2.fromScale(1, 1), TextWrapped = true, TextSize = 14, TextColor3 = Ui.DIM, Text = "Emplacement libre\nExpose un objet de ta réserve", ZIndex = 34 })
-	end
-	if slots < 20 then
-		local more = Ui.new("Frame", { BackgroundColor3 = Ui.CARD, BackgroundTransparency = 0.6, LayoutOrder = 999, ZIndex = 33 }, g1)
-		Ui.corner(more, 10)
-		Ui.text(more, { Size = UDim2.fromScale(1, 1), TextWrapped = true, TextSize = 14, TextColor3 = Ui.ACCENT, Text = "🔒\nPlus d'emplacements :\nComptoir de Récup", ZIndex = 34 })
-	end
-	local g2 = grid(`RÉSERVE  {#reserve}/{Collection.ReserveSize}`)
-	for k, e in reserve do
-		ownedCard(g2, e, k, { { "stand", "Exposer" }, { "sell", "Vendre" } }, "reserve", k)
-	end
-	if #reserve == 0 then
-		Ui.text(g2, { TextSize = 14, TextColor3 = Ui.DIM, Text = "Réserve vide", ZIndex = 34 })
-	end
+	return (string.gsub(string.format("%.1f", r), "%.", ","))
 end
+
+local VARIANT_COLORS = { gold = Color3.fromRGB(255, 205, 70), rainbow = Color3.fromRGB(255, 120, 200) }
+local VARIANT_BADGE = { gold = "DORÉE", rainbow = "ARC-EN-CIEL" }
+local UNKNOWN_TILE = Color3.fromRGB(78, 88, 104)
+
+type Selection = { where: string, id: string, v: string?, b: number?, key: any }
 
 local function open(tab: string)
 	if isOpen then
@@ -214,67 +73,393 @@ local function open(tab: string)
 	end
 	isOpen = true
 	Ui.waitTemplates(5)
-	local gui, canvas = Ui.screen("Catalog", 25)
-	local o = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, ZIndex = 30 }, gui)
+	local gui, canvas, scale = Kit.screen("Catalog", 25)
+	local dim = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, ZIndex = 0 }, gui)
+	canvas.ZIndex = 1
 	Ui.window(gui) -- souris libre, caméra et personnage figés tant que la fenêtre est ouverte
-	TweenService:Create(o, TweenInfo.new(0.25), { BackgroundTransparency = 0.35 }):Play()
-	canvas.Parent = o
-	local p = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -60, 1, -50), BackgroundColor3 = Ui.PANEL, BackgroundTransparency = 0.04, ZIndex = 31 }, canvas)
-	Ui.new("UISizeConstraint", { MaxSize = Vector2.new(900, 760) }, p)
-	Ui.corner(p, 14)
-	Ui.stroke(p, Ui.LINE, 1, 0.1)
-	local tabs = Ui.new("Frame", { Position = UDim2.fromOffset(20, 14), Size = UDim2.new(1, -40, 0, 44), BackgroundTransparency = 1, ZIndex = 32 }, p)
-	Ui.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10) }, tabs)
-	local page = Ui.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(20, 68),
-		Size = UDim2.new(1, -40, 1, -138),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 8,
-		ScrollBarImageColor3 = Ui.LINE,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-		ZIndex = 32,
-	}, p)
+	TweenService:Create(dim, TweenInfo.new(0.25), { BackgroundTransparency = 0.4 }):Play()
+
+	local win = Kit.clone("PortWindow")
+	win.Parent = canvas
+	local pop = Ui.new("UIScale", { Scale = 0.85 }, win)
+	TweenService:Create(pop, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	local body = win.Body
+	local grid: ScrollingFrame = body.GridBack.Grid
+	local detail = body.Detail
+	local actions = detail.Actions
+	local footer = win.Footer
+
+	-- Petit écran (téléphone en paysage) : titre masqué, onglets en haut, détail resserré
+	local function layout()
+		local h = gui.AbsoluteSize.Y / scale.Scale
+		local compact = Kit.touch() or h < 700
+		win.Title.Visible = not compact
+		win.Tabs.Position = UDim2.fromOffset(30, if compact then 18 else 76)
+		body.Position = UDim2.fromOffset(30, if compact then 86 else 146)
+		body.Size = UDim2.new(1, -60, 1, if compact then -190 else -250)
+		-- Détail resserré : boutons moins hauts, textes rapprochés, l'objet en 3D garde ~85 px
+		detail.Info.Visible = not compact
+		actions.Size = UDim2.new(1, -28, 0, if compact then 108 else 132)
+		actions.Position = UDim2.new(0.5, 0, 1, if compact then -10 else -14)
+		actions.Expose.Size = UDim2.new(1, if compact then -58 else -70, 0, if compact then 50 else 60)
+		actions.Lock.Size = UDim2.fromOffset(if compact then 50 else 60, if compact then 50 else 60)
+		actions.Sell.Size = UDim2.new(1, 0, 0, if compact then 50 else 60)
+		actions.Sell.Position = UDim2.fromOffset(0, if compact then 58 else 70)
+		detail.Rate.Position = UDim2.new(0, 16, 1, if compact then -122 else -152)
+		detail.Rate.Size = UDim2.new(1, -32, 0, if compact then 24 else 30)
+		detail.Rarity.Position = UDim2.new(0.5, 0, 1, if compact then -150 else -246)
+		detail.Rarity.Size = UDim2.fromOffset(170, if compact then 26 else 30)
+		detail.ItemName.Position = UDim2.new(0, 16, 1, if compact then -178 else -280)
+		detail.ItemName.Size = UDim2.new(1, -32, 0, if compact then 30 else 46)
+		detail.Stage.Size = UDim2.new(1, -32, 1, if compact then -226 else -344)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	layout()
+
+	-- Texte affiché quand rien n'est sélectionné, à la place des actions
+	local hint = Kit.label(detail, {
+		Name = "Hint",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -14),
+		Size = UDim2.new(1, -32, 0, 132),
+		TextWrapped = true,
+		TextScaled = true,
+		TextColor3 = Kit.SOFT,
+		ZIndex = 7,
+		Text = "",
+	})
+	Ui.new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 10 }, hint)
+
 	local current = tab
-	local buttons: { [string]: TextButton } = {}
-	local function render()
-		for _, ch in page:GetChildren() do
-			if not ch:IsA("UIListLayout") then
+	local selection: Selection? = nil
+	local armed = false
+	local cards: { [any]: any } = {}
+
+	local function clearGrid()
+		for _, ch in grid:GetChildren() do
+			if not ch:IsA("UIGridLayout") and not ch:IsA("UIPadding") then
 				ch:Destroy()
 			end
 		end
-		if not page:FindFirstChildOfClass("UIListLayout") then
-			Ui.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, page)
+		table.clear(cards)
+	end
+
+	-- Carte d'objet : couleur de la rareté, objet en 3D, revenu par minute
+	local function card(order: number, id: string?, opts: { known: boolean, variant: string?, locked: boolean?, title: string?, value: string?, secret: boolean? }): any
+		local c = Kit.clone("ItemCard")
+		c.LayoutOrder = order
+		c.Parent = grid
+		local def = id and Items.get(id)
+		local style = def and (Items.Rarities :: any)[def.rarity]
+		c.ImageColor3 = if opts.known and style then style.color else UNKNOWN_TILE
+		if def and (opts.known or not opts.secret) then
+			Ui.viewport(c.View, def.id, { silhouette = not opts.known, variant = opts.variant })
+		elseif def then
+			Kit.label(c.View, { Size = UDim2.fromScale(1, 1), Text = "?", TextSize = 64, TextColor3 = Color3.fromRGB(40, 46, 58) })
 		end
-		for name, b in buttons do
-			b.BackgroundColor3 = if name == current then Color3.fromRGB(200, 150, 60) else Ui.GREY
+		c.Title.Text = opts.title or (if opts.known and def then def.name else "???")
+		c.Value.Text = opts.value or ""
+		c.Lock.Visible = opts.locked == true
+		local badge = opts.variant and VARIANT_BADGE[opts.variant]
+		c.Badge.Visible = badge ~= nil
+		if badge then
+			c.Badge.Label.Text = badge
+			c.Badge.ImageColor3 = VARIANT_COLORS[opts.variant :: string]
+			c.Badge.Size = UDim2.fromOffset(if opts.variant == "rainbow" then 104 else 70, 24)
+		end
+		return c
+	end
+
+	local render: () -> ()
+
+	local function send(op: string, where: string?, index: any?)
+		action:FireServer({ op = op, where = where, index = index })
+	end
+
+	-- Panneau de détail
+	local function showDetail()
+		local view = detail.Stage.View
+		for _, ch in view:GetChildren() do
+			ch:Destroy()
+		end
+		armed = false
+		for _, c in cards do
+			c.SelectRing.Visible = false
+		end
+		local sel = selection
+		if not sel then
+			detail.Stage.ImageColor3 = UNKNOWN_TILE
+			detail.ItemName.Text = if current == "catalog" then "Choisis un objet" else "Choisis un objet à gérer"
+			detail.Rarity.Visible = false
+			detail.Info.Text = ""
+			detail.Rate.Text = ""
+			actions.Visible = false
+			hint.Visible = true
+			hint.Text = if current == "catalog" then "Chaque trouvaille reste dans ta collection, même vendue. Complète une série pour gagner son bonus !"
+				elseif current == "reserve" then "Touche un objet pour l'exposer, le vendre ou le protéger avec le cadenas."
+				else "Les objets exposés rapportent des crédits chaque minute, même quand tu es en expédition."
+			return
+		end
+		local c = cards[sel.key]
+		if c then
+			c.SelectRing.Visible = true
+		end
+		local def = Items.get(sel.id)
+		if not def then
+			return
+		end
+		local style = (Items.Rarities :: any)[def.rarity]
+		local data = coll()
+		local known = sel.where ~= "catalog" or ((data.catalog or {})[def.id] or "") ~= ""
+		detail.Stage.ImageColor3 = if known then style.color else UNKNOWN_TILE
+		if known or def.series then
+			Ui.viewport(view, def.id, { variant = sel.v, silhouette = not known, spin = known })
+		end
+		detail.ItemName.Text = if known then def.name else "???"
+		detail.Rarity.Visible = true
+		detail.Rarity.ImageColor3 = style.color
+		detail.Rarity.Label.Text = Ui.upper(style.label)
+		local variant = Collection.variant(sel.v or "normal")
+		detail.Rate.Text = `+{num(rateOf(def.id, sel.v))} / min au stand`
+		if sel.where == "catalog" then
+			actions.Visible = false
+			hint.Visible = true
+			local found = (data.catalog or {})[def.id] or ""
+			local series = nil
+			for _, s in Items.Series do
+				if s.id == def.series then
+					series = s
+				end
+			end
+			local marks = {}
+			for _, pair in { { "n", "Normale" }, { "g", "Dorée" }, { "r", "Arc-en-ciel" } } do
+				table.insert(marks, (if string.find(found, pair[1], 1, true) then "✔ " else "✖ ") .. pair[2])
+			end
+			detail.Info.Text = if known then table.concat(marks, "   ") else "Pas encore trouvé"
+			if series then
+				local bonus = (Collection.SeriesBonus :: any)[series.id]
+				local n = 0
+				for _, d in Items.inSeries(series.id) do
+					if ((data.catalog or {})[d.id] or "") ~= "" then
+						n += 1
+					end
+				end
+				hint.Text = `{series.icon} {series.name} : {n}/4\nBonus : {bonus and bonus.text or "?"}`
+			else
+				hint.Text = "🤫 Objet secret : il se cache quelque part dans l'hôtel."
+			end
+			return
+		end
+		-- Objet possédé : actions
+		actions.Visible = true
+		hint.Visible = false
+		local list = if sel.where == "stand" then data.stand or {} else data.reserve or {}
+		local entry = nil
+		for i, e in list do
+			if (sel.where == "stand" and e.s == sel.key[2]) or (sel.where == "reserve" and i == sel.key[2]) then
+				entry = e
+			end
+		end
+		if not entry then
+			return
+		end
+		detail.Info.Text = `Variante : {variant.label}\nValeur : {Ui.fmt(valueOf(entry))} cr`
+		local locked = entry.l == true
+		local slots = (player:GetAttribute("StandSlots") :: number?) or Collection.StandBase
+		local standFull = #(data.stand or {}) >= slots
+		local reserveFull = #(data.reserve or {}) >= Collection.ReserveSize
+		if sel.where == "reserve" then
+			Kit.setButton(actions.Expose, if standFull then "STAND PLEIN" else "EXPOSER", Kit.ORANGE, not standFull)
+		else
+			Kit.setButton(actions.Expose, if reserveFull then "RÉSERVE PLEINE" else "RANGER", Color3.fromRGB(150, 110, 70), not reserveFull)
+		end
+		Kit.setButton(actions.Sell, if locked then "🔒 PROTÉGÉ" else `VENDRE  +{Ui.fmt(valueOf(entry))} cr`, Kit.GREEN, not locked)
+		actions.Lock.ImageColor3 = if locked then Kit.ORANGE else Kit.DEEP
+		actions.Lock.Label.Text = if locked then "🔒" else "🔓"
+	end
+
+	local function select(where: string, key: any, id: string, v: string?, b: number?)
+		selection = { where = where, key = key, id = id, v = v, b = b }
+		showDetail()
+	end
+
+	-- Onglets
+	local function collectionTab(data: any)
+		local catalog = data.catalog or {}
+		local order = 0
+		local found = 0
+		local lists = {}
+		for _, s in Items.Series do
+			table.insert(lists, Items.inSeries(s.id))
+		end
+		local secrets = {}
+		for _, def in Items.List do
+			if not def.series then
+				table.insert(secrets, def)
+			end
+		end
+		table.insert(lists, secrets)
+		for _, list in lists do
+			for _, def in list do
+				order += 1
+				local known = (catalog[def.id] or "") ~= ""
+				if known then
+					found += 1
+				end
+				local best = if known and string.find(catalog[def.id], "r") then "rainbow" elseif known and string.find(catalog[def.id], "g") then "gold" else nil
+				local key = { "catalog", def.id }
+				local c = card(order, def.id, { known = known, variant = best, secret = def.series == nil, value = if known then `+{num(rateOf(def.id, best))} / min` else "???" })
+				cards[key] = c
+				c.Activated:Connect(function()
+					select("catalog", key, def.id, best, nil)
+				end)
+			end
+		end
+		win.Title.Text = `MA COLLECTION · {found}/{#Items.List}`
+	end
+
+	local function ownedTab(data: any, where: string)
+		local list = if where == "stand" then table.clone(data.stand or {}) else data.reserve or {}
+		if where == "stand" then
+			table.sort(list, function(a, b)
+				return (a.s or 0) < (b.s or 0)
+			end)
+		end
+		for i, e in list do
+			local key = { where, if where == "stand" then e.s else i }
+			local c = card(i, e.id, { known = true, variant = if e.v ~= "normal" then e.v else nil, locked = e.l == true, value = `+{num(rateOf(e.id, e.v))} / min` })
+			cards[key] = c
+			c.Activated:Connect(function()
+				select(where, key, e.id, e.v, e.b)
+			end)
+		end
+		local slots = (player:GetAttribute("StandSlots") :: number?) or Collection.StandBase
+		if where == "stand" then
+			for k = #list + 1, slots do
+				local c = card(100 + k, nil, { known = false, title = "Libre", value = "Expose un objet" })
+				c.ImageTransparency = 0.35
+			end
+			if slots < 20 then
+				local c = card(999, nil, { known = false, title = "🔒 Plus de places", value = "au Comptoir" })
+				c.ImageTransparency = 0.5
+			end
+			win.Title.Text = `MON STAND · {#list}/{slots}`
+		else
+			if #list == 0 then
+				card(1, nil, { known = false, title = "Réserve vide", value = "Garde tes trouvailles ici" }).ImageTransparency = 0.4
+			end
+			win.Title.Text = `MA RÉSERVE · {#list}/{Collection.ReserveSize}`
+		end
+	end
+
+	-- Pied de fenêtre seul : la caisse change toutes les quelques secondes, sans reconstruire la
+	-- grille (sinon une carte touchée peut disparaître entre l'appui et le relâchement)
+	local function refreshFooter()
+		local rate = (player:GetAttribute("StandRate") :: number?) or 0
+		footer.IncomeBack.Income.Text = `Revenu du stand : {num(rate)} cr / min`
+		footer.IncomeBack.Till.Text = `Caisse : {Ui.fmt((player:GetAttribute("Till") :: number?) or 0)} cr · touche la caisse de ton stand pour la vider`
+	end
+
+	local TAB_OF = { catalog = "Collection", reserve = "Reserve", stand = "Stand" }
+
+	function render()
+		local data = coll()
+		clearGrid()
+		for name, buttonName in TAB_OF do
+			win.Tabs[buttonName].ImageColor3 = if name == current then Kit.ORANGE else Kit.DEEP
 		end
 		if current == "catalog" then
-			catalogTab(page)
+			collectionTab(data)
 		else
-			standTab(page)
+			ownedTab(data, current)
 		end
+		-- Garde la sélection si l'objet est toujours là, au même endroit
+		local sel = selection
+		if sel then
+			local still = nil
+			for key in cards do
+				if key[1] == sel.where and key[2] == sel.key[2] then
+					still = key
+				end
+			end
+			if still and sel.where == current then
+				sel.key = still
+			else
+				selection = nil
+			end
+		end
+		showDetail()
+		refreshFooter()
+		local owned = #(data.stand or {}) + #(data.reserve or {})
+		Kit.setButton(footer.Best, nil, Kit.ORANGE, owned > 0)
 	end
-	for _, t in { { "catalog", "📖  CATALOGUE" }, { "stand", "🏪  MON STAND" } } do
-		local b = Ui.button(tabs, t[2], Ui.GREY, { Size = UDim2.fromOffset(200, 44), FontFace = Ui.HEAVY, TextSize = 17, ZIndex = 33 })
-		buttons[t[1]] = b
+
+	for name, buttonName in TAB_OF do
+		local b = win.Tabs[buttonName]
 		b.Activated:Connect(function()
-			current = t[1]
-			render()
+			if current ~= name then
+				current = name
+				selection = nil
+				grid.CanvasPosition = Vector2.zero
+				render()
+			end
 		end)
 	end
-	render()
-	local conn = player:GetAttributeChangedSignal("CollJson"):Connect(function()
-		if current == "stand" then
-			render()
+
+	actions.Expose.Activated:Connect(function()
+		local sel = selection
+		if sel and not actions.Expose:GetAttribute("Disabled") then
+			send(if sel.where == "reserve" then "stand" else "reserve", sel.where, sel.key[2])
+			selection = nil
 		end
 	end)
-	Ui.button(p, "Fermer", Ui.GREY, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.fromOffset(200, 44), ZIndex = 33 }).Activated:Connect(function()
-		conn:Disconnect()
+	actions.Sell.Activated:Connect(function()
+		local sel = selection
+		if not sel or actions.Sell:GetAttribute("Disabled") then
+			return
+		end
+		if not armed then
+			armed = true
+			Kit.setButton(actions.Sell, "SÛR ? TOUCHE ENCORE", Color3.fromRGB(230, 150, 40), true)
+			task.delay(2.5, function()
+				if armed and selection == sel then
+					showDetail()
+				end
+			end)
+			return
+		end
+		send("sell", sel.where, sel.key[2])
+		selection = nil
+	end)
+	actions.Lock.Activated:Connect(function()
+		local sel = selection
+		if sel then
+			send("lock", sel.where, sel.key[2])
+		end
+	end)
+	footer.Best.Activated:Connect(function()
+		if not footer.Best:GetAttribute("Disabled") then
+			send("best")
+			selection = nil
+		end
+	end)
+
+	render()
+	local conns = {}
+	for _, attr in { "CollJson", "StandSlots" } do
+		table.insert(conns, player:GetAttributeChangedSignal(attr):Connect(render))
+	end
+	for _, attr in { "StandRate", "Till" } do
+		table.insert(conns, player:GetAttributeChangedSignal(attr):Connect(refreshFooter))
+	end
+	local function close()
+		for _, c in conns do
+			c:Disconnect()
+		end
 		gui:Destroy()
 		isOpen = false
-	end)
+	end
+	win.Close.Activated:Connect(close)
 end
 
 function Catalog.open(tab: string?)
@@ -328,25 +513,43 @@ function Catalog.start()
 			open("stand")
 		end
 	end)
-	-- Boutons du HUD, au port seulement
-	local gui, canvas = Ui.screen("CollectionHud", 5)
-	local bookBtn = Ui.button(canvas, "📖 Catalogue", Color3.fromRGB(30, 32, 40), { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 58), Size = UDim2.fromOffset(150, 40), TextSize = 16, BackgroundTransparency = 0.3 })
-	bookBtn.Activated:Connect(function()
+	-- Gros boutons du port, à gauche (codes Roblox familiers)
+	local gui, canvas = Kit.screen("CollectionHud", 5)
+	local column = Ui.new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -20), Size = UDim2.fromOffset(196, 290), BackgroundTransparency = 1 }, canvas)
+	Ui.new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Bottom }, column)
+	local function hudButton(order: number, text: string, color: Color3, onClick: () -> ()): ImageButton
+		local b = Kit.button(column, text, color, { Size = UDim2.fromOffset(196, 62), LayoutOrder = order })
+		b.Activated:Connect(onClick)
+		return b
+	end
+	local bookBtn = hudButton(1, "📖 COLLECTION", Kit.ORANGE, function()
 		open("catalog")
 	end)
-	local cleanBtn = Ui.button(canvas, "", Color3.fromRGB(40, 120, 180), { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 104), Size = UDim2.fromOffset(210, 46), TextSize = 17, FontFace = Ui.HEAVY })
-	local pulse = Ui.new("UIScale", {}, cleanBtn)
-	cleanBtn.Activated:Connect(function()
+	local standBtn = hudButton(2, "🏪 STAND", Kit.ORANGE, function()
+		open("stand")
+	end)
+	local shopBtn = hudButton(3, "🛒 BOUTIQUE", Kit.ORANGE, function()
+		local openShop = (Hud :: any).openShop
+		if openShop then
+			openShop()
+		end
+	end)
+	local cleanBtn = hudButton(4, "", Color3.fromRGB(40, 150, 210), function()
 		Cleaning.open(nil)
 	end)
+	local pulse = Ui.new("UIScale", {}, cleanBtn)
 	local function refresh()
-		local atPort = player:GetAttribute("Status") ~= "active"
+		-- Masqués pendant une fenêtre (boutique, collection, nettoyage…) : pas de clic par-dessus
+		local atPort = player:GetAttribute("Status") ~= "active" and player:GetAttribute("WindowOpen") ~= true
 		local n = (player:GetAttribute("PendingCount") :: number?) or 0
+		column.Visible = atPort
 		bookBtn.Visible = atPort
+		standBtn.Visible = atPort
+		shopBtn.Visible = atPort
 		cleanBtn.Visible = atPort and n > 0
-		cleanBtn.Text = `🧽 Nettoyer ({n})`
+		cleanBtn.Label.Text = `🧽 NETTOYER ({n})`
 	end
-	for _, attr in { "Status", "PendingCount" } do
+	for _, attr in { "Status", "PendingCount", "WindowOpen" } do
 		player:GetAttributeChangedSignal(attr):Connect(refresh)
 	end
 	refresh()

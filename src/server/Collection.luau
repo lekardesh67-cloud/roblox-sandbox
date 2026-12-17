@@ -205,10 +205,15 @@ function Coll.addMuddy(player: Player, items: { any }, xpGained: number?)
 end
 
 -- Test Studio : objets à nettoyer de variante choisie, catalogue rempli
-function Coll.debugAdd(player: Player, list: { any }, catalog: { [string]: string }?, till: number?)
+function Coll.debugAdd(player: Player, list: { any }, catalog: { [string]: string }?, till: number?, owned: any?)
 	local c = Profile.coll(player)
 	if not c then
 		return
+	end
+	-- owned = { reserve = {...}, stand = {...} } : remplace la réserve et le stand (test)
+	if type(owned) == "table" then
+		c.reserve = owned.reserve or c.reserve
+		c.stand = owned.stand or c.stand
 	end
 	for _, it in list do
 		local def = Items.get(it.id)
@@ -247,18 +252,18 @@ local function findPending(c: Profile.Coll, u: any): (Entry?, number)
 	return nil, 0
 end
 
-local function owns(c: Profile.Coll, id: string, v: string): boolean
-	for _, e in c.stand do
-		if e.id == id and e.v == v then
-			return true
+-- Objet possédé de même id et même variante ; locked = l'un d'eux porte un cadenas
+local function owns(c: Profile.Coll, id: string, v: string): (boolean, boolean)
+	local found, locked = false, false
+	for _, list in { c.stand, c.reserve } do
+		for _, e in list do
+			if e.id == id and e.v == v then
+				found = true
+				locked = locked or e.l == true
+			end
 		end
 	end
-	for _, e in c.reserve do
-		if e.id == id and e.v == v then
-			return true
-		end
-	end
-	return false
+	return found, locked
 end
 
 local function freeSlot(player: Player, c: Profile.Coll): number?
@@ -279,7 +284,7 @@ local function credit(player: Player, amount: number)
 end
 
 local function plain(e: Entry): Entry
-	return { id = e.id, v = e.v, b = e.b }
+	return { id = e.id, v = e.v, b = e.b, l = e.l }
 end
 
 -- Nettoyage d'un objet : révèle la variante, l'inscrit au catalogue, vend les doublons.
@@ -298,12 +303,16 @@ local function clean(player: Player, c: Profile.Coll, u: any)
 		c.catalog[e.id] = found .. letter
 	end
 	local result = { type = "cleaned", u = e.u, id = e.id, v = e.v, value = Coll.value(e), isNew = firstEver, newVariant = newVariant, duplicate = false }
-	if owns(c, e.id, e.v) then
-		-- Doublon de la même variante : vendu automatiquement
+	local dup, dupLocked = owns(c, e.id, e.v)
+	if dup and not dupLocked then
+		-- Doublon de la même variante : vendu automatiquement (sauf si l'objet gardé porte
+		-- un cadenas : le joueur choisit alors lui-même)
 		local _, i = findPending(c, u)
 		table.remove(c.pending, i)
 		credit(player, result.value)
 		result.duplicate = true
+	elseif dup then
+		result.protectedDup = true
 	end
 	changed(player, true)
 	local after = Coll.seriesDone(player)
@@ -347,62 +356,100 @@ local function decide(player: Player, c: Profile.Coll, u: any, choice: any)
 	event:FireClient(player, { type = "decided", u = u, choice = choice })
 end
 
--- Gestion du stand et de la réserve
+-- Gestion du stand et de la réserve : exposer, ranger, vendre, cadenas
 local function manage(player: Player, c: Profile.Coll, op: string, where: any, index: any)
 	if typeof(index) ~= "number" or index ~= index // 1 then
 		return
 	end
+	local list, k = nil, nil
 	if where == "reserve" then
-		local e = c.reserve[index]
-		if not e then
-			return
-		end
-		if op == "sell" then
-			table.remove(c.reserve, index)
-			credit(player, Coll.value(e))
-			say(player, `Vendu : +{Coll.value(e)} cr`, "good")
-		elseif op == "stand" then
-			local slot = freeSlot(player, c)
-			if not slot then
-				say(player, "Ton stand est plein.", "bad")
-				return
-			end
-			table.remove(c.reserve, index)
-			local s = plain(e)
-			s.s = slot
-			table.insert(c.stand, s)
-		else
-			return
-		end
+		list, k = c.reserve, if c.reserve[index] then index else nil
 	elseif where == "stand" then
-		local k = nil
+		list = c.stand
 		for j, e in c.stand do
 			if e.s == index then
 				k = j
 			end
 		end
-		if not k then
+	end
+	if not list or not k then
+		return
+	end
+	local e = list[k]
+	if op == "lock" then
+		e.l = if e.l then nil else true
+	elseif op == "sell" then
+		if e.l then
+			say(player, "Objet protégé par un cadenas : retire le cadenas pour le vendre.", "bad")
 			return
 		end
-		local e = c.stand[k]
-		if op == "sell" then
-			table.remove(c.stand, k)
-			credit(player, Coll.value(e))
-			say(player, `Vendu : +{Coll.value(e)} cr`, "good")
-		elseif op == "reserve" then
-			if #c.reserve >= Collection.ReserveSize then
-				say(player, "Réserve pleine.", "bad")
-				return
-			end
-			table.remove(c.stand, k)
-			table.insert(c.reserve, plain(e))
-		else
+		table.remove(list, k)
+		credit(player, Coll.value(e))
+		say(player, `Vendu : +{Coll.value(e)} cr`, "good")
+	elseif op == "stand" and where == "reserve" then
+		local slot = freeSlot(player, c)
+		if not slot then
+			say(player, "Ton stand est plein.", "bad")
 			return
 		end
+		table.remove(list, k)
+		local s = plain(e)
+		s.s = slot
+		table.insert(c.stand, s)
+	elseif op == "reserve" and where == "stand" then
+		if #c.reserve >= Collection.ReserveSize then
+			say(player, "Réserve pleine.", "bad")
+			return
+		end
+		table.remove(list, k)
+		table.insert(c.reserve, plain(e))
 	else
 		return
 	end
 	changed(player, true)
+end
+
+-- « Exposer le meilleur » : les objets qui rapportent le plus vont au stand, les autres
+-- en réserve. Rien n'est vendu.
+local function exposeBest(player: Player, c: Profile.Coll)
+	local all: { Entry } = {}
+	for _, e in c.stand do
+		table.insert(all, plain(e))
+	end
+	for _, e in c.reserve do
+		table.insert(all, plain(e))
+	end
+	table.sort(all, function(a, b)
+		local ra, rb = Coll.itemRate(a), Coll.itemRate(b)
+		if ra ~= rb then
+			return ra > rb
+		end
+		return Coll.value(a) > Coll.value(b)
+	end)
+	local slots = Coll.slots(player)
+	local before = 0
+	for _, e in c.stand do
+		if (e.s or 0) >= 1 and (e.s or 0) <= slots then
+			before += Coll.itemRate(e)
+		end
+	end
+	local stand, reserve = {}, {}
+	for i, e in all do
+		if i <= slots then
+			e.s = i
+			table.insert(stand, e)
+		else
+			table.insert(reserve, e)
+		end
+	end
+	c.stand, c.reserve = stand, reserve
+	changed(player, true)
+	local gain = math.floor((Coll.rate(player) - before) * 10 + 0.5) / 10
+	if gain > 0 then
+		say(player, `Stand optimisé : +{gain} cr/min`, "good")
+	else
+		say(player, "Ton stand expose déjà tes meilleurs objets.", nil)
+	end
 end
 
 -- La caisse du stand : on la vide en la touchant
@@ -551,8 +598,10 @@ function Coll.init(opts: { actions: boolean }?)
 				clean(player, c, data.u)
 			elseif data.op == "decide" then
 				decide(player, c, data.u, data.choice)
-			elseif data.op == "sell" or data.op == "stand" or data.op == "reserve" then
+			elseif data.op == "sell" or data.op == "stand" or data.op == "reserve" or data.op == "lock" then
 				manage(player, c, data.op, data.where, data.index)
+			elseif data.op == "best" then
+				exposeBest(player, c)
 			end
 		end)
 	end

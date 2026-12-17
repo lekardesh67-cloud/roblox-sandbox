@@ -70,7 +70,7 @@ if RunService:IsStudio() then
 		elseif command == "monsterTo" then
 			Expedition.debugMonsterTo(args[2])
 		elseif command == "coll" then
-			require(script:WaitForChild("Collection")).debugAdd(player, args[2] or {}, args[3], args[4])
+			require(script:WaitForChild("Collection")).debugAdd(player, args[2] or {}, args[3], args[4], args[5])
 		elseif command == "noise" then
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root then

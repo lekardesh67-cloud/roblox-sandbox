@@ -29,6 +29,7 @@ local Audio = require(script.Parent:WaitForChild("Audio"))
 local Controls = require(script.Parent:WaitForChild("Controls"))
 local ToolsClient = require(script.Parent:WaitForChild("Tools"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local player = Players.LocalPlayer
 local inGamePlace = Places.role() == "game" -- lieu « partie » : pas de port ni de boutique ici
@@ -172,9 +173,12 @@ function Hud.start()
 	local scale = new("UIScale", {}, canvas)
 	local function rescale()
 		local vy = workspace.CurrentCamera.ViewportSize.Y
-		scale.Scale = math.clamp(vy / 860, 0.6, 1.3)
+		-- Écran tactile : base 600 px (au lieu de 860) pour un sac lisible d'un coup d'œil
+		local base = if Kit.touch() then 600 else 860
+		scale.Scale = math.clamp(vy / base, 0.6, 1.3)
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(rescale)
 	rescale()
 	-- La barre d'objets native (outils d'expédition) occupe le bas : on lui laisse la place
 	local function resizeCanvas()
@@ -376,7 +380,7 @@ function Hud.start()
 	---------------------------------------------------------------------------
 	-- Sac en cases (bas centre)
 	---------------------------------------------------------------------------
-	local SLOT = 64
+	local SLOT = 68
 	local GAP = 8
 	local bar = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -396,27 +400,25 @@ function Hud.start()
 		Visible = false,
 	})
 
-	type Slot = { frame: Frame, stroke: UIStroke, value: TextLabel, rarity: Frame, pop: UIScale, itemKey: string? }
+	type Slot = { frame: ImageLabel, stroke: UIStroke, value: TextLabel, pop: UIScale, itemKey: string? }
 	local slots: { Slot } = {}
 
+	-- Case du sac : même famille que les cartes du port (kit « simulateur »), cadre à la
+	-- couleur de la rareté, mais assombrie pour ne pas éblouir dans le noir de l'hôtel.
+	local EMPTY_TINT = Color3.fromRGB(70, 74, 84)
 	local function makeSlot(parent: Instance, index: number): Slot
-		local f = new("Frame", { Size = UDim2.fromOffset(SLOT, SLOT), BackgroundColor3 = PANEL, BackgroundTransparency = 0.3, LayoutOrder = index }, parent)
-		corner(f, 9)
-		local st = stroke(f, LINE, 1.5, 0.25)
+		local f = Kit.clone("BagSlot")
+		f.Size = UDim2.fromOffset(SLOT, SLOT)
+		f.LayoutOrder = index
+		f.ImageColor3 = EMPTY_TINT
+		f.ImageTransparency = 0.35
+		f.Parent = parent
+		-- Anneau de marquage (objet proposé quand le sac est plein) : cadre arrondi à part
+		local ring = new("Frame", { Name = "Ring", BackgroundTransparency = 1, Position = UDim2.fromOffset(-2, -2), Size = UDim2.new(1, 4, 1, 4), ZIndex = 4 }, f)
+		corner(ring, 14)
+		local st = new("UIStroke", { Color = DANGER, Thickness = 3.5, Enabled = false }, ring)
 		local pop = new("UIScale", {}, f)
-		local value = text(f, {
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -5, 1, -5),
-			Size = UDim2.fromOffset(50, 14),
-			TextXAlignment = Enum.TextXAlignment.Right,
-			TextSize = 12,
-			FontFace = BOLD,
-			ZIndex = 3,
-			Text = "",
-		})
-		local rarity = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.new(0.6, 0, 0, 3), BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 3 }, f)
-		corner(rarity, 2)
-		return { frame = f, stroke = st, value = value, rarity = rarity, pop = pop, itemKey = nil }
+		return { frame = f, stroke = st, value = f.Value, pop = pop, itemKey = nil }
 	end
 
 	local function fillSlot(slot: Slot, item: any?)
@@ -425,23 +427,26 @@ function Hud.start()
 			return
 		end
 		slot.itemKey = key
-		local old = slot.frame:FindFirstChildOfClass("ViewportFrame")
+		local view = slot.frame:FindFirstChild("View") :: Frame
+		local old = view:FindFirstChildOfClass("ViewportFrame")
 		if old then
 			old:Destroy()
 		end
 		if item then
 			local style = Items.Rarities[item.rarity] or Items.Rarities.Common
-			itemViewport(slot.frame, item.id)
+			local vp = itemViewport(view, item.id)
+			vp.Size = UDim2.fromScale(1, 1)
+			vp.Position = UDim2.new()
+			-- Rendu un peu plus sombre aussi : lisible sans briller dans le noir
+			vp.Ambient = Color3.fromRGB(140, 140, 150)
+			vp.LightColor = Color3.fromRGB(215, 205, 190)
 			slot.value.Text = `{item.value}`
-			slot.stroke.Color = style.color
-			slot.stroke.Transparency = 0.1
-			slot.rarity.BackgroundColor3 = style.color
-			slot.rarity.BackgroundTransparency = 0
+			slot.frame.ImageColor3 = style.color:Lerp(Color3.new(0, 0, 0), 0.3)
+			slot.frame.ImageTransparency = 0.08
 		else
 			slot.value.Text = ""
-			slot.stroke.Color = LINE
-			slot.stroke.Transparency = 0.25
-			slot.rarity.BackgroundTransparency = 1
+			slot.frame.ImageColor3 = EMPTY_TINT
+			slot.frame.ImageTransparency = 0.35
 		end
 	end
 
@@ -582,7 +587,7 @@ function Hud.start()
 	local bannerToken = 0
 	local function clearSlotMarks()
 		for _, s in slots do
-			s.stroke.Thickness = 1.5
+			s.stroke.Enabled = false
 			for _, d in s.frame:GetChildren() do
 				if d.Name == "DropMark" or d.Name == "DropHit" then
 					d:Destroy()
@@ -672,7 +677,7 @@ function Hud.start()
 				continue
 			end
 			if i == cheapest then
-				s.stroke.Thickness = 3.5
+				s.stroke.Enabled = true
 				text(s.frame, { Name = "DropMark", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 2), Size = UDim2.fromOffset(18, 18), TextXAlignment = Enum.TextXAlignment.Center, Text = "X", TextColor3 = DANGER, FontFace = HEAVY, TextSize = 16, ZIndex = 5 })
 			end
 			if i <= #DROP_KEYS and not touch then
@@ -733,32 +738,37 @@ function Hud.start()
 		end
 		shopOpen = true
 		local o = overlay(20)
-		local p = panel(o, 600, 560, 21)
-		text(p, { Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 26, Text = "COMPTOIR DE RÉCUP", TextColor3 = ACCENT, ZIndex = 22 })
-		local wallet = text(p, { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 0, 20), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = DIM, ZIndex = 22 })
+		-- Style du kit « simulateur » : panneau lagon cerclé de bois, lignes sombres, boutons en relief
+		-- Téléphone en paysage : plus large et moins haut, donc moins réduit (texte lisible)
+		local wide = Kit.touch()
+		local p = panel(o, if wide then 920 else 660, if wide then 480 else 600, 21)
+		Kit.panel(p)
+		Kit.label(p, { Position = UDim2.fromOffset(0, 20), Size = UDim2.new(1, 0, 0, 40), TextSize = 34, Text = "🛒 COMPTOIR DE RÉCUP", ZIndex = 22 })
+		local wallet = Kit.label(p, { Position = UDim2.fromOffset(20, 62), Size = UDim2.new(1, -40, 0, 22), TextSize = 17, TextColor3 = Kit.GOLD, ZIndex = 22 })
 		local list = new("ScrollingFrame", {
-			Position = UDim2.fromOffset(20, 86),
-			Size = UDim2.new(1, -40, 1, -150),
+			Position = UDim2.fromOffset(28, 96),
+			Size = UDim2.new(1, -56, 1, -186),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
-			ScrollBarThickness = 4,
-			ScrollBarImageColor3 = LINE,
+			ScrollBarThickness = 6,
+			ScrollBarImageColor3 = Kit.WOOD,
 			AutomaticCanvasSize = Enum.AutomaticSize.Y,
 			CanvasSize = UDim2.new(),
 			ZIndex = 22,
 		}, p)
-		new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+		new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+		new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 12) }, list)
 		local refreshers: { () -> () } = {}
 		for idx, def in Upgrades.List do
-			local row = new("Frame", { Size = UDim2.new(1, -8, 0, 66), BackgroundColor3 = Color3.fromRGB(24, 26, 34), ZIndex = 23, LayoutOrder = idx }, list)
-			corner(row, 10)
-			local title = text(row, { Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -200, 0, 24), FontFace = BOLD, TextSize = 18, ZIndex = 24 })
-			local desc = text(row, { Position = UDim2.fromOffset(14, 36), Size = UDim2.new(1, -200, 0, 20), TextSize = 14, TextColor3 = DIM, TextWrapped = true, ZIndex = 24 })
-			local buy = button(row, "", Color3.fromRGB(40, 150, 80), {
+			local row = new("Frame", { Size = UDim2.new(1, 0, 0, 78), BackgroundColor3 = Kit.DEEP, ZIndex = 23, LayoutOrder = idx }, list)
+			corner(row, 16)
+			new("UIStroke", { Color = Kit.INK, Thickness = 2, Transparency = 0.3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, row)
+			local title = Kit.label(row, { Position = UDim2.fromOffset(16, 8), Size = UDim2.new(1, -210, 0, 28), TextSize = 21, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 24 })
+			local desc = Kit.label(row, { Position = UDim2.fromOffset(16, 38), Size = UDim2.new(1, -210, 0, 34), TextSize = if wide then 17 else 15, TextColor3 = Kit.SOFT, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 24 })
+			local buy = Kit.button(row, "", Kit.GREEN, {
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.new(1, -12, 0.5, 0),
-				Size = UDim2.fromOffset(160, 42),
-				TextSize = 16,
+				Size = UDim2.fromOffset(180, 58),
 				ZIndex = 24,
 			})
 			local function refresh()
@@ -769,37 +779,36 @@ function Hud.start()
 				local cost = def.costs[lvl + 1]
 				local credits = (player:GetAttribute("Credits") :: number?) or 0
 				if def.comingSoon then
-					buy.Text = "Bientôt"
-					buy.BackgroundColor3 = Color3.fromRGB(55, 58, 70)
+					Kit.setButton(buy, "BIENTÔT", nil, false)
 				elseif not cost then
-					buy.Text = if def.tool then "ACQUIS" else "MAX"
-					buy.BackgroundColor3 = Color3.fromRGB(140, 110, 40)
+					Kit.setButton(buy, if def.tool then "✔ ACQUIS" else "✔ MAX", Color3.fromRGB(200, 150, 40), true)
 				elseif ((player:GetAttribute("AccountLevel") :: number?) or 1) < Upgrades.unlockLevel(def, lvl + 1) then
-					buy.Text = `Niv. {Upgrades.unlockLevel(def, lvl + 1)} requis`
-					buy.BackgroundColor3 = Color3.fromRGB(55, 58, 70)
+					Kit.setButton(buy, `NIV. {Upgrades.unlockLevel(def, lvl + 1)} REQUIS`, nil, false)
 				else
-					buy.Text = `{cost} cr`
-					buy.BackgroundColor3 = if credits >= cost then Color3.fromRGB(40, 150, 80) else Color3.fromRGB(90, 52, 48)
+					-- Trop cher : bouton rouge mais actif (le serveur répond par un message clair)
+					Kit.setButton(buy, `{Ui.fmt(cost)} cr`, if credits >= cost then Kit.GREEN else Kit.RED, true)
 				end
 			end
 			buy.Activated:Connect(function()
-				buyRemote:FireServer(def.id)
+				if not buy:GetAttribute("Disabled") then
+					buyRemote:FireServer(def.id)
+				end
 			end)
 			table.insert(refreshers, refresh)
 		end
 		local function refreshAll()
 			local lv = (player:GetAttribute("AccountLevel") :: number?) or 1
-			wallet.Text = `{Progression.title(lv)} · niv. {lv}   ·   Banque : {player:GetAttribute("Credits") or 0} cr   ·   Record : étage {player:GetAttribute("BestFloor") or 1}`
+			wallet.Text = `{Progression.title(lv)} · niv. {lv}   ·   Banque : {Ui.fmt((player:GetAttribute("Credits") :: number?) or 0)} cr   ·   Record : étage {player:GetAttribute("BestFloor") or 1}`
 			for _, r in refreshers do
 				r()
 			end
 		end
 		local conn = player.AttributeChanged:Connect(refreshAll)
 		refreshAll()
-		button(p, "Fermer", Color3.fromRGB(55, 58, 70), {
+		Kit.button(p, "FERMER", Kit.DEEP, {
 			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -16),
-			Size = UDim2.fromOffset(200, 40),
+			Position = UDim2.new(0.5, 0, 1, -22),
+			Size = UDim2.fromOffset(220, 58),
 			ZIndex = 22,
 		}).Activated:Connect(function()
 			conn:Disconnect()
@@ -808,6 +817,8 @@ function Hud.start()
 		end)
 	end
 	Net.get(Net.Names.OpenShop).OnClientEvent:Connect(openShop)
+	local hudApi: any = Hud
+	hudApi.openShop = openShop -- bouton « Boutique » du port (Catalog)
 
 	-- Options : réglage de luminosité (0 = notre ambiance), sauvegardé avec le profil
 	local optionRemote = Net.get(Net.Names.SetOption)

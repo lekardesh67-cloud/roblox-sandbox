@@ -36,7 +36,8 @@ type Data = {
 
 -- Objet de la collection : id, variante (normal, gold, rainbow), valeur de base,
 -- s = emplacement du stand, u = identifiant d'un objet à nettoyer, c = déjà nettoyé.
-export type Entry = { id: string, v: string, b: number, s: number?, u: string?, c: boolean? }
+-- l = cadenas : protégé de la vente (manuelle ou automatique des doublons).
+export type Entry = { id: string, v: string, b: number, s: number?, u: string?, c: boolean?, l: boolean? }
 export type Coll = {
 	catalog: { [string]: string }, -- id -> variantes trouvées, en lettres (n, g, r)
 	reserve: { Entry },
@@ -105,6 +106,9 @@ local function readEntry(raw: any): Entry?
 	end
 	if raw.c == true then
 		e.c = true
+	end
+	if raw.l == true then
+		e.l = true
 	end
 	return e
 end
