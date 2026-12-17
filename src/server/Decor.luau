@@ -27,7 +27,7 @@ local function lamp(parent: Instance, pos: Vector3, theme: Theme, flicker: boole
 	end
 end
 
-local function plant(parent: Instance, pos: Vector3, scale: number)
+function Decor.plant(parent: Instance, pos: Vector3, scale: number)
 	Geo.cylinder(parent, "Pot", pos + Vector3.new(0, 0.7 * scale, 0), 0.8 * scale, 1.4 * scale, { Color = Color3.fromRGB(150, 80, 50) })
 	Geo.ball(parent, "Leaves", pos + Vector3.new(0, 2.4 * scale, 0), 2.6 * scale, { Color = GREEN, Material = Enum.Material.Grass, CanCollide = false })
 	Geo.ball(parent, "Leaves", pos + Vector3.new(0.5, 3.3 * scale, 0.3), 1.8 * scale, { Color = GREEN:Lerp(Color3.new(0, 0, 0), 0.2), Material = Enum.Material.Grass, CanCollide = false })
@@ -85,7 +85,7 @@ function Decor.standard(parent: Instance, f: Geo.Frame, y: number, theme: Theme,
 	-- Tapis et plante
 	Geo.lbox(parent, f, "Rug", c - 4, 7, fy, c + 4, D - 10, fy + 0.06, { Color = theme.carpet:Lerp(Color3.new(1, 1, 1), 0.25), Material = Enum.Material.Fabric })
 	if not backDoor then
-		plant(parent, f.toWorld(1.6, D - 1.8, fy), 0.8)
+		Decor.plant(parent, f.toWorld(1.6, D - 1.8, fy), 0.8)
 	end
 	if debris then
 		scatterDebris(parent, f, fy, rng)
@@ -219,8 +219,8 @@ function Decor.suite(parent: Instance, f: Geo.Frame, y: number, theme: Theme, rn
 	-- Lampadaire et plantes
 	lamp(parent, f.toWorld(1.6, 8.5, fy + 4), theme, rng:NextNumber() < 0.2)
 	Geo.lbox(parent, f, "LampPole", 1.45, 8.35, fy, 1.75, 8.65, fy + 4, { Color = BRASS, Material = Enum.Material.Metal })
-	plant(parent, f.toWorld(1.8, D - 1.8, fy), 1.1)
-	plant(parent, f.toWorld(W - 1.8, D - 1.8, fy), 1.1)
+	Decor.plant(parent, f.toWorld(1.8, D - 1.8, fy), 1.1)
+	Decor.plant(parent, f.toWorld(W - 1.8, D - 1.8, fy), 1.1)
 	Geo.lbox(parent, f, "Rug", c - 6, 1, fy, c + 6, D - 11, fy + 0.06, { Color = Color3.fromRGB(170, 140, 90), Material = Enum.Material.Fabric })
 	if debris then
 		scatterDebris(parent, f, fy, rng)
@@ -281,8 +281,8 @@ function Decor.lobbyHall(parent: Instance, origin: Vector3, atrium: { number }, 
 	for _, side in { -1, 1 } do
 		Geo.box(parent, "Sofa", Vector3.new(cx + side * 13, fy, cz - 4), Vector3.new(cx + side * 15.5, fy + 1.8, cz + 4), { Color = Color3.fromRGB(40, 70, 60), Material = Enum.Material.Fabric })
 		Geo.box(parent, "SofaBack", Vector3.new(cx + side * 15.5, fy, cz - 4), Vector3.new(cx + side * 16.3, fy + 3.6, cz + 4), { Color = Color3.fromRGB(40, 70, 60), Material = Enum.Material.Fabric })
-		plant(parent, Vector3.new(cx + side * 26, fy, z0 + 3), 1.4)
-		plant(parent, Vector3.new(cx + side * 26, fy, z1 - 3), 1.4)
+		Decor.plant(parent, Vector3.new(cx + side * 26, fy, z0 + 3), 1.4)
+		Decor.plant(parent, Vector3.new(cx + side * 26, fy, z1 - 3), 1.4)
 	end
 	-- Chariot à bagages
 	Geo.box(parent, "LuggageCart", Vector3.new(cx + 6, fy + 0.5, z0 + 1), Vector3.new(cx + 10, fy + 0.8, z0 + 4), { Color = BRASS, Material = Enum.Material.Metal })

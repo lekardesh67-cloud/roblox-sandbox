@@ -18,6 +18,7 @@ local CenterRooms = require(script.Parent:WaitForChild("CenterRooms"))
 local FloorPlan = require(script.Parent:WaitForChild("FloorPlan"))
 local Modules = require(script.Parent:WaitForChild("HotelModules"))
 local RoomBarricaded = require(script.Parent:WaitForChild("RoomBarricaded"))
+local Landmarks = require(script.Parent:WaitForChild("Landmarks"))
 
 local HotelBuilder = {}
 
@@ -293,9 +294,9 @@ end
 -- Murs et portes
 ---------------------------------------------------------------------------
 
-local function doorTrim(parent: Instance, axis: string, fixed: number, o, color: Color3)
-	local t = W_T / 2 + 0.25
-	local props = { Color = color, Material = Enum.Material.Wood }
+local function doorTrim(parent: Instance, axis: string, fixed: number, o, color: Color3, depth: number?)
+	local t = depth or (W_T / 2 + 0.25)
+	local props = { Color = color, Material = if depth then Enum.Material.Metal else Enum.Material.Wood }
 	if axis == "X" then
 		Geo.box(parent, "DoorFrame", Vector3.new(o.a - 0.5, o.bottom, fixed - t), Vector3.new(o.a + 0.06, o.top - 0.06, fixed + t), props)
 		Geo.box(parent, "DoorFrame", Vector3.new(o.b - 0.06, o.bottom, fixed - t), Vector3.new(o.b + 0.5, o.top - 0.06, fixed + t), props)
@@ -335,116 +336,17 @@ local function oneWayDoor(parent: Instance, axis: string, fixed: number, along: 
 end
 
 ---------------------------------------------------------------------------
--- Repère d'étage (centre)
+-- Repère d'étage : style des portes (encadrement, enseigne côté couloir)
 ---------------------------------------------------------------------------
 
-local function landmarkDoors(pf: FloorPlan.Floor): { any }
-	local list = {}
-	for _, l in pf.links do
-		if l.kind == "landmark" and l.door then
-			table.insert(list, l.door)
-		end
-	end
-	return list
-end
-
-local function buildLandmark(level: Instance, pf: FloorPlan.Floor, i: number, theme, rng: Random)
-	local def = Floors[i]
-	local y = floorY(i)
-	local top = y + FH - SLAB
-	local a = w(B.Atrium)
-	local center = def.center or "hall"
-	local doors = landmarkDoors(pf)
-	local style
+local function landmarkStyle(center: string, theme): { trim: Color3, sign: string, signColor: Color3 }
 	if center == "hall" then
-		style = {
-			upper = { Color = theme.wall },
-			lower = { Color = theme.wainscot, Material = Enum.Material.Wood },
-			trim = BRASS,
-			sign = "HALL · RÉCEPTION",
-			signColor = Color3.fromRGB(255, 215, 140),
-		}
+		return { trim = BRASS, sign = "HALL · RÉCEPTION", signColor = Color3.fromRGB(255, 215, 140) }
 	elseif center == "mezzanine" then
-		style = {
-			upper = { Color = theme.wall },
-			lower = { Color = theme.wainscot, Material = Enum.Material.Wood },
-			trim = BRASS,
-			sign = "MEZZANINE · VUE SUR LE HALL",
-			signColor = Color3.fromRGB(200, 220, 255),
-		}
-	else
-		style = CenterRooms.style(center, theme)
+		return { trim = BRASS, sign = "MEZZANINE · VUE SUR LE HALL", signColor = Color3.fromRGB(200, 220, 255) }
 	end
-	local lines = {
-		{ axis = "X", fixed = a[2], from = a[1], to = a[3] },
-		{ axis = "X", fixed = a[4], from = a[1], to = a[3] },
-		{ axis = "Z", fixed = a[1], from = a[2], to = a[4] },
-		{ axis = "Z", fixed = a[3], from = a[2], to = a[4] },
-	}
-	local used: { [string]: boolean } = {}
-	for _, l in lines do
-		local openings = {}
-		for _, d in doors do
-			local dFixed = if l.axis == "X" then d.z + O.Z else d.x + O.X
-			local along = if l.axis == "X" then d.x + O.X else d.z + O.Z
-			if d.axis == l.axis and math.abs(dFixed - l.fixed) < 0.01 then
-				local width = if center == "mezzanine" then B.Bridge[3] - B.Bridge[1] else d.width
-				table.insert(openings, { a = along - width / 2, b = along + width / 2, bottom = y, top = y + B.DoorHeight + 1 })
-				used[`{d.x},{d.z}`] = true
-			end
-		end
-		Geo.wall(level, l.axis, l.fixed, l.from - 0.5, l.to + 0.5, y, top, W_T, openings, style.upper, style.lower, 3.2)
-		for _, o in openings do
-			doorTrim(level, l.axis, l.fixed, o, style.trim)
-		end
-	end
-	-- Portes inutilisées : battant condamné côté intérieur (on comprend que ce n'est pas par là)
-	if center ~= "mezzanine" then
-		for _, d in B.CenterDoors do
-			if not used[`{d.x},{d.z}`] then
-				local pos = Vector3.new(O.X + d.x, y + 4.5, O.Z + d.z)
-				local c = Vector3.new((a[1] + a[3]) / 2, pos.Y, (a[2] + a[4]) / 2)
-				local inward = (c - pos) * Vector3.new(1, 0, 1)
-				inward = if math.abs(inward.X) > math.abs(inward.Z) then Vector3.new(math.sign(inward.X), 0, 0) else Vector3.new(0, 0, math.sign(inward.Z))
-				local cf = CFrame.lookAt(pos + inward * 0.62, pos + inward * 2)
-				Geo.part(level, "SealedDoor", Vector3.new(6.4, 9, 0.25), cf, { Color = Color3.fromRGB(70, 48, 36), Material = Enum.Material.Wood })
-				for k, h in { -2.4, 0.4, 2.8 } do
-					Geo.part(level, "SealedPlank", Vector3.new(7.4, 0.6, 0.2), cf * CFrame.new(0, h, -0.22) * CFrame.Angles(0, 0, math.rad(if k % 2 == 0 then 9 else -11)), {
-						Color = Color3.fromRGB(140, 108, 72),
-						Material = Enum.Material.WoodPlanks,
-						CanCollide = false,
-					})
-				end
-			end
-		end
-	end
-	-- Enseigne au-dessus de chaque porte utilisée, côté extérieur
-	for _, d in doors do
-		local pos = Vector3.new(O.X + d.x, y + B.DoorHeight + 2.4, O.Z + d.z)
-		local c = Vector3.new((a[1] + a[3]) / 2, pos.Y, (a[2] + a[4]) / 2)
-		local out = (pos - c) * Vector3.new(1, 0, 1)
-		out = if math.abs(out.X) > math.abs(out.Z) then Vector3.new(math.sign(out.X), 0, 0) else Vector3.new(0, 0, math.sign(out.Z))
-		Geo.plate(level, "CenterSign", pos + out * 0.7, out, Vector2.new(8, 1.4), style.sign, style.signColor)
-	end
-	if center == "hall" then
-		local spots = Decor.lobbyHall(level, O, B.Atrium, y)
-		Geo.marker(level, "FirstItem", "FirstItem", spots[1], { Floor = 1, Room = "Hall", RoomKind = "Hall" })
-		for k = 2, #spots do
-			Geo.marker(level, `LootSpawn_Hall_{k}`, "LootSpawn", spots[k], { Floor = 1, Room = "Hall", RoomKind = "Hall", Depth = 0 })
-		end
-	elseif center == "mezzanine" then
-		local br = w(B.Bridge)
-		Geo.box(level, "BridgeCarpet", Vector3.new(br[1], y, br[2]), Vector3.new(br[3], y + 0.08, br[4]), { Color = theme.carpet, Material = Enum.Material.Fabric })
-		local t = 0.4
-		glassRail(level, Vector3.new(br[1], y, br[2] + 0.5), Vector3.new(br[1] + t, y, br[4] - 0.5), B.RailHeight)
-		glassRail(level, Vector3.new(br[3] - t, y, br[2] + 0.5), Vector3.new(br[3], y, br[4] - 0.5), B.RailHeight)
-		Geo.marker(level, "LootSpawn_Bridge", "LootSpawn", Vector3.new((br[1] + br[3]) / 2, y + 0.9, (br[2] + br[4]) / 2 + 3), { Floor = i, Room = `F{i}Bridge`, RoomKind = "Center", Depth = 0 })
-	else
-		local spots = CenterRooms.build(center, level, a, y, FH - SLAB, theme, rng)
-		for k, pos in spots do
-			Geo.marker(level, `LootSpawn_Center_{k}`, "LootSpawn", pos, { Floor = i, Room = `F{i}Center{math.ceil(k / 3)}`, RoomKind = "Center", Depth = 0 })
-		end
-	end
+	local s = CenterRooms.style(center, theme)
+	return { trim = s.trim, sign = s.sign, signColor = s.signColor }
 end
 
 ---------------------------------------------------------------------------
@@ -641,10 +543,13 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 		table.insert(holes, w(modRect(pf.modules[pf.arrival])))
 	end
 	if def.center == "mezzanine" then
-		local a = w(B.Atrium)
-		local br = w(B.Bridge)
-		table.insert(holes, { a[1], a[2], br[1], a[4] })
-		table.insert(holes, { br[3], a[2], a[3], a[4] })
+		-- vide au-dessus du hall, sauf la passerelle (les allées entre les deux portes)
+		local info = Landmarks.analyze(pf, i)
+		if info then
+			for _, r in Landmarks.mezzanineHoles(info) do
+				table.insert(holes, r)
+			end
+		end
 	end
 	local hole = shaftHole(pf)
 	if hole then
@@ -689,6 +594,7 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 					Room = `F{i}M{m.id}`,
 					RoomKind = roomKind or "Standard",
 					Depth = m.depth or 0,
+					DeadEnd = m.deadEnd == true,
 				})
 			end,
 		}
@@ -710,17 +616,6 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 			end
 		elseif m.kind == "Shaft" then
 			Modules.shaft(makeCtx(m, m.x0, m.z0))
-		elseif m.kind == "Entrance" then
-			for cx = m.x0, m.x0 + m.w - 1 do
-				for cz = m.z0, m.z0 + m.h - 1 do
-					Modules.openCell(makeCtx(m, cx, cz), { Color = MARBLE, Material = Enum.Material.Marble }, cz == m.z0)
-				end
-			end
-			local cx = O.X + (m.x0 + m.w / 2) * CELL
-			Geo.box(level, "RedCarpet", Vector3.new(cx - 3, y + 0.08, O.Z + 1), Vector3.new(cx + 3, y + 0.12, O.Z + m.h * CELL), { Color = Color3.fromRGB(150, 20, 30), Material = Enum.Material.Fabric })
-			-- Regard vers le hall (Nord), pas vers la porte de sortie
-			Geo.marker(level, "HotelStart", "HotelStart", Vector3.new(cx, y + 3, O.Z + 9), { LookX = 0, LookZ = 1 })
-			Geo.plate(level, "Welcome", Vector3.new(cx, y + 11, O.Z + 1.2), Vector3.new(0, 0, 1), Vector2.new(12, 1.6), "BIENVENUE", Color3.fromRGB(255, 215, 140))
 		elseif m.kind == "Barricaded" then
 			RoomBarricaded.build(makeCtx(m, m.x0, m.z0))
 		elseif m.kind == "Room" then
@@ -732,9 +627,12 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 		elseif m.kind == "Arrival" then
 			buildArrival(level, m, i)
 		elseif m.kind == "Landmark" then
-			buildLandmark(level, pf, i, theme, rng)
+			Landmarks.build(level, pf, i, def.center or "hall", theme, rng, y, FH - SLAB, function(side: string)
+				return facadeOpenings(side, i)
+			end)
 		end
 	end
+	local lmStyle = landmarkStyle(def.center or "hall", theme)
 
 	-- Murs entre cellules : une ligne de grille à la fois, en tronçons continus
 	local upper = { Color = theme.wall }
@@ -746,10 +644,9 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 			linkAt[`{math.min(a, b)}:{math.max(a, b)}`] = { link = l, index = idx }
 		end
 	end
-	local landmarkId = pf.landmark
 	local function edgeInfo(ka: number, kb: number): (string, any)
 		local ma, mb = pf.grid[ka], pf.grid[kb]
-		if ma == mb or ma == landmarkId or mb == landmarkId then
+		if ma == mb then
 			return "none", nil
 		end
 		local e = linkAt[`{math.min(ka, kb)}:{math.max(ka, kb)}`]
@@ -773,7 +670,10 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 			if runStart then
 				Geo.wall(level, axis, fixed, (runStart :: number) - 0.5, runEnd + 0.5, y, top, W_T, openings, upper, lower, 3.2)
 				for _, o in openings do
-					if o.door then
+					if o.landmark then
+						-- encadrement métallique qui dépasse du doublage des deux côtés
+						doorTrim(level, axis, fixed, o, lmStyle.trim, 0.95)
+					elseif o.door then
 						doorTrim(level, axis, fixed, o, theme.wainscot)
 					end
 				end
@@ -793,7 +693,16 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 				if e then
 					local l = e.link
 					local c = a + CELL / 2
-					if l.kind == "open" then
+					if l.kind == "landmark" then
+						local hw = (l.door and l.door.width or 7) / 2
+						table.insert(openings, { a = c - hw, b = c + hw, bottom = y, top = y + B.DoorHeight + 1, landmark = true })
+						-- enseigne au-dessus de la porte, côté couloir (foyer)
+						local inC = if l.a == pf.landmark then l.ca else l.cb
+						local outC = if l.a == pf.landmark then l.cb else l.ca
+						local out = Vector3.new(outC[1] - inC[1], 0, outC[2] - inC[2])
+						local pos = if axis == "X" then Vector3.new(c, y + B.DoorHeight + 2.6, fixed) else Vector3.new(fixed, y + B.DoorHeight + 2.6, c)
+						Geo.plate(level, "CenterSign", pos + out * 1.05, out, Vector2.new(8, 1.4), lmStyle.sign, lmStyle.signColor)
+					elseif l.kind == "open" then
 						table.insert(openings, { a = c - 4, b = c + 4, bottom = y, top = top })
 						table.insert(slots, { c = c, width = 8, link = l, index = e.index })
 					elseif l.kind == "door" or l.kind == "shortcut" then
@@ -896,8 +805,7 @@ function HotelBuilder.build(seed: number?): Model
 	hotel:SetAttribute("Seed", s)
 	local layout = HotelBuilder.getLayout()
 
-	-- Fondation (percée sous la trémie du rez-de-chaussée) et piliers de l'atrium
-	local a = w(B.Atrium)
+	-- Fondation (percée sous la trémie du rez-de-chaussée), piliers et lustre du hall
 	local structure = Instance.new("Folder")
 	structure.Name = "Structure"
 	local pitHoles = {}
@@ -929,16 +837,42 @@ function HotelBuilder.build(seed: number?): Model
 			Material = Enum.Material.Marble,
 		})
 	end
+	-- Hall double hauteur (rez-de-chaussée + mezzanine) : piliers aux angles intérieurs
+	-- du pourtour, lustre suspendu au-dessus du plus grand vide (pas sur la passerelle)
 	local atriumTop = layout.floorY(3) - SLAB
-	for _, x in { a[1], a[1] + 16, a[3] - 16, a[3] } do
-		for _, z in { a[2], a[4] } do
-			Geo.box(structure, "Pillar", Vector3.new(x - 0.9, O.Y, z - 0.9), Vector3.new(x + 0.9, atriumTop, z + 0.9), {
-				Color = MARBLE,
-				Material = Enum.Material.Marble,
-			})
+	local hall = plan.floors[1]
+	if hall.landmark then
+		local set: { [number]: boolean } = {}
+		for _, c in hall.modules[hall.landmark].cells or {} do
+			set[key(c[1], c[2])] = true
+		end
+		local done: { [number]: boolean } = {}
+		for _, c in hall.modules[hall.landmark].cells or {} do
+			for _, v in { { c[1], c[2] }, { c[1] + 1, c[2] }, { c[1], c[2] + 1 }, { c[1] + 1, c[2] + 1 } } do
+				local vx, vz = v[1], v[2]
+				local around = 0
+				for _, d in { { 0, 0 }, { -1, 0 }, { 0, -1 }, { -1, -1 } } do
+					if set[key(vx + d[1], vz + d[2])] then
+						around += 1
+					end
+				end
+				local outer = vx == 0 or vz == 0 or vx == FloorPlan.COLS or vz == FloorPlan.ROWS
+				if around < 4 and not outer and not done[key(vx, vz)] then
+					done[key(vx, vz)] = true
+					local x, z = O.X + vx * CELL, O.Z + vz * CELL
+					Geo.box(structure, "Pillar", Vector3.new(x - 0.9, O.Y, z - 0.9), Vector3.new(x + 0.9, atriumTop, z + 0.9), {
+						Color = MARBLE,
+						Material = Enum.Material.Marble,
+					})
+				end
+			end
+		end
+		local mezz = plan.floors[2] and Landmarks.analyze(plan.floors[2], 2)
+		local hang = mezz and Landmarks.voidCenter(mezz)
+		if hang then
+			Decor.chandelier(structure, Vector3.new(hang.X, atriumTop - 5.5, hang.Z))
 		end
 	end
-	Decor.chandelier(structure, Vector3.new((a[1] + a[3]) / 2, atriumTop - 5.5, (a[2] + a[4]) / 2))
 	structure.Parent = hotel
 
 	local planText = Instance.new("StringValue")

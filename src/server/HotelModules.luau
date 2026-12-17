@@ -330,6 +330,8 @@ local KIND_OF_LABEL = {
 	Cuisine = "Service",
 	Buanderie = "Service",
 	["Local technique"] = "Service",
+	Bureau = "Service",
+	["Réserve"] = "Service",
 	Terrasse = "Standard",
 }
 Modules.KIND_OF_LABEL = KIND_OF_LABEL
@@ -340,36 +342,109 @@ function Modules.doorPlate(ctx: Ctx, f: RoomFrame, text: string, color: Color3?)
 	Geo.plate(ctx.level, "RoomPlate", p, -f.cf.LookVector, Vector2.new(5, 0.9), text, color or Color3.fromRGB(235, 220, 190), Color3.fromRGB(32, 26, 22))
 end
 
+-- Zones à garder libres devant chaque porte (repère local s, v) : la porte d'entrée et,
+-- pour une pièce traversante, sa seconde porte.
+local function doorClearances(ctx: Ctx, f: RoomFrame): { { number } }
+	local out = { { -3.6, f.vMin - 1, 3.6, f.vMin + 3.6 } }
+	local mid = (f.vMin + f.vMax) / 2
+	if ctx.links[f.sideOf.back] then
+		table.insert(out, { -3.6, f.vMax - 3.6, 3.6, f.vMax + 1 })
+	end
+	if ctx.links[f.sideOf.left] then
+		table.insert(out, { f.sMin - 1, mid - 3.6, f.sMin + 3.6, mid + 3.6 })
+	end
+	if ctx.links[f.sideOf.right] then
+		table.insert(out, { f.sMax - 3.6, mid - 3.6, f.sMax + 1, mid + 3.6 })
+	end
+	return out
+end
+
+-- Pose le premier emplacement qui ne gêne aucune porte ; renvoie l'emplacement choisi
+local function placeFirst(lv: Instance, f: RoomFrame, clear: { { number } }, name: string, h: number, options: { { number } }, props: { [string]: any }): { number }?
+	for _, o in options do
+		local s, v, sw, vd = o[1], o[2], o[3], o[4]
+		local ok = true
+		for _, c in clear do
+			if s - sw / 2 < c[3] and s + sw / 2 > c[1] and v - vd / 2 < c[4] and v + vd / 2 > c[2] then
+				ok = false
+				break
+			end
+		end
+		if ok then
+			table.insert(clear, { s - sw / 2, v - vd / 2, s + sw / 2, v + vd / 2 })
+			Modules.piece(lv, f, name, Vector3.new(sw, h, vd), s, h / 2, v, props)
+			return o
+		end
+	end
+	return nil
+end
+
 function Modules.placeholderRoom(ctx: Ctx)
 	local m = ctx.module
 	local f = Modules.roomFrame(ctx, m.facing or "N")
 	local lv = ctx.level
 	local w = f.sMax - f.sMin
 	local d = f.vMax - f.vMin
+	local mid = (f.vMin + f.vMax) / 2
 	-- Sol neutre
 	Modules.piece(lv, f, "PlaceholderFloor", Vector3.new(w, 0.1, d), (f.sMin + f.sMax) / 2, 0.05, (f.vMin + f.vMax) / 2, { Color = NEUTRAL_FLOOR })
 	local block = { Color = NEUTRAL_BLOCK }
+	local dark = { Color = NEUTRAL_DARK }
+	local clear = doorClearances(ctx, f)
 	local spots: { Vector3 } = {}
 	local label = m.label or "Chambre"
 	if label == "Chambre" or label == "Suite" or label == "Terrasse" then
-		-- lit contre le mur du fond, armoire sur le côté
-		Modules.piece(lv, f, "PH_Bed", Vector3.new(6, 2, 8), f.sMin + 3.6, 1, f.vMax - 4.2, block)
-		Modules.piece(lv, f, "PH_Wardrobe", Vector3.new(2, 7, 4.5), f.sMax - 1.1, 3.5, f.vMax - 5, { Color = NEUTRAL_DARK })
-		table.insert(spots, f.pos(f.sMin + 3.6, 2.9, f.vMax - 4.2))
+		-- lit contre un mur plein, armoire sur un autre
+		local bed = placeFirst(lv, f, clear, "PH_Bed", 2, {
+			{ f.sMin + 3.6, f.vMax - 4.2, 6, 8 },
+			{ f.sMax - 3.6, f.vMax - 4.2, 6, 8 },
+			{ f.sMin + 4.2, f.vMax - 3.6, 8, 6 },
+			{ f.sMax - 4.2, f.vMax - 3.6, 8, 6 },
+			{ f.sMin + 3.6, f.vMin + 7.5, 6, 8 },
+			{ f.sMax - 3.6, f.vMin + 7.5, 6, 8 },
+		}, block)
+		if bed then
+			table.insert(spots, f.pos(bed[1], 2.9, bed[2]))
+		end
+		placeFirst(lv, f, clear, "PH_Wardrobe", 7, {
+			{ f.sMax - 1.1, f.vMax - 5, 2, 4.5 },
+			{ f.sMin + 1.1, f.vMax - 5, 2, 4.5 },
+			{ f.sMax - 1.1, f.vMin + 5.5, 2, 4.5 },
+			{ f.sMin + 1.1, f.vMin + 5.5, 2, 4.5 },
+		}, dark)
 		table.insert(spots, f.pos(f.sMax - 3, 0.9, f.vMax - 2))
 		table.insert(spots, f.pos(f.sMin + 2, 0.9, f.vMin + 4))
-	elseif label == "Lingerie" or label == "Buanderie" then
-		-- étagères sur deux murs
-		Modules.piece(lv, f, "PH_Shelf", Vector3.new(w - 1, 6, 2), (f.sMin + f.sMax) / 2, 3, f.vMax - 1.1, block)
-		Modules.piece(lv, f, "PH_Shelf", Vector3.new(2, 6, 7), f.sMin + 1.1, 3, f.vMax - 6.5, block)
+	elseif label == "Lingerie" or label == "Buanderie" or label == "Réserve" then
+		-- étagères sur deux murs pleins
+		placeFirst(lv, f, clear, "PH_Shelf", 6, {
+			{ (f.sMin + f.sMax) / 2, f.vMax - 1.1, w - 1, 2 },
+			{ f.sMax - 1.1, mid + 1, 2, d - 5 },
+			{ f.sMin + 1.1, mid + 1, 2, d - 5 },
+		}, block)
+		placeFirst(lv, f, clear, "PH_Shelf", 6, {
+			{ f.sMin + 1.1, f.vMax - 6.5, 2, 7 },
+			{ f.sMax - 1.1, f.vMax - 6.5, 2, 7 },
+			{ f.sMin + 3.5, f.vMax - 1.1, 5, 2 },
+		}, block)
 		table.insert(spots, f.pos(2, 0.9, f.vMax - 3.5))
 		table.insert(spots, f.pos(f.sMin + 3.5, 0.9, f.vMax - 8))
 		table.insert(spots, f.pos(f.sMax - 2.5, 0.9, f.vMin + 4))
 	else
-		-- cuisine / local technique : plans de travail ou armoires
-		Modules.piece(lv, f, "PH_Counter", Vector3.new(2.6, 3.4, d - 5), f.sMax - 1.4, 1.7, f.vMin + 2.5 + (d - 5) / 2, block)
-		Modules.piece(lv, f, "PH_Cabinet", Vector3.new(5, 7, 2.4), f.sMin + 3, 3.5, f.vMax - 1.3, { Color = NEUTRAL_DARK })
-		table.insert(spots, f.pos(f.sMax - 1.4, 3.8, f.vMax - 4))
+		-- cuisine, bureau, local technique : plans de travail ou armoires
+		local counter = placeFirst(lv, f, clear, "PH_Counter", 3.4, {
+			{ f.sMax - 1.4, f.vMin + 2.5 + (d - 5) / 2, 2.6, d - 5 },
+			{ f.sMin + 1.4, f.vMin + 2.5 + (d - 5) / 2, 2.6, d - 5 },
+			{ f.sMax - 1.4, f.vMax - 4.5, 2.6, 7 },
+			{ f.sMin + 1.4, f.vMax - 4.5, 2.6, 7 },
+		}, block)
+		placeFirst(lv, f, clear, "PH_Cabinet", 7, {
+			{ f.sMin + 3, f.vMax - 1.3, 5, 2.4 },
+			{ f.sMax - 3, f.vMax - 1.3, 5, 2.4 },
+			{ f.sMin + 1.3, f.vMin + 5, 2.4, 5 },
+		}, dark)
+		if counter then
+			table.insert(spots, f.pos(counter[1], 3.8, counter[2] + 1.5))
+		end
 		table.insert(spots, f.pos(f.sMin + 3, 0.9, f.vMax - 4))
 		table.insert(spots, f.pos(f.sMin + 2, 0.9, f.vMin + 4))
 	end
@@ -380,8 +455,8 @@ function Modules.placeholderRoom(ctx: Ctx)
 		CanCollide = false,
 	})
 	Geo.light(lamp, ctx.theme.light, ctx.theme.lightBrightness, 16)
-	-- Plus de butin dans les culs-de-sac éloignés du chemin principal
-	local count = 2 + (if m.depth >= 2 then 1 else 0)
+	-- Culs-de-sac : un point de butin de plus (et un butin meilleur, voir Loot)
+	local count = 2 + (if m.depth >= 2 then 1 else 0) + (if m.deadEnd then 1 else 0)
 	for k = 1, math.min(count, #spots) do
 		ctx.spot(spots[k], KIND_OF_LABEL[label] or "Standard")
 	end
