@@ -18,32 +18,32 @@
 
 local Geo = require(script.Parent:WaitForChild("Geo"))
 local Modules = require(script.Parent:WaitForChild("HotelModules"))
+local Textures = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Textures"))
 
 local RoomBarricaded = {}
 
+-- Palette « englouti depuis des semaines » : tout est passé, terni, sali par la boue.
 local C = {
-	wallpaper = Color3.fromRGB(92, 116, 104),
-	stained = Color3.fromRGB(80, 82, 60),
 	tide = Color3.fromRGB(24, 19, 14),
-	wainscot = Color3.fromRGB(64, 44, 32),
-	rail = Color3.fromRGB(122, 88, 60),
-	skirting = Color3.fromRGB(38, 27, 20),
-	crown = Color3.fromRGB(196, 186, 166),
-	parquet = Color3.fromRGB(116, 82, 56),
-	architrave = Color3.fromRGB(218, 208, 186),
-	wood = Color3.fromRGB(108, 72, 50),
-	woodDark = Color3.fromRGB(74, 51, 35),
-	woodLight = Color3.fromRGB(150, 112, 76),
-	fabricGreen = Color3.fromRGB(72, 90, 72),
-	mattress = Color3.fromRGB(206, 198, 178),
-	metal = Color3.fromRGB(110, 112, 116),
-	iron = Color3.fromRGB(150, 146, 138),
-	paper = Color3.fromRGB(232, 226, 208),
+	wainscot = Color3.fromRGB(46, 34, 26), -- bois gorgé d'eau
+	rail = Color3.fromRGB(78, 58, 42),
+	skirting = Color3.fromRGB(30, 22, 17),
+	crown = Color3.fromRGB(142, 134, 116),
+	parquet = Color3.fromRGB(82, 60, 42),
+	architrave = Color3.fromRGB(150, 140, 122),
+	wood = Color3.fromRGB(84, 58, 42),
+	woodDark = Color3.fromRGB(56, 40, 30),
+	woodLight = Color3.fromRGB(116, 88, 62),
+	mattress = Color3.fromRGB(168, 158, 132),
+	metal = Color3.fromRGB(92, 90, 86),
+	iron = Color3.fromRGB(104, 98, 90),
+	paper = Color3.fromRGB(206, 196, 168),
 	ink = Color3.fromRGB(30, 28, 44),
-	curtain = Color3.fromRGB(96, 30, 38),
-	rug = Color3.fromRGB(112, 40, 44),
-	rugInner = Color3.fromRGB(78, 30, 36),
-	mustard = Color3.fromRGB(156, 122, 52),
+	curtain = Color3.fromRGB(74, 40, 40),
+	rug = Color3.fromRGB(82, 46, 42),
+	rugInner = Color3.fromRGB(62, 38, 34),
+	mustard = Color3.fromRGB(112, 92, 56),
+	velvet = Color3.fromRGB(84, 82, 64), -- velours olive délavé
 	scratch = Color3.fromRGB(34, 26, 20),
 	stain = Color3.fromRGB(70, 60, 46),
 }
@@ -210,19 +210,34 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 			gradient(fr, 0, seq)
 		end
 	end
-	-- Papier peint rayé « hôtel 1930 » : larges bandes vert clair / vert sombre, filet doré
-	local function paperSeq(light: Color3, dark: Color3, pin: Color3): ColorSequence
-		return bands({ { 0, 0.44, light }, { 0.44, 0.48, pin }, { 0.48, 0.96, dark }, { 0.96, 1, pin } })
+	-- Textures téléversées (Config.Textures) : répétées sur la face, décalage en studs
+	local function tex(p: BasePart, face: Enum.NormalId, id: string, tu: number, tv: number, offU: number?, offV: number?, transp: number?): Texture
+		local t = Instance.new("Texture")
+		t.Texture = id
+		t.Face = face
+		t.StudsPerTileU = tu
+		t.StudsPerTileV = tv
+		t.OffsetStudsU = offU or 0
+		t.OffsetStudsV = offV or 0
+		t.Transparency = transp or 0
+		t.Parent = p
+		return t
 	end
-	local PAPER = paperSeq(Color3.fromRGB(104, 132, 112), Color3.fromRGB(84, 108, 94), Color3.fromRGB(150, 138, 86))
-	local PAPER_STAINED = paperSeq(Color3.fromRGB(112, 112, 82), Color3.fromRGB(94, 96, 70), Color3.fromRGB(130, 116, 74))
-	local SAND = Color3.fromRGB(46, 36, 24)
 	local rng = ctx.rng
+	-- voile de boue séchée sur les faces d'un meuble resté sous l'eau
+	local function silt(p: BasePart, faces: { Enum.NormalId })
+		for _, fc in faces do
+			tex(p, fc, Textures.silt, 4, 4, rng:NextNumber(0, 4), rng:NextNumber(0, 4))
+		end
+	end
+	local SAND = Color3.fromRGB(46, 36, 24)
+	local FLOOD = Textures.FLOOD -- hauteur de la crue (même valeur sur les meubles)
 
 	---------------------------------------------------------------------------
 	-- 1) Grands volumes : sol, habillage des murs, plafond, encadrement de porte
 	---------------------------------------------------------------------------
-	put("Parquet", Vector3.new(c1 - c0, 0.12, v1 - v0), cfAt((c0 + c1) / 2, 0.06, (v0 + v1) / 2), props(C.parquet, Enum.Material.WoodPlanks, true))
+	local parquet = put("Parquet", Vector3.new(c1 - c0, 0.12, v1 - v0), cfAt((c0 + c1) / 2, 0.06, (v0 + v1) / 2), props(C.parquet, Enum.Material.WoodPlanks, true))
+	tex(parquet, Enum.NormalId.Top, Textures.silt, 7, 7, 0, 0, 0.05) -- limon déposé par la crue
 	put("Threshold", Vector3.new(5, 0.14, 1), cfAt(0, 0.07, 0), props(Color3.fromRGB(150, 140, 125), Enum.Material.Marble, true))
 
 	local winOpens: { { wall: string, a: number, b: number } } = {}
@@ -319,56 +334,55 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 		end
 	end
 
-	-- Décors de surface : rayures du papier peint, coulures sous la ligne de crue,
-	-- anciennes laisses d'eau sur le lambris
-	local FLOOD = 4.7 -- hauteur de la crue (même valeur sur les meubles)
-	local function wallpaperDeco(seq: ColorSequence): Deco
-		return function(p, face, a, len, _ya, _yb)
-			local gui = surface(p, face)
-			stripes(gui, len, 1.6, a % 1.6, seq)
-		end
+	-- Habillage : papier peint défraîchi en texture (la ligne de crue y est peinte à FLOOD),
+	-- lambris gorgé d'eau voilé de boue. L'image couvre 3,45 .. 12,55 studs ; une texture
+	-- se lit depuis le haut de la face, d'où le décalage V calculé pour chaque morceau.
+	local WP_BOTTOM, WP_TOP = 3.45, 12.55
+	local function wallpaperDeco(p: Part, face: Enum.NormalId, a: number, _len: number, _ya: number, yb: number)
+		tex(p, face, Textures.roomWallpaper, 6.4, WP_TOP - WP_BOTTOM, a % 6.4, WP_TOP - yb)
 	end
-	local function stainedDeco(p: Part, face: Enum.NormalId, a: number, len: number, ya: number, yb: number)
-		local gui = surface(p, face)
-		stripes(gui, len, 1.6, a % 1.6, PAPER_STAINED)
-		-- voile boueux : sombre sous la ligne, qui s'éclaircit en descendant
-		local veil = rect(gui, 0, 0, 1, 1, SAND)
-		gradient(veil, 90, nil, NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.2),
-			NumberSequenceKeypoint.new(0.12, 0.55),
-			NumberSequenceKeypoint.new(0.4, 0.8),
-			NumberSequenceKeypoint.new(1, 0.95),
-		}))
-		-- coulures qui partent de la ligne
-		local hgt = yb - ya
-		for _ = 1, math.max(1, math.floor(len / 1.3)) do
-			local w = rng:NextNumber(0.12, 0.34)
-			local dh = rng:NextNumber(0.4, hgt)
-			local drip = rect(gui, rng:NextNumber(0, 1 - w / len), 0, w / len, dh / hgt, SAND)
-			gradient(drip, 90, nil, NumberSequence.new(0.25, 1))
-		end
-		-- laisse d'une décrue plus ancienne
-		rect(gui, 0, 0.55, 1, 0.035, Color3.fromRGB(150, 138, 104), 0.35)
-	end
-	local function wainscotDeco(p: Part, face: Enum.NormalId, _a: number, _len: number, ya: number, yb: number)
-		local gui = surface(p, face)
-		local hgt = yb - ya
-		for _, hh in { 2.35, 1.2 } do
-			rect(gui, 0, (yb - hh) / hgt, 1, 0.06 / hgt, Color3.fromRGB(160, 148, 112), 0.45)
-		end
-		local damp = rect(gui, 0, 0, 1, 1, Color3.fromRGB(20, 16, 12))
-		gradient(damp, 90, nil, NumberSequence.new(0.75, 0.35))
+	local function wainscotDeco(p: Part, face: Enum.NormalId, a: number, _len: number, _ya: number, _yb: number)
+		tex(p, face, Textures.silt, 5, 5, a % 5, 0, 0.1)
 	end
 
 	layer(0, 3.2, 0.06, C.wainscot, WOOD, "Wainscot", wainscotDeco)
 	layer(3.2, 3.45, 0.22, C.rail, WOOD, "ChairRail")
-	layer(3.45, FLOOD, 0.06, C.stained, SMOOTH, "WallpaperStained", stainedDeco) -- sous la ligne de crue
-	layer(FLOOD, FLOOD + 0.45, 0.16, C.tide, SMOOTH, "FloodLine") -- bande nette, en léger relief : un rebord
-	layer(FLOOD + 0.45, FLOOD + 0.51, 0.1, Color3.fromRGB(168, 156, 124), SMOOTH, "SaltCrust")
-	layer(FLOOD + 0.51, H - 0.45, 0.06, C.wallpaper, SMOOTH, "Wallpaper", wallpaperDeco(PAPER))
+	layer(WP_BOTTOM, H - 0.45, 0.06, Color3.fromRGB(110, 108, 82), SMOOTH, "Wallpaper", wallpaperDeco)
+	-- rebord de sel et de limon séché, clair, en léger relief juste au-dessus de la bande sombre
+	-- peinte : le contraste clair/sombre se lit dans la pénombre, même de biais ; les débris
+	-- de la crue reposent dessus
+	layer(FLOOD - 0.02, FLOOD + 0.1, 0.13, Color3.fromRGB(176, 166, 136), Enum.Material.Salt, "FloodCrust")
 	layer(H - 0.45, H, 0.3, C.crown, SMOOTH, "Crown")
-	layer(H - 0.62, H - 0.45, 0.16, C.crown:Lerp(Color3.new(0, 0, 0), 0.12), SMOOTH, "CrownLip")
 	layer(0.12, 0.6, 0.16, C.skirting, WOOD, "Skirting")
+
+	-- Moisissure dans les quatre angles : sur le mur où l'angle tombe à gauche du regard
+	-- (l'image est dense contre son bord gauche)
+	do
+		local corners = { { c0, v0 }, { c1, v0 }, { c0, v1 }, { c1, v1 } }
+		local mh = WP_TOP - WP_BOTTOM
+		for _, cn in corners do
+			for _, wall in { "front", "back", "left", "right" } do
+				local along = if wall == "front" or wall == "back" then cn[1] else cn[2]
+				local onWall = (wall == "front" and cn[2] == v0) or (wall == "back" and cn[2] == v1) or (wall == "left" and cn[1] == c0) or (wall == "right" and cn[1] == c1)
+				if not onWall then
+					continue
+				end
+				local inward = if along == c0 or along == v0 then 1.3 else -1.3
+				local w = wallCF(wall, along + inward)
+				local cf = rel(w, 0, WP_BOTTOM + mh / 2, -0.1)
+				local cornerPos = wallCF(wall, along).Position
+				local viewerRight = (-cf.LookVector):Cross(Vector3.yAxis)
+				if (cornerPos - cf.Position):Dot(viewerRight) < 0 then
+					local p = put("CornerMould", Vector3.new(2.6, mh, 0.02), cf, props(Color3.new(0, 0, 0), SMOOTH, false, { Transparency = 1, CastShadow = false, CanQuery = false }))
+					local d = Instance.new("Decal")
+					d.Texture = Textures.mould
+					d.Face = Enum.NormalId.Front
+					d.Parent = p
+					break
+				end
+			end
+		end
+	end
 
 	-- Encadrement clair autour de la porte : on repère la sortie au premier coup de lampe
 	put("Architrave", Vector3.new(0.7, 8.88, 0.34), cfAt(-2.75, 4.56, v0 + 0.17), props(C.architrave, WOOD))
@@ -383,12 +397,12 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	---------------------------------------------------------------------------
 	-- 2) La barricade qui a cédé (côté porte)
 	---------------------------------------------------------------------------
-	-- Griffures franches : 4 entailles parallèles, bois clair mis à nu (ou sombre sur clair)
+	-- Griffures franches : 3 entailles parallèles, bois clair mis à nu (ou sombre sur clair)
 	local function claws(base: CFrame, len: number, color: Color3)
-		for k = 1, 4 do
-			local x = (k - 2.5) * 0.3
+		for k = 1, 3 do
+			local x = (k - 2) * 0.34
 			local l = len * (0.78 + 0.08 * ((k * 7) % 4))
-			put("ClawMark", Vector3.new(0.13, 0.025, l), rel(base, x, 0, (k - 2.5) * 0.12, (k - 2.5) * 2.2), props(color))
+			put("ClawMark", Vector3.new(0.13, 0.025, l), rel(base, x, 0, (k - 2) * 0.12, (k - 2) * 2.2), props(color))
 		end
 	end
 	local RAW_WOOD = Color3.fromRGB(206, 168, 118)
@@ -396,32 +410,31 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	-- Commode repoussée de biais, tiroir du milieu à moitié sorti
 	-- (position absolue : laisse toujours libre le passage de 5 studs de la porte,
 	-- même dans une chambre d'angle où le mur latéral est plus épais).
-	-- Teintes plus claires que le reste du mobilier et arêtes soulignées : silhouette
-	-- lisible à contre-jour, devant la lumière du couloir.
+	-- Un ton plus clair que le reste du mobilier (silhouette lisible), mais sali : la commode
+	-- est restée sous l'eau, voile de boue sur toutes ses faces.
 	local dresser = cfAt(-4.75, 1.82, v0 + 2.9, 15)
-	local dresserWood = Color3.fromRGB(128, 86, 58)
-	put("Dresser", Vector3.new(4.0, 3.2, 2.0), rel(dresser, 0, 0.1, 0), props(dresserWood, WOOD, true))
-	put("DresserTop", Vector3.new(4.3, 0.16, 2.2), rel(dresser, 0, 1.76, 0), props(C.woodLight, WOOD, true))
+	local dresserWood = Color3.fromRGB(104, 74, 52)
+	local dresserBody = put("Dresser", Vector3.new(4.0, 3.2, 2.0), rel(dresser, 0, 0.1, 0), props(dresserWood, WOOD, true))
+	local dresserTop = put("DresserTop", Vector3.new(4.3, 0.16, 2.2), rel(dresser, 0, 1.76, 0), props(C.woodLight, WOOD, true))
+	silt(dresserBody, { Enum.NormalId.Front, Enum.NormalId.Left, Enum.NormalId.Right })
+	silt(dresserTop, { Enum.NormalId.Top })
 	put("DresserPlinth", Vector3.new(4.2, 0.3, 2.1), rel(dresser, 0, -1.4, 0), props(C.woodDark, WOOD, true))
-	for _, x in { -1.8, 1.8 } do
-		put("DresserFoot", Vector3.new(0.4, 0.3, 0.4), rel(dresser, x, -1.72, -0.85), props(C.woodDark, WOOD))
-	end
 	for k, y in { -0.95, 0.1, 1.05 } do
 		local pulled = k == 2
 		local z = if pulled then -1.75 else -1.04
-		put("Drawer", Vector3.new(3.6, 0.85, if pulled then 1.5 else 0.08), rel(dresser, 0, y, if pulled then -1.4 else z), props(C.woodLight, WOOD))
-		ball("Knob", 0.22, rel(dresser, 0, y, (if pulled then -2.18 else -1.12)), props(Color3.fromRGB(190, 156, 74), METAL))
+		local dr = put("Drawer", Vector3.new(3.6, 0.85, if pulled then 1.5 else 0.08), rel(dresser, 0, y, if pulled then -1.4 else z), props(C.woodLight, WOOD))
+		silt(dr, { Enum.NormalId.Front })
+		ball("Knob", 0.22, rel(dresser, 0, y, (if pulled then -2.18 else -1.12)), props(Color3.fromRGB(118, 98, 58), METAL))
 	end
-	-- limon séché sur le dessus (la commode était sous l'eau)
-	put("Silt", Vector3.new(3.4, 0.03, 1.6), rel(dresser, -0.2, 1.855, 0.1, 6), props(Color3.fromRGB(96, 82, 60)))
-	claws(rel(dresser, 2.02, 0.2, 0, 0, 0, 90), 1.6, RAW_WOOD)
 
 	-- Sur la commode : rouleau de corde et le canard leurre (bec, ailes, queue relevée)
 	cyl("Rope", 0.55, 0.25, rel(dresser, -1.0, 1.97, 0.2), props(Color3.fromRGB(170, 140, 90), FABRIC))
 	local duck = rel(dresser, 0.95, 1.84, -0.1, -135) -- de trois quarts vers la porte
-	local yellow = props(Color3.fromRGB(255, 208, 46), SMOOTH, false, { Reflectance = 0.04 })
-	local wingY = props(Color3.fromRGB(236, 178, 30))
-	local orange = props(Color3.fromRGB(242, 116, 28))
+	-- caoutchouc mat, un peu terni (plus de reflet)
+	local PLASTIC = Enum.Material.Plastic
+	local yellow = props(Color3.fromRGB(232, 190, 52), PLASTIC)
+	local wingY = props(Color3.fromRGB(212, 162, 40), PLASTIC)
+	local orange = props(Color3.fromRGB(214, 104, 30), PLASTIC)
 	egg("DuckBody", Vector3.new(1.15, 0.85, 1.6), rel(duck, 0, 0.44, 0.08), yellow)
 	egg("DuckBreast", Vector3.new(0.95, 0.75, 0.8), rel(duck, 0, 0.5, -0.42), yellow)
 	egg("DuckTail", Vector3.new(0.5, 0.42, 0.7), rel(duck, 0, 0.78, 0.72, 0, -38), yellow)
@@ -431,42 +444,40 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	egg("DuckBeakLow", Vector3.new(0.4, 0.1, 0.42), rel(duck, 0, 1.1, -0.92), orange)
 	for _, x in { -1, 1 } do
 		egg("DuckWing", Vector3.new(0.2, 0.5, 0.95), rel(duck, 0.56 * x, 0.6, 0.12, 0, -10, 14 * x), wingY)
-		ball("DuckEye", 0.17, rel(duck, 0.27 * x, 1.42, -0.8), props(Color3.fromRGB(20, 20, 24)))
-		ball("DuckEyeGlint", 0.06, rel(duck, 0.3 * x, 1.47, -0.86), props(Color3.new(1, 1, 1), Enum.Material.Neon))
+		ball("DuckEye", 0.17, rel(duck, 0.27 * x, 1.42, -0.8), props(Color3.fromRGB(20, 20, 24), PLASTIC))
+		ball("DuckEyeGlint", 0.06, rel(duck, 0.3 * x, 1.47, -0.86), props(Color3.fromRGB(210, 206, 196), PLASTIC))
 	end
 
 	-- Fauteuil renversé sur le dos, pieds en l'air vers la porte, coussin tombé
 	local arm = cfAt(4.95, 0, v0 + 3.2, -15)
-	local velvet = Color3.fromRGB(112, 132, 92)
+	local velvet = C.velvet
 	put("ArmchairBack", Vector3.new(3.2, 0.7, 3.2), rel(arm, 0, 0.47, 0), props(velvet, FABRIC, true))
 	put("ArmchairSeat", Vector3.new(3.2, 2.6, 1.0), rel(arm, 0, 1.42, 2.1), props(velvet, FABRIC, true))
-	put("ArmchairPiping", Vector3.new(3.3, 0.14, 0.14), rel(arm, 0, 2.72, 2.6), props(Color3.fromRGB(196, 170, 104), FABRIC))
 	for _, x in { -1.6, 1.6 } do
 		put("ArmchairArm", Vector3.new(0.6, 1.3, 3.0), rel(arm, x, 0.77, 0.9), props(velvet:Lerp(Color3.new(0, 0, 0), 0.18), FABRIC, true))
 		put("ArmchairLeg", Vector3.new(0.32, 0.32, 1.3), rel(arm, x * 0.85, 2.3, 3.2), props(C.woodLight, WOOD))
-		ball("ArmchairCaster", 0.3, rel(arm, x * 0.85, 2.3, 3.9), props(Color3.fromRGB(190, 156, 74), METAL))
 	end
-	put("Cushion", Vector3.new(2.4, 0.5, 2.2), cfAt(5.2, 0.39, v0 + 6.6, 35, 0, 6), props(velvet:Lerp(Color3.new(1, 1, 1), 0.08), FABRIC, true))
+	put("Cushion", Vector3.new(2.4, 0.5, 2.2), cfAt(5.2, 0.39, v0 + 6.6, 35, 0, 6), props(velvet:Lerp(Color3.fromRGB(60, 48, 34), 0.25), FABRIC, true))
 
 	-- Porte arrachée de ses gonds, tombée en biais dans la pièce : le bas contre le seuil,
-	-- le haut relevé sur les planches de la barricade. Peinte en clair sur le parquet sombre,
-	-- ligne de crue en travers (elle était encore en place quand l'eau est montée).
+	-- le haut relevé sur les planches de la barricade. Bois sombre gorgé d'eau, peinture
+	-- presque partie, ligne de crue en travers (elle était en place quand l'eau est montée) ;
+	-- seuls les éclats frais, côté gonds, sont clairs.
 	local leafLen, leafW = 8.6, 4.4
 	local leaf = cfAt(0.5, 0.66, v0 + 4.5, 22, 6)
-	local doorPaint = Color3.fromRGB(204, 192, 166)
-	put("TornDoor", Vector3.new(leafW, 0.3, leafLen), leaf, props(doorPaint, WOOD, true))
-	for _, p in { { -1.05, -2.1 }, { 1.05, -2.1 }, { -1.05, 1.9 }, { 1.05, 1.9 } } do
-		put("TornDoorPanel", Vector3.new(1.55, 0.06, 3.1), rel(leaf, p[1], 0.17, p[2]), props(doorPaint:Lerp(Color3.new(0, 0, 0), 0.12), WOOD))
+	local doorPaint = Color3.fromRGB(70, 54, 40)
+	local doorPart = put("TornDoor", Vector3.new(leafW, 0.3, leafLen), leaf, props(doorPaint, WOOD, true))
+	silt(doorPart, { Enum.NormalId.Top })
+	for _, p in { { -1.05, -0.1 }, { 1.05, -0.1 } } do
+		put("TornDoorPanel", Vector3.new(1.55, 0.06, 7.1), rel(leaf, p[1], 0.17, p[2]), props(doorPaint:Lerp(Color3.fromRGB(96, 88, 70), 0.3), WOOD))
 	end
-	put("TornDoorKick", Vector3.new(3.9, 0.05, 0.5), rel(leaf, 0, 0.17, leafLen / 2 - 0.4), props(Color3.fromRGB(170, 136, 64), METAL))
 	put("TornDoorFlood", Vector3.new(leafW + 0.04, 0.36, 0.28), rel(leaf, 0, 0, leafLen / 2 - FLOOD), props(C.tide))
-	put("TornDoorSoak", Vector3.new(leafW + 0.02, 0.34, FLOOD - 0.15), rel(leaf, 0, 0, leafLen / 2 - FLOOD / 2 + 0.07), props(SAND, SMOOTH, false, { Transparency = 0.6 }))
+	put("TornDoorSoak", Vector3.new(leafW + 0.02, 0.34, FLOOD - 0.15), rel(leaf, 0, 0, leafLen / 2 - FLOOD / 2 + 0.07), props(SAND, SMOOTH, false, { Transparency = 0.35 }))
 	-- côté gonds arraché : éclats et charnières tordues
-	for k, z in { -3.2, -0.4, 2.6 } do
+	for k, z in { -3.2, 2.6 } do
 		put("TornDoorSplinter", Vector3.new(0.5, 0.22, 0.9), rel(leaf, -leafW / 2 - 0.15, 0, z, 18 * (k % 2 == 0 and 1 or -1)), props(RAW_WOOD, WOOD))
 	end
 	put("TornDoorHinge", Vector3.new(0.7, 0.05, 0.9), rel(leaf, -leafW / 2 - 0.2, 0.16, -2.8, -25), props(C.metal, METAL))
-	put("TornDoorHinge", Vector3.new(0.7, 0.05, 0.9), rel(leaf, -leafW / 2 - 0.2, 0.16, 2.2, 15), props(C.metal, METAL))
 	Geo.plate(lv, "TornDoorNumber", (rel(leaf, 0, 0.21, -1.0)).Position, (rel(leaf, 0, 1, 0).Position - leaf.Position).Unit, Vector2.new(1.3, 0.55), tostring(m.number or ""), Color3.fromRGB(230, 200, 120), Color3.fromRGB(120, 92, 40))
 	claws(rel(leaf, 0.3, 0.2, -2.6, 12), 2.4, Color3.fromRGB(70, 44, 30))
 	-- planches de la barricade sous le haut de la porte
@@ -475,53 +486,18 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	local base = CFrame.new(tp.X, ctx.y + 0.12, tp.Z) * (cfAt(0, 0, 0, 22).Rotation)
 	put("BarricadePlank", Vector3.new(4.8, 0.45, 0.9), base * CFrame.new(0, 0.225, 0.2) * CFrame.Angles(0, math.rad(8), 0), props(C.woodLight, Enum.Material.WoodPlanks, true))
 	put("BarricadePlank", Vector3.new(4.4, 0.3, 0.9), base * CFrame.new(0.3, 0.6, -0.3) * CFrame.Angles(0, math.rad(-14), 0), props(C.woodLight:Lerp(Color3.new(0, 0, 0), 0.15), Enum.Material.WoodPlanks, true))
-	put("BentNail", Vector3.new(0.06, 0.06, 0.5), base * CFrame.new(1.8, 0.9, 0.1) * CFrame.Angles(0, 0, math.rad(35)), props(C.metal, METAL))
 	put("BarricadePlank", Vector3.new(0.9, 0.2, 3.6), cfAt(-5.2, 0.22, v0 + 5.6, 80), props(C.woodLight, Enum.Material.WoodPlanks, true))
 
 	-- Chambranle : charnières arrachées côté gonds, gâche et éclats côté serrure
 	for _, hh in { 1.6, 7.4 } do
 		put("JambHinge", Vector3.new(0.08, 0.9, 0.6), cfAt(-2.42, hh, v0 + 0.45, -35), props(C.metal, METAL))
 	end
-	for k, hh in { 4.0, 4.5, 5.1 } do
+	for k, hh in { 4.0, 5.1 } do
 		put("JambSplinter", Vector3.new(0.14, 0.6 + k * 0.15, 0.22), cfAt(2.45, hh, v0 + 0.25, 0, 0, -20 + k * 12), props(RAW_WOOD, WOOD))
 	end
 
-	-- Lumière froide du couloir qui entre par l'embrasure (dessine la porte au sol)
-	local spill = put("CorridorSpill", Vector3.new(0.4, 0.4, 0.4), CFrame.lookAt(cfAt(0, 8.6, v0 - 3.2).Position, cfAt(0.8, 0, v0 + 6).Position), props(Color3.new(1, 1, 1), SMOOTH, false, { Transparency = 1, CanQuery = false, CastShadow = false }))
-	local sl = Instance.new("SpotLight")
-	sl.Name = "CorridorLight"
-	sl.Face = Enum.NormalId.Front
-	sl.Angle = 62
-	sl.Range = 26
-	sl.Brightness = 4
-	sl.Color = Color3.fromRGB(196, 210, 240)
-	sl.Shadows = true
-	sl.Parent = spill
-	-- lueur diffuse dans le couloir : l'embrasure se découpe en clair depuis la pièce
-	local glowPart = put("CorridorGlow", Vector3.new(0.4, 0.4, 0.4), cfAt(0, 7, v0 - 4.5), props(Color3.new(1, 1, 1), SMOOTH, false, { Transparency = 1, CanQuery = false, CastShadow = false }))
-	local glowLight = Instance.new("PointLight")
-	glowLight.Name = "CorridorGlow"
-	glowLight.Color = Color3.fromRGB(176, 192, 228)
-	glowLight.Brightness = 2.4
-	glowLight.Range = 14
-	glowLight.Shadows = true
-	glowLight.Parent = glowPart
-	-- poussière en suspension dans le faisceau
-	local motes = put("BeamDust", Vector3.new(4, 5, 6), cfAt(0.4, 3.6, v0 + 3.4), props(Color3.new(1, 1, 1), SMOOTH, false, { Transparency = 1, CanQuery = false, CastShadow = false }))
-	local dust = Instance.new("ParticleEmitter")
-	dust.Rate = 5
-	dust.Lifetime = NumberRange.new(6, 10)
-	dust.Speed = NumberRange.new(0.05, 0.25)
-	dust.SpreadAngle = Vector2.new(180, 180)
-	dust.Size = NumberSequence.new(0.07)
-	dust.LightInfluence = 1
-	dust.Color = ColorSequence.new(Color3.fromRGB(235, 235, 225))
-	dust.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.2), NumberSequenceKeypoint.new(1, 1) })
-	dust.Parent = motes
-
-	-- Griffures : sur le parquet de part et d'autre de la porte, et dans le mur près du chambranle
+	-- Griffures : sur le parquet devant la porte, et dans le mur près du chambranle
 	claws(cfAt(-3.3, 0.135, v0 + 6.2, 12), 2.6, RAW_WOOD)
-	claws(cfAt(3.0, 0.135, v0 + 7.6, -10), 2.4, RAW_WOOD)
 	claws(cfAt(4.3, 6.4, v0 + 0.1, 0, 90), 2.2, Color3.fromRGB(214, 204, 178))
 
 	-- L'avis de passage de Récup & Fils, glissé sous la porte
@@ -537,43 +513,39 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	put("Headboard", Vector3.new(4.5, 4.4, 0.3), cfAt(sb, 2.32, bedBack - 0.15), props(C.woodDark, WOOD, true))
 	-- Débris déposés par la crue sur le haut de la tête de lit (juste sous la ligne)
 	put("Driftwood", Vector3.new(2.6, 0.16, 0.16), cfAt(sb - 0.4, 4.6, bedBack - 0.2, 6, 0, 3), props(Color3.fromRGB(120, 100, 76), WOOD))
-	put("Driftwood", Vector3.new(1.2, 0.1, 0.1), cfAt(sb + 1.2, 4.6, bedBack - 0.3, -20), props(Color3.fromRGB(96, 76, 54), WOOD))
-	put("SoggyPaper", Vector3.new(1.3, 0.03, 0.9), cfAt(sb + 0.6, 4.4, bedBack - 0.55, 8, 0, 0) * CFrame.Angles(math.rad(-70), 0, 0), props(Color3.fromRGB(178, 170, 140)))
 	put("Weed", Vector3.new(0.08, 0.9, 0.03), cfAt(sb - 1.4, 4.12, bedBack - 0.33, 0, 0, 8), props(Color3.fromRGB(44, 58, 36)))
-	put("Weed", Vector3.new(0.08, 0.6, 0.03), cfAt(sb - 1.15, 4.25, bedBack - 0.33, 0, 0, -6), props(Color3.fromRGB(52, 66, 40)))
 	put("Footboard", Vector3.new(4.5, 2.4, 0.3), cfAt(sb, 1.32, bedFront + 0.15), props(C.woodDark, WOOD, true))
 	put("BedRail", Vector3.new(0.3, 0.6, lb - 0.6), cfAt(c0 + 0.2, 1.3, vb), props(C.wood, WOOD, true))
 	put("BedRail", Vector3.new(0.3, 0.6, lb - 0.6), cfAt(c0 + 4.4, 1.3, vb), props(C.wood, WOOD, true))
-	for k = 0, 6 do
-		put("Slat", Vector3.new(3.9, 0.12, 0.6), cfAt(sb, 1.5, bedFront + 0.6 + k * (lb - 1.2) / 6), props(C.woodLight, WOOD, true))
+	for k = 0, 4 do
+		put("Slat", Vector3.new(3.9, 0.12, 0.8), cfAt(sb, 1.5, bedFront + 0.6 + k * (lb - 1.2) / 4), props(C.woodLight, WOOD, true))
 	end
-	put("Pillow", Vector3.new(2.2, 0.55, 1.3), cfAt(sb + 0.2, 1.84, bedBack - 1.2, 6), props(Color3.fromRGB(214, 208, 192), FABRIC))
+	put("Pillow", Vector3.new(2.2, 0.55, 1.3), cfAt(sb + 0.2, 1.84, bedBack - 1.2, 6), props(Color3.fromRGB(146, 136, 112), FABRIC))
 	local case = cfAt(sb, 1.56, 10.6, 8)
-	put("SuitcaseBase", Vector3.new(2.6, 1.0, 3.6), rel(case, 0, 0.5, 0), props(Color3.fromRGB(116, 52, 40), Enum.Material.Leather, true))
-	put("SuitcaseLid", Vector3.new(2.6, 0.25, 3.6), rel(case, 0, 1.0 + 1.708, -1.8 - 0.582, 0, -105), props(Color3.fromRGB(116, 52, 40), Enum.Material.Leather))
-	put("Clothes", Vector3.new(2.2, 0.35, 1.5), rel(case, 0, 0.88, 0.8, 4), props(Color3.fromRGB(150, 62, 72), FABRIC))
-	put("Clothes", Vector3.new(2.2, 0.4, 1.5), rel(case, 0.1, 0.9, -0.8, 12), props(Color3.fromRGB(60, 80, 120), FABRIC))
-	put("Sleeve", Vector3.new(0.5, 0.1, 1.6), rel(case, 1.45, 0.75, 0.3, 0, 0, -60), props(Color3.fromRGB(150, 62, 72), FABRIC))
+	put("SuitcaseBase", Vector3.new(2.6, 1.0, 3.6), rel(case, 0, 0.5, 0), props(Color3.fromRGB(82, 48, 38), Enum.Material.Leather, true))
+	put("SuitcaseLid", Vector3.new(2.6, 0.25, 3.6), rel(case, 0, 1.0 + 1.708, -1.8 - 0.582, 0, -105), props(Color3.fromRGB(82, 48, 38), Enum.Material.Leather))
+	put("Clothes", Vector3.new(2.2, 0.35, 1.5), rel(case, 0, 0.88, 0.8, 4), props(Color3.fromRGB(104, 60, 62), FABRIC))
+	put("Clothes", Vector3.new(2.2, 0.4, 1.5), rel(case, 0.1, 0.9, -0.8, 12), props(Color3.fromRGB(56, 62, 78), FABRIC))
+	put("Sleeve", Vector3.new(0.5, 0.1, 1.6), rel(case, 1.45, 0.75, 0.3, 0, 0, -60), props(Color3.fromRGB(104, 60, 62), FABRIC))
 
 	---------------------------------------------------------------------------
 	-- 4) La fenêtre condamnée : radiateur, matelas, rideaux, chaise calée
 	---------------------------------------------------------------------------
 	local win = if side then wallCF("right", 8) elseif winLocal == "back" then wallCF("back", 0) else wallCF("back", 0)
-	for k = 0, 4 do
-		put("RadiatorFin", Vector3.new(0.32, 2.0, 0.8), rel(win, -1.6 + k * 0.8, 1.6, -0.6), props(C.iron, METAL, true))
+	for k = 0, 2 do
+		put("RadiatorFin", Vector3.new(0.6, 2.0, 0.8), rel(win, -1.4 + k * 1.4, 1.6, -0.6), props(C.iron, METAL, true))
 	end
 	cyl("RadiatorPipe", 0.12, 4.0, rel(win, 0, 2.45, -0.6, 0, 0, 90), props(C.iron, METAL))
-	cyl("RadiatorPipe", 0.12, 4.0, rel(win, 0, 0.65, -0.6, 0, 0, 90), props(C.iron, METAL))
 	local mat = rel(win, 0, 6.66, -0.69, 0, 0, 2)
 	-- Matelas à coutil rayé bleu et crème, capitonné : on lit tout de suite « matelas »
-	local matPart = put("Mattress", Vector3.new(4.4, 8.0, 0.9), mat, props(Color3.fromRGB(226, 220, 200), SMOOTH, true))
+	local matPart = put("Mattress", Vector3.new(4.4, 8.0, 0.9), mat, props(Color3.fromRGB(122, 112, 92), FABRIC, true))
 	do
 		local gui = surface(matPart, Enum.NormalId.Front)
 		stripes(gui, 4.4, 0.7, 0, bands({
-			{ 0, 0.5, Color3.fromRGB(228, 222, 204) },
-			{ 0.5, 0.62, Color3.fromRGB(70, 96, 140) },
-			{ 0.62, 0.8, Color3.fromRGB(228, 222, 204) },
-			{ 0.8, 1, Color3.fromRGB(70, 96, 140) },
+			{ 0, 0.5, Color3.fromRGB(118, 108, 88) },
+			{ 0.5, 0.62, Color3.fromRGB(58, 62, 66) },
+			{ 0.62, 0.8, Color3.fromRGB(118, 108, 88) },
+			{ 0.8, 1, Color3.fromRGB(58, 62, 66) },
 		}))
 		-- trace de crue : ligne sombre et auréole en dessous
 		local below = (FLOOD - 2.66) / 8 -- part du matelas sous la crue
@@ -581,14 +553,9 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 		gradient(soak, 90, nil, NumberSequence.new(0.2, 0.7))
 		rect(gui, 0, 1 - below - 0.02, 1, 0.035, C.tide)
 	end
-	for i = -1, 1 do
-		for j = -1, 2 do
-			ball("MattressTuft", 0.2, rel(mat, i * 1.3, j * 1.9 - 0.9, -0.43), props(Color3.fromRGB(190, 182, 160)))
-		end
-	end
-	put("MattressPiping", Vector3.new(4.5, 0.14, 0.14), rel(mat, 0, 4.0, -0.4), props(Color3.fromRGB(70, 96, 140), FABRIC))
-	put("MattressPiping", Vector3.new(4.5, 0.14, 0.14), rel(mat, 0, -4.0, -0.4), props(Color3.fromRGB(70, 96, 140), FABRIC))
-	local railPart = put("CurtainRail", Vector3.new(7.4, 0.18, 0.18), rel(win, 0, H - 1.7, -1.35), props(Color3.fromRGB(160, 122, 58), METAL))
+	put("MattressPiping", Vector3.new(4.5, 0.14, 0.14), rel(mat, 0, 4.0, -0.4), props(Color3.fromRGB(58, 62, 66), FABRIC))
+	put("MattressPiping", Vector3.new(4.5, 0.14, 0.14), rel(mat, 0, -4.0, -0.4), props(Color3.fromRGB(58, 62, 66), FABRIC))
+	local railPart = put("CurtainRail", Vector3.new(7.4, 0.18, 0.18), rel(win, 0, H - 1.7, -1.35), props(Color3.fromRGB(104, 86, 52), METAL))
 	railPart.Shape = Enum.PartType.Cylinder
 	-- Rideau gauche : partie trempée sous la crue, plus sombre, avec la ligne
 	local cur = rel(win, -3.0, 0, -1.35, 0, -2)
@@ -607,7 +574,14 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	end
 	-- Flaque sous la fenêtre (l'eau s'infiltre déjà)
 	put("Puddle", Vector3.new(3.6, 0.03, 2.4), rel(win, 0.2, 0.135, -2.4), props(Color3.fromRGB(40, 60, 62), Enum.Material.Glass, false, { Transparency = 0.35, Reflectance = 0.2 }))
-	put("CeilingStain", Vector3.new(3.4, 0.03, 2.6), rel(win, 1.0, H - 0.03, -2.2, 14), props(C.stain, SMOOTH, false, { Transparency = 0.3 }))
+	-- auréoles d'eau au plafond (fuites de l'étage du dessus)
+	for _, st in { { rel(win, 1.0, H - 0.02, -3.2, 14), 4.2 }, { cfAt(-1.5, H - 0.02, 7.6, -30), 5.0 } } do
+		local sp = put("CeilingStain", Vector3.new(st[2], 0.02, st[2]), st[1], props(C.stain, SMOOTH, false, { Transparency = 1, CastShadow = false, CanQuery = false }))
+		local d = Instance.new("Decal")
+		d.Texture = Textures.stain
+		d.Face = Enum.NormalId.Bottom
+		d.Parent = sp
+	end
 
 	---------------------------------------------------------------------------
 	-- 5) Le bureau des provisions et la lanterne (source principale)
@@ -620,12 +594,11 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 		put("DeskLeg", Vector3.new(0.22, 3.2, 0.22), rel(desk, p[1], 1.72, p[2]), props(C.woodDark, WOOD, true))
 	end
 	-- Conserves empilées et bouteilles d'eau
-	for _, p in { { -1.85, 3.7, -0.6 }, { -1.85, 3.7, -1.25 }, { -1.25, 3.7, -0.92 }, { -1.6, 4.3, -0.92 } } do
-		cyl("Can", 0.3, 0.6, rel(desk, p[1], p[2], p[3]), props(Color3.fromRGB(176, 64, 52), METAL))
+	for _, p in { { -1.85, 3.7, -0.6 }, { -1.85, 3.7, -1.25 }, { -1.85, 4.3, -0.92 } } do
+		cyl("Can", 0.3, 0.6, rel(desk, p[1], p[2], p[3]), props(Color3.fromRGB(124, 62, 48), METAL))
 	end
-	for _, p in { { -0.6, -0.55 }, { -0.15, -0.75 }, { -0.45, -1.25 } } do
-		cyl("Bottle", 0.24, 1.2, rel(desk, p[1], 4.0, p[2]), props(Color3.fromRGB(120, 170, 200), Enum.Material.Glass, false, { Transparency = 0.4 }))
-		cyl("BottleCap", 0.12, 0.15, rel(desk, p[1], 4.68, p[2]), props(Color3.fromRGB(40, 90, 170)))
+	for _, p in { { -0.9, -0.6 }, { -0.4, -1.2 } } do
+		cyl("Bottle", 0.24, 1.2, rel(desk, p[1], 4.0, p[2]), props(Color3.fromRGB(104, 122, 112), Enum.Material.Glass, false, { Transparency = 0.35 }))
 	end
 	-- Lanterne à piles : la seule vraie lumière de la pièce
 	cyl("LanternBase", 0.5, 0.3, rel(desk, 0.8, 3.55, -1.0), props(Color3.fromRGB(46, 70, 52), METAL))
@@ -635,14 +608,14 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	local main = Instance.new("PointLight")
 	main.Name = "MainLight"
 	main.Color = Color3.fromRGB(255, 188, 120)
-	main.Brightness = 1.25
-	main.Range = 22
+	main.Brightness = 0.9
+	main.Range = 15 -- une flaque de lumière autour du bureau, le reste dans l'ombre
 	main.Shadows = true
 	main.Parent = glass
 	-- Mot griffonné et jours comptés, au mur au-dessus du bureau
 	paper("Note", Vector3.new(1.9, 2.5, 0.04), rel(desk, -0.6, 6.5, -0.1, 0, 0, 3), Enum.NormalId.Front, NOTE_TEXT, Enum.Font.IndieFlower)
 	ball("NotePin", 0.18, rel(desk, -0.6, 7.65, -0.14), props(Color3.fromRGB(200, 40, 40)))
-	for k, x in { 1.0, 1.2, 1.4, 1.6, 2.2, 2.4 } do
+	for k, x in { 1.0, 1.2, 1.4, 1.6 } do
 		put("Tally", Vector3.new(0.08, 1.0, 0.03), rel(desk, x, 6.4, -0.075, 0, 0, if k % 2 == 0 then 3 else -2), props(C.scratch))
 	end
 	put("Tally", Vector3.new(0.08, 1.25, 0.03), rel(desk, 1.3, 6.4, -0.08, 0, 0, 62), props(C.scratch))
@@ -656,55 +629,53 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	put("WardrobeSide", Vector3.new(0.15, 7.6, 2.5), rel(ward, 1.425, 3.92, -1.4), props(C.wood, WOOD, true))
 	put("WardrobeTop", Vector3.new(3.2, 0.3, 2.7), rel(ward, 0, 7.85, -1.4), props(C.woodDark, WOOD, true))
 	put("WardrobeBottom", Vector3.new(3.0, 0.3, 2.5), rel(ward, 0, 0.27, -1.4), props(C.wood, WOOD, true))
-	put("WardrobeDoor", Vector3.new(1.45, 7.2, 0.1), rel(ward, 0.72, 3.95, -2.6), props(C.wood, WOOD, true))
-	put("WardrobeDoorOpen", Vector3.new(1.45, 7.2, 0.1), rel(ward, -1.2, 3.95, -3.28, 70), props(C.wood, WOOD, true))
+	local wd1 = put("WardrobeDoor", Vector3.new(1.45, 7.2, 0.1), rel(ward, 0.72, 3.95, -2.6), props(C.wood, WOOD, true))
+	local wd2 = put("WardrobeDoorOpen", Vector3.new(1.45, 7.2, 0.1), rel(ward, -1.2, 3.95, -3.28, 70), props(C.wood, WOOD, true))
+	silt(wd1, { Enum.NormalId.Front })
+	silt(wd2, { Enum.NormalId.Front, Enum.NormalId.Back })
 	-- Ligne de crue sur l'armoire (même hauteur que sur les murs)
-	for _, x in { -1.425, 1.425 } do
-		put("WardrobeFlood", Vector3.new(0.19, 0.24, 2.54), rel(ward, x, FLOOD + 0.12, -1.4), props(C.tide))
-	end
 	put("WardrobeFlood", Vector3.new(1.49, 0.24, 0.14), rel(ward, 0.72, FLOOD + 0.12, -2.6), props(C.tide))
 	put("WardrobeFlood", Vector3.new(1.49, 0.24, 0.14), rel(ward, -1.2, FLOOD + 0.12, -3.28, 70), props(C.tide))
 	local rod = put("WardrobeRod", Vector3.new(2.7, 0.12, 0.12), rel(ward, 0, 6.6, -1.4), props(C.metal, METAL))
 	rod.Shape = Enum.PartType.Cylinder
-	put("Coat", Vector3.new(0.35, 3.4, 1.7), rel(ward, -0.9, 4.75, -1.4), props(Color3.fromRGB(70, 50, 38), FABRIC))
-	put("Coat", Vector3.new(0.35, 3.0, 1.6), rel(ward, -0.35, 4.95, -1.4, 8), props(Color3.fromRGB(40, 48, 70), FABRIC))
+	put("Coat", Vector3.new(0.35, 3.4, 1.7), rel(ward, -0.9, 4.75, -1.4), props(Color3.fromRGB(62, 48, 38), FABRIC))
+	put("Coat", Vector3.new(0.35, 3.0, 1.6), rel(ward, -0.35, 4.95, -1.4, 8), props(Color3.fromRGB(44, 48, 58), FABRIC))
 	-- Pied-de-biche abandonné contre l'armoire
 	local crow = if side then cfAt(1.05, 1.85, 12.7, 0, 0, 10) else cfAt(c1 - 2.75, 1.85, 11.65, 0, 0, -12)
-	put("Crowbar", Vector3.new(0.15, 3.6, 0.15), crow, props(Color3.fromRGB(150, 40, 30), METAL))
+	put("Crowbar", Vector3.new(0.15, 3.6, 0.15), crow, props(Color3.fromRGB(104, 52, 38), Enum.Material.CorrodedMetal))
 
 	---------------------------------------------------------------------------
 	-- 7) Petits objets, cadres, tapis, bougie (seconde lumière)
 	---------------------------------------------------------------------------
-	put("Rug", Vector3.new(5.6, 0.05, 3.6), cfAt(0.6, 0.145, 9.4, 5), props(C.rug, FABRIC))
-	put("RugInner", Vector3.new(4.6, 0.01, 2.6), cfAt(0.6, 0.175, 9.4, 5), props(C.rugInner, FABRIC))
+	local rug = put("Rug", Vector3.new(5.6, 0.05, 3.6), cfAt(0.6, 0.145, 9.4, 5), props(C.rug, FABRIC))
+	silt(rug, { Enum.NormalId.Top })
 	put("Blanket", Vector3.new(2.6, 0.45, 2.0), cfAt(-1.0, 0.4, 10.2, 18), props(C.mustard, FABRIC))
-	put("BlanketFold", Vector3.new(2.2, 0.4, 1.0), cfAt(-0.6, 0.62, 9.6, 25, 0, 10), props(C.mustard:Lerp(Color3.new(0, 0, 0), 0.12), FABRIC))
 	put("Book", Vector3.new(1.5, 0.32, 1.1), cfAt(2.8, 0.34, 10.3, 30), props(Color3.fromRGB(90, 40, 40), Enum.Material.Leather))
-	for k, p in { { 2.3, 9.0, 10 }, { 2.65, 9.3, 40 }, { 2.1, 9.5, -20 } } do
-		put("Card", Vector3.new(0.45, 0.02, 0.65), cfAt(p[1], 0.18 + k * 0.01, p[2], p[3]), props(if k == 2 then Color3.fromRGB(200, 40, 40) else Color3.fromRGB(240, 236, 226)))
+	for k, p in { { 2.3, 9.0, 10 } } do
+		put("Card", Vector3.new(0.45, 0.02, 0.65), cfAt(p[1], 0.18 + k * 0.01, p[2], p[3]), props(if k == 2 then Color3.fromRGB(140, 46, 40) else Color3.fromRGB(176, 168, 146)))
 	end
 	-- Miroir brisé (impact en étoile) au-dessus de la chaise renversée
 	if extraLeft then
 		local wl = wallCF("left", 8)
-		local rail2 = put("CurtainRail", Vector3.new(5.4, 0.18, 0.18), rel(wl, 0, H - 1.7, -0.45), props(Color3.fromRGB(160, 122, 58), METAL))
+		local rail2 = put("CurtainRail", Vector3.new(5.4, 0.18, 0.18), rel(wl, 0, H - 1.7, -0.45), props(Color3.fromRGB(104, 86, 52), METAL))
 		rail2.Shape = Enum.PartType.Cylinder
 		put("CurtainDrawn", Vector3.new(2.3, 8.0, 0.22), rel(wl, -1.1, H - 5.75, -0.45, 0, 0, 1), props(C.curtain, FABRIC))
 		put("CurtainDrawn", Vector3.new(2.3, 7.8, 0.22), rel(wl, 1.15, H - 5.65, -0.45, 0, 0, -2), props(C.curtain, FABRIC))
 	else
 		local mir = wallCF("left", 6.0)
 		local my = 6.6
-		put("MirrorFrame", Vector3.new(2.1, 2.9, 0.12), rel(mir, 0, my, -0.12), props(Color3.fromRGB(176, 140, 70), METAL))
-		put("Mirror", Vector3.new(1.7, 2.5, 0.05), rel(mir, 0, my, -0.2), props(Color3.fromRGB(176, 186, 190), Enum.Material.Glass, false, { Reflectance = 0.5 }))
+		put("MirrorFrame", Vector3.new(2.1, 2.9, 0.12), rel(mir, 0, my, -0.12), props(Color3.fromRGB(112, 92, 56), METAL))
+		put("Mirror", Vector3.new(1.7, 2.5, 0.05), rel(mir, 0, my, -0.2), props(Color3.fromRGB(58, 62, 60), Enum.Material.Glass, false, { Reflectance = 0.12 }))
 		local ix, iy = 0.25, my + 0.35 -- point d'impact
 		ball("MirrorImpact", 0.22, rel(mir, ix, iy, -0.2), props(Color3.fromRGB(40, 42, 44)))
-		for k = 0, 6 do
-			local phi = math.rad(k * 51 + 17)
+		for k = 0, 4 do
+			local phi = math.rad(({ 17, 84, 150, 218, 300 })[k + 1])
 			local dx, dy = -math.sin(phi), math.cos(phi)
 			-- longueur bornée par le bord du miroir
 			local tx = if dx > 0.01 then (0.83 - ix) / dx elseif dx < -0.01 then (-0.83 - ix) / dx else math.huge
 			local ty = if dy > 0.01 then (my + 1.23 - iy) / dy elseif dy < -0.01 then (my - 1.23 - iy) / dy else math.huge
 			local len = math.min(tx, ty) * (if k % 3 == 0 then 1 else 0.6 + 0.1 * k % 0.4)
-			put("MirrorCrack", Vector3.new(0.035, len, 0.02), rel(mir, ix + dx * len / 2, iy + dy * len / 2, -0.235, 0, 0, k * 51 + 17), props(Color3.fromRGB(232, 236, 238)))
+			put("MirrorCrack", Vector3.new(0.035, len, 0.02), rel(mir, ix + dx * len / 2, iy + dy * len / 2, -0.235, 0, 0, ({ 17, 84, 150, 218, 300 })[k + 1]), props(Color3.fromRGB(150, 156, 152)))
 		end
 		-- éclat tombé : un morceau manquant, le mur sombre derrière
 		put("MirrorHole", Vector3.new(0.5, 0.35, 0.02), rel(mir, ix + 0.18, iy - 0.3, -0.23, 0, 0, 30), props(Color3.fromRGB(34, 30, 28)))
@@ -712,7 +683,7 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	end
 	-- Toile marine de travers au-dessus du fauteuil (phare au couchant)
 	local fr = wallCF("right", 3.0)
-	put("Frame", Vector3.new(2.7, 2.1, 0.14), rel(fr, 0, 7.4, -0.13, 0, 0, 7), props(Color3.fromRGB(176, 140, 70), WOOD))
+	put("Frame", Vector3.new(2.7, 2.1, 0.14), rel(fr, 0, 7.4, -0.13, 0, 0, 7), props(Color3.fromRGB(96, 76, 48), WOOD))
 	do
 		local canvas = put("Painting", Vector3.new(2.2, 1.6, 0.05), rel(fr, 0, 7.4, -0.22, 0, 0, 7), props(Color3.fromRGB(90, 110, 150)))
 		local gui = surface(canvas, Enum.NormalId.Front)
@@ -736,11 +707,11 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 		rect(gui, 0.16, 0.4, 0.07, 0.05, Color3.fromRGB(180, 40, 40))
 		rect(gui, 0.16, 0.53, 0.07, 0.05, Color3.fromRGB(180, 40, 40))
 		rect(gui, 0.15, 0.26, 0.09, 0.05, Color3.fromRGB(255, 222, 120))
-		rect(gui, 0, 0, 1, 1, Color3.fromRGB(120, 90, 40), 0.78) -- vernis jauni
+		rect(gui, 0, 0, 1, 1, Color3.fromRGB(70, 56, 30), 0.5) -- vernis jauni, encrassé
 	end
 	-- Photo sépia de l'inauguration de l'hôtel, au-dessus du lit
 	local pt = wallCF("back", sb)
-	put("Frame", Vector3.new(2.4, 1.8, 0.14), rel(pt, 0, 8.6, -0.13), props(Color3.fromRGB(176, 140, 70), WOOD))
+	put("Frame", Vector3.new(2.4, 1.8, 0.14), rel(pt, 0, 8.6, -0.13), props(Color3.fromRGB(96, 76, 48), WOOD))
 	do
 		local photo = put("Photo", Vector3.new(2.0, 1.4, 0.05), rel(pt, 0, 8.6, -0.22), props(Color3.fromRGB(232, 224, 204)))
 		local gui = surface(photo, Enum.NormalId.Front)
@@ -780,26 +751,22 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	local canDir = if side then 1 else -1 -- la conserve ouverte, du côté libre
 	cyl("Saucer", 0.45, 0.08, cfAt(cs, 0.16, cv), props(Color3.fromRGB(220, 214, 200)))
 	cyl("Candle", 0.12, 0.75, cfAt(cs - 0.1, 0.57, cv), props(Color3.fromRGB(236, 228, 206)))
-	cyl("Candle", 0.1, 0.45, cfAt(cs + 0.18, 0.42, cv + 0.1), props(Color3.fromRGB(236, 228, 206)))
 	local flame = ball("CandleFlame", 0.14, cfAt(cs - 0.1, 1.02, cv), props(Color3.fromRGB(255, 190, 90), Enum.Material.Neon))
 	local candle = Instance.new("PointLight")
 	candle.Name = "CandleLight"
 	candle.Color = Color3.fromRGB(255, 160, 80)
-	candle.Brightness = 0.7
-	candle.Range = 9
+	candle.Brightness = 0.55
+	candle.Range = 7
 	candle.Shadows = false
 	candle.Parent = flame
 	cyl("OpenCan", 0.3, 0.6, cfAt(cs + 0.85 * canDir, 0.42, cv - 0.4), props(Color3.fromRGB(176, 64, 52), METAL))
-	put("Spoon", Vector3.new(0.06, 0.05, 0.8), cfAt(cs + 0.85 * canDir, 0.75, cv - 0.4, 30, 0, 12), props(C.metal, METAL))
 	-- Chaussures et conserves écrasées près du bureau
 	if side then
 		put("Shoe", Vector3.new(0.5, 0.45, 1.1), cfAt(3.0, 0.35, 12.2, 15), props(Color3.fromRGB(40, 30, 26), Enum.Material.Leather))
 		put("Shoe", Vector3.new(0.5, 0.45, 1.1), cfAt(3.55, 0.35, 12.3, -8), props(Color3.fromRGB(40, 30, 26), Enum.Material.Leather))
-		cyl("CrushedCan", 0.3, 0.22, cfAt(2.0, 0.25, 11.5), props(Color3.fromRGB(176, 64, 52), METAL))
 	else
 		put("Shoe", Vector3.new(0.5, 0.45, 1.1), cfAt(c1 - 1.4, 0.35, 7.1, 15), props(Color3.fromRGB(40, 30, 26), Enum.Material.Leather))
 		put("Shoe", Vector3.new(0.5, 0.45, 1.1), cfAt(c1 - 0.9, 0.35, 7.5, -8), props(Color3.fromRGB(40, 30, 26), Enum.Material.Leather))
-		cyl("CrushedCan", 0.3, 0.22, cfAt(c1 - 3.2, 0.25, 6.4), props(Color3.fromRGB(176, 64, 52), METAL))
 	end
 
 	---------------------------------------------------------------------------
@@ -825,18 +792,18 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 		while a < sp[2] do
 			if not skip(wall, a) then
 				local w = wallCF(wall, a)
-				kind = (kind % 4) + 1
-				if kind == 1 or kind == 3 then
+				kind = (kind % 2) + 1
+				if kind == 1 then
 					local l = rng:NextNumber(0.35, 0.9)
 					put("FloodWeed", Vector3.new(0.08, l, 0.03), rel(w, 0, FLOOD - l / 2 + 0.05, -0.18, 0, 0, rng:NextNumber(-12, 12)), props(Color3.fromRGB(44, 60, 36)))
 				elseif kind == 2 then
-					put("FloodTwig", Vector3.new(rng:NextNumber(0.6, 1.3), 0.07, 0.07), rel(w, 0, FLOOD + 0.45 + 0.035, -0.12, 0, 0, rng:NextNumber(-5, 5)), props(Color3.fromRGB(96, 74, 50), WOOD))
+					put("FloodTwig", Vector3.new(rng:NextNumber(0.6, 1.3), 0.07, 0.07), rel(w, 0, FLOOD + 0.1 + 0.035, -0.12, 0, 0, rng:NextNumber(-5, 5)), props(Color3.fromRGB(96, 74, 50), WOOD))
 				else
-					put("FloodLeaf", Vector3.new(0.3, 0.03, 0.08), rel(w, 0, FLOOD + 0.45 + 0.015, -0.13, rng:NextNumber(-25, 25)), props(Color3.fromRGB(104, 84, 40)))
-					put("FloodMud", Vector3.new(0.45, 0.1, 0.06), rel(w, 0.3, FLOOD + 0.45 + 0.05, -0.12), props(Color3.fromRGB(62, 50, 34)))
+					put("FloodLeaf", Vector3.new(0.3, 0.03, 0.08), rel(w, 0, FLOOD + 0.1 + 0.015, -0.13, rng:NextNumber(-25, 25)), props(Color3.fromRGB(104, 84, 40)))
+					put("FloodMud", Vector3.new(0.45, 0.1, 0.06), rel(w, 0.3, FLOOD + 0.1 + 0.05, -0.12), props(Color3.fromRGB(62, 50, 34)))
 				end
 			end
-			a += rng:NextNumber(1.1, 1.9)
+			a += rng:NextNumber(3.4, 4.8)
 		end
 	end
 
