@@ -257,6 +257,14 @@ Puis décoder le texte obtenu vers le fichier, en une seule écriture : Rojo sig
 
 Méthode vérifiée le 17/12/2026 : elle produit un fichier que Rojo lit dans les trois projets.
 
+### Le port (`assets/server/Port.rbxm`)
+
+Tout le décor du port est construit dans Studio : quai, pontons, place des 20 stands, Comptoir de Récup et son phare, tableau des contrats et classement, bac de nettoyage, guirlandes et lanternes, cloche, plongeoir, point photo et bateau de retour. `src/lobby/Port.luau` se contente de le cloner dans le monde sous le nom `Lobby`.
+- Le code retrouve les éléments par leurs **tags** : `Stand` (attribut `Index`, 1 = premier attribué), `StandSlot`, `StandTill`, `ShopCounter`, `CleaningStation`, `ContractsBoard`, `Leaderboard`, `PortBell`, `DiveZone`, `DiveReturn`, `PhotoSpot` (attribut `CameraFrom`), `Beacon`, `Marquee` (attribut `Phase`). Ainsi que par les repères `LobbySpawn` et `MenuCamera`. Les garder en modifiant le modèle.
+- L'attribut `Version` du modèle doit valoir `PORT_VERSION` dans `Port.luau` (5 aujourd'hui).
+- Les dimensions du port (`Config/Building`, `Port.rect`) et les abscisses des navettes (`Config/Tuning`, `Port.Berths`) doivent rester d'accord avec le modèle.
+- L'ambiance (coucher de soleil, sons, phare, fenêtres de l'hôtel) se règle dans `Config/PortMood`.
+
 ## Hors Git
 
 Ces réglages vivent sur Roblox (paramètres de l'expérience, sur le Creator Hub ou dans Studio) et ne peuvent pas être dans le dépôt. À refaire à la main si l'expérience est recréée, et à tenir à jour ici.

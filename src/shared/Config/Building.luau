@@ -128,8 +128,9 @@ local Building = {
 	LobbyOffset = Vector3.new(-150, 96, 48), -- camp de Récup & Fils, sur le toit d'une tour engloutie
 	LobbySize = Vector3.new(70, 1, 56),
 	-- Port Récup & Fils (lieu lobby), face à l'entrée Sud de l'hôtel, de l'autre côté de l'eau.
-	-- Rectangle absolu { x0, z0, x1, z1 } et hauteur du quai.
-	Port = { rect = { 4, -186, 124, -116 }, deckY = 6.5 },
+	-- Rectangle absolu { x0, z0, x1, z1 } et hauteur du quai. Le décor lui-même est construit
+	-- dans Studio (assets/server/Port.rbxm) : ces valeurs doivent rester d'accord avec lui.
+	Port = { rect = { 0, -230, 128, -116 }, deckY = 6.5 },
 	-- Bateau de Récup (lieu partie) : attend les joueurs devant l'hôtel et suit le niveau de l'eau.
 	RescueBoat = Vector3.new(30, 0, -24),
 
