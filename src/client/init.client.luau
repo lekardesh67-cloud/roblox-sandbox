@@ -14,6 +14,8 @@ local Survival = require(script:WaitForChild("Survival"))
 local SurvivalHud = require(script:WaitForChild("SurvivalHud"))
 local ShuttleHud = require(script:WaitForChild("ShuttleHud"))
 local MainMenu = require(script:WaitForChild("MainMenu"))
+local Waypoints = require(script:WaitForChild("Waypoints"))
+local Pings = require(script:WaitForChild("Pings"))
 
 local role = Places.role()
 
@@ -25,6 +27,8 @@ Ambience.start()
 Survival.start()
 Monster.start()
 SurvivalHud.start()
+Waypoints.start()
+Pings.start()
 if role ~= "game" then
 	ShuttleHud.start()
 	-- En dernier : le menu masque les interfaces créées ci-dessus. Dans le lieu « partie »,

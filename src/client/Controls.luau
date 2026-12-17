@@ -15,6 +15,7 @@ local DEFS: { [string]: { keys: { Enum.KeyCode }, label: string } } = {
 	Lure = { keys = { Enum.KeyCode.G, Enum.KeyCode.DPadLeft }, label = "Canard" },
 	Flare = { keys = { Enum.KeyCode.R, Enum.KeyCode.DPadUp }, label = "Fusée" },
 	Bandage = { keys = { Enum.KeyCode.H, Enum.KeyCode.DPadRight }, label = "Bandage" },
+	Ping = { keys = { Enum.KeyCode.Q, Enum.KeyCode.DPadDown }, label = "Signaler" },
 }
 
 function Controls.start()
