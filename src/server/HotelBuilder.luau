@@ -668,6 +668,27 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 		end
 	end
 
+	-- Carte des zones pour l'éclairage client (une lettre par case, ligne après ligne) :
+	-- M chemin principal, C autre couloir ou palier, R pièce, « . » hors plan.
+	do
+		local chars = table.create(FloorPlan.COLS * FloorPlan.ROWS, ".")
+		for cz = 0, FloorPlan.ROWS - 1 do
+			for cx = 0, FloorPlan.COLS - 1 do
+				local id = pf.grid[key(cx, cz)]
+				local m = id and pf.modules[id]
+				if m then
+					chars[cz * FloorPlan.COLS + cx + 1] = if m.main
+						then "M"
+						elseif m.kind == "Corridor" or m.kind == "Palier" or m.kind == "Foyer" then "C"
+						else "R"
+				end
+			end
+		end
+		level:SetAttribute("ZoneMap", table.concat(chars))
+		level:SetAttribute("ZoneOrigin", Vector3.new(O.X, y, O.Z))
+		level:SetAttribute("ZoneCols", FloorPlan.COLS)
+	end
+
 	local spotCount = 0
 	local function makeCtx(m: any, cx: number, cz: number): Modules.Ctx
 		local facade = {}

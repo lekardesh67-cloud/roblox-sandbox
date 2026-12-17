@@ -510,6 +510,39 @@ function Ambience.start()
 	-- Le réglage « Luminosité » des options (-2 à +2, 0 = notre ambiance) le module.
 	local baseAmbient = Lighting.Ambient
 	local baseExposure = Lighting.ExposureCompensation
+	-- Zone sous les pieds : le clair de lune n'éclaire bien que le chemin principal ;
+	-- les autres couloirs sont plus sombres, les pièces annexes presque noires (lampe).
+	local ZONE_K = { M = 1, C = 0.62, R = 0.3 }
+	local zoneK = 1
+	local function zoneAt(): number
+		if not inRun() then
+			return 1
+		end
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local hotel = workspace:FindFirstChild("Hotel")
+		if not root or not hotel then
+			return 1
+		end
+		local f = currentFloor()
+		for _, lvl in hotel:GetChildren() do
+			if lvl:GetAttribute("Floor") == f then
+				local map = lvl:GetAttribute("ZoneMap") :: string?
+				local o = lvl:GetAttribute("ZoneOrigin") :: Vector3?
+				local cols = lvl:GetAttribute("ZoneCols") :: number?
+				if not map or not o or not cols then
+					return 1
+				end
+				local cx = math.floor((root.Position.X - o.X) / 16)
+				local cz = math.floor((root.Position.Z - o.Z) / 16)
+				if cx < 0 or cx >= cols or cz < 0 then
+					return 1
+				end
+				local c = string.sub(map, cz * cols + cx + 1, cz * cols + cx + 1)
+				return ZONE_K[c] or 1
+			end
+		end
+		return 1
+	end
 	local function applyGrade()
 		local def = if inRun() then Floors[currentFloor()] else nil
 		local g = def and def.grade
@@ -522,7 +555,7 @@ function Ambience.start()
 		fogTarget = if g and g.fog then g.fog else baseDensity
 		local opt = math.clamp((player:GetAttribute("OptBrightness") :: number?) or 0, -2, 2)
 		local amb = if g and g.ambient then g.ambient else baseAmbient
-		local k = 1 + 0.4 * opt
+		local k = (1 + 0.4 * opt) * zoneK
 		TweenService:Create(Lighting, TweenInfo.new(1.5), {
 			Ambient = Color3.new(math.min(1, amb.R * k), math.min(1, amb.G * k), math.min(1, amb.B * k)),
 			ExposureCompensation = (if g and g.exposure then g.exposure else baseExposure) + 0.2 * opt + (if player:GetAttribute("MenuLift") then 1.3 else 0),
@@ -530,6 +563,16 @@ function Ambience.start()
 	end
 	player:GetAttributeChangedSignal("OptBrightness"):Connect(applyGrade)
 	player:GetAttributeChangedSignal("MenuLift"):Connect(applyGrade)
+	task.spawn(function()
+		while true do
+			task.wait(0.3)
+			local z = zoneAt()
+			if z ~= zoneK then
+				zoneK = z
+				applyGrade()
+			end
+		end
+	end)
 	local function applyCamera()
 		-- Caméra rapprochée dans l'hôtel (on voit moins, on entend plus), libre au camp.
 		if inRun() then
