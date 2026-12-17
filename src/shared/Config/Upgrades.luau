@@ -10,6 +10,7 @@ export type UpgradeDef = {
 	effect: number,
 	costs: { number }, -- coût du niveau 1, 2, 3...
 	unlock: { number }?, -- niveau de récupérateur (compte) requis pour chaque niveau
+	steps: { number }?, -- valeur totale atteinte à chaque niveau, si elle n'est pas linéaire (affichage)
 	comingSoon: boolean?,
 }
 
@@ -60,6 +61,16 @@ Upgrades.List = {
 		effect = 1,
 		costs = { 150, 400 },
 		unlock = { 1, 3 },
+	},
+	{
+		id = "stand",
+		name = "Agrandir le stand",
+		description = "Plus d'emplacements pour exposer tes trouvailles sur les quais.",
+		unit = "emplacements",
+		effect = 3,
+		steps = { 6, 9, 12, 16, 20 },
+		costs = { 500, 1500, 4000, 10000, 25000 },
+		unlock = { 2, 4, 7, 10, 14 },
 	},
 } :: { UpgradeDef }
 

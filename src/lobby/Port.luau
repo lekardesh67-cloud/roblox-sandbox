@@ -3,7 +3,8 @@
 --   Nord  : bord du quai, navettes amarrées (module Shuttles), vue sur l'hôtel
 --   Centre: place d'arrivée (SpawnLocation), brasero, lampadaires
 --   Ouest : Comptoir de Récup (boutique), conteneurs et grue
---   Est   : galerie des présentoirs, un par joueur (tag DisplaySlot, attribut Index)
+--   Est   : marché des stands, un par joueur (tag Stand, attribut Index), quatre rangées
+--   Place : bac de nettoyage des trouvailles (tag CleaningStation)
 --   Sud   : mur des trouvailles (emplacements vides, contenu prévu avec les raretés)
 -- Le modèle s'appelle « Lobby » et porte LobbySpawn : le menu et l'ambiance s'y repèrent.
 
@@ -23,6 +24,9 @@ local CONCRETE = Color3.fromRGB(96, 98, 100)
 local STEEL = Color3.fromRGB(70, 74, 80)
 local WARM = Color3.fromRGB(255, 196, 130)
 local MARBLE = Color3.fromRGB(214, 208, 198)
+
+-- À changer quand la construction du port change : un port sauvegardé dans la place est refait.
+local PORT_VERSION = 4
 
 -- Repères partagés avec Shuttles et Lobby
 function Port.bounds(): (number, number, number, number, number)
@@ -61,34 +65,177 @@ local function bollard(parent: Instance, at: Vector3)
 	cap.Shape = Enum.PartType.Cylinder
 end
 
--- Galerie des présentoirs : un emplacement par joueur, nominatif, vitrine encore vide.
-local function display(parent: Instance, index: number, at: Vector3, facing: Vector3)
-	local cf = CFrame.lookAt(at, at + facing)
-	local slot = Instance.new("Model")
-	slot.Name = `Display{index}`
+-- Stand d'un joueur dans le marché du port : comptoir et deux étagères (21 emplacements au
+-- plus, tag StandSlot, attribut Slot), auvent rayé, caisse (tag StandTill), enseigne au-dessus
+-- (BillboardGui « Sign » sur SignAnchor). Le modèle porte le tag Stand et l'attribut Index ;
+-- le module Displays y pose les objets du joueur.
+local AWNINGS = {
+	{ Color3.fromRGB(176, 38, 44), Color3.fromRGB(236, 226, 206) },
+	{ Color3.fromRGB(34, 96, 150), Color3.fromRGB(236, 226, 206) },
+	{ Color3.fromRGB(46, 120, 70), Color3.fromRGB(236, 226, 206) },
+	{ Color3.fromRGB(200, 130, 30), Color3.fromRGB(60, 40, 30) },
+}
+local function stand(parent: Instance, index: number, at: Vector3, facing: Vector3)
+	local cf = CFrame.lookAt(at, at + facing) -- avant du stand (allée) = -Z local
+	local m = Instance.new("Model")
+	m.Name = `Stand{index}`
 	local function p(n: string, size: Vector3, local_: CFrame, props: { [string]: any }): Part
-		return Geo.part(slot, n, size, cf * local_, props)
+		return Geo.part(m, n, size, cf * local_, props)
 	end
-	p("Plinth", Vector3.new(3.4, 0.5, 3.4), CFrame.new(0, 0.25, 0), { Color = Color3.fromRGB(46, 44, 46), Material = Enum.Material.Slate })
-	p("Column", Vector3.new(2.4, 2.8, 2.4), CFrame.new(0, 1.9, 0), { Color = MARBLE, Material = Enum.Material.Marble })
-	p("Top", Vector3.new(2.8, 0.25, 2.8), CFrame.new(0, 3.42, 0), { Color = WOOD_DARK, Material = Enum.Material.Wood })
-	-- Vitrine : arêtes en laiton et verre ; le socle intérieur recevra l'objet rare
-	local glass = { Color = Color3.fromRGB(190, 220, 235), Material = Enum.Material.Glass, Transparency = 0.7, CastShadow = false, CanCollide = false }
+	local brass = { Color = Color3.fromRGB(176, 136, 64), Material = Enum.Material.Metal }
+	p("Counter", Vector3.new(9, 2.5, 1.6), CFrame.new(0, 1.25, -1.0), { Color = WOOD, Material = Enum.Material.Wood })
+	p("CounterTop", Vector3.new(9.3, 0.2, 1.9), CFrame.new(0, 2.6, -1.0), { Color = WOOD_DARK, Material = Enum.Material.Wood })
+	p("CounterTrim", Vector3.new(9.32, 0.12, 0.08), CFrame.new(0, 2.2, -1.96), brass)
+	p("Back", Vector3.new(9, 6.6, 0.3), CFrame.new(0, 3.3, 1.65), { Color = WOOD_DARK, Material = Enum.Material.WoodPlanks })
+	for k, y in { 4.0, 5.4 } do
+		p("Shelf", Vector3.new(8.8, 0.16, 1.0), CFrame.new(0, y, 1.0), { Color = WOOD, Material = Enum.Material.Wood })
+		p("ShelfLip", Vector3.new(8.8, 0.2, 0.06), CFrame.new(0, y + 0.08, 0.5), brass)
+		local glow = p("ShelfGlow", Vector3.new(8.6, 0.05, 0.05), CFrame.new(0, y - 0.11, 0.6), { Color = WARM, Material = Enum.Material.Neon, CanCollide = false, CastShadow = false })
+		glow.Transparency = 0.45
+		glow.Name = `ShelfGlow{k}`
+	end
 	for _, s in { -1, 1 } do
-		p("CaseGlass", Vector3.new(0.08, 2.2, 2.4), CFrame.new(s * 1.2, 4.65, 0), glass)
-		p("CaseGlass", Vector3.new(2.32, 2.2, 0.08), CFrame.new(0, 4.65, s * 1.2), glass)
+		p("Post", Vector3.new(0.3, 7.4, 0.3), CFrame.new(s * 4.4, 3.7, -1.85), { Color = WOOD_DARK, Material = Enum.Material.Wood })
+		p("Side", Vector3.new(0.2, 6.6, 3.4), CFrame.new(s * 4.55, 3.3, 0), { Color = WOOD_DARK, Material = Enum.Material.WoodPlanks })
 	end
-	p("CaseLid", Vector3.new(2.6, 0.15, 2.6), CFrame.new(0, 5.83, 0), { Color = Color3.fromRGB(160, 122, 58), Material = Enum.Material.Metal })
-	p("Cushion", Vector3.new(1.2, 0.25, 1.2), CFrame.new(0, 3.67, 0), { Color = Color3.fromRGB(120, 30, 40), Material = Enum.Material.Fabric })
-	local strip = p("Glow", Vector3.new(2.5, 0.08, 0.08), CFrame.new(0, 0.53, -1.25), { Color = Color3.fromRGB(255, 200, 120), Material = Enum.Material.Neon, CanCollide = false, CastShadow = false })
-	strip.Transparency = 0.4
-	-- Plaque nominative sur la colonne, face à l'allée
-	local plate = Geo.plate(slot, "NamePlate", (cf * CFrame.new(0, 2.2, -1.22)).Position, facing, Vector2.new(2.2, 1.1), `N° {index}\nLIBRE`, Color3.fromRGB(70, 52, 30), Color3.fromRGB(214, 190, 140))
-	plate.Name = "NamePlate"
-	local anchor = slot:FindFirstChild("Cushion") :: BasePart
-	anchor:AddTag("DisplaySlot")
-	anchor:SetAttribute("Index", index)
-	slot.Parent = parent
+	-- Auvent rayé, légèrement incliné vers l'allée
+	local colors = AWNINGS[(index - 1) % #AWNINGS + 1]
+	for k = 0, 8 do
+		p("Awning", Vector3.new(1, 0.12, 4.4), CFrame.new(-4 + k, 7.45, -0.3) * CFrame.Angles(math.rad(-12), 0, 0), { Color = colors[k % 2 + 1], Material = Enum.Material.Fabric, CastShadow = false })
+	end
+	-- Emplacements : 7 sur le comptoir, 7 sur chaque étagère
+	local rows = { { 2.76, -1.0 }, { 4.14, 1.0 }, { 5.54, 1.0 } }
+	for r, row in rows do
+		for c = 1, 7 do
+			local pad = p("SlotPad", Vector3.new(0.95, 0.1, 0.8), CFrame.new(-3.6 + (c - 1) * 1.2, row[1], row[2]), { Color = Color3.fromRGB(120, 30, 40), Material = Enum.Material.Fabric })
+			pad:AddTag("StandSlot")
+			pad:SetAttribute("Slot", (r - 1) * 7 + c)
+		end
+	end
+	-- Caisse enregistreuse, au bout du comptoir
+	local till = p("Till", Vector3.new(1.3, 0.8, 0.9), CFrame.new(5.3, 2.9, -1.0), { Color = Color3.fromRGB(60, 62, 70), Material = Enum.Material.Metal })
+	p("TillTable", Vector3.new(1.6, 2.5, 1.4), CFrame.new(5.3, 1.25, -1.0), { Color = WOOD, Material = Enum.Material.Wood })
+	p("TillDrawer", Vector3.new(1.32, 0.22, 0.92), CFrame.new(5.3, 2.6, -1.0), brass)
+	p("TillScreen", Vector3.new(0.9, 0.5, 0.08), CFrame.new(5.3, 3.5, -1.1) * CFrame.Angles(math.rad(-20), 0, 0), { Color = Color3.fromRGB(90, 220, 140), Material = Enum.Material.Neon, CanCollide = false })
+	till:AddTag("StandTill")
+	local tillGui = Instance.new("BillboardGui")
+	tillGui.Name = "TillGui"
+	tillGui.Size = UDim2.new(3.2, 0, 0.8, 0)
+	tillGui.StudsOffsetWorldSpace = Vector3.new(0, 2.2, 0)
+	tillGui.MaxDistance = 45
+	tillGui.LightInfluence = 0
+	local tillText = Instance.new("TextLabel")
+	tillText.Name = "Amount"
+	tillText.Size = UDim2.fromScale(1, 1)
+	tillText.BackgroundColor3 = Color3.fromRGB(16, 18, 22)
+	tillText.BackgroundTransparency = 0.25
+	tillText.TextColor3 = Color3.fromRGB(120, 240, 150)
+	tillText.Font = Enum.Font.GothamBlack
+	tillText.TextScaled = true
+	tillText.Text = "💰 0 cr"
+	tillText.Parent = tillGui
+	local uic = Instance.new("UICorner")
+	uic.CornerRadius = UDim.new(0, 8)
+	uic.Parent = tillText
+	tillGui.Parent = till
+	-- Enseigne au-dessus du stand : nom, titre, revenu, 👍
+	local anchor = p("SignAnchor", Vector3.new(0.2, 0.2, 0.2), CFrame.new(0, 9.4, -0.4), { Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+	local sign = Instance.new("BillboardGui")
+	sign.Name = "Sign"
+	sign.Size = UDim2.new(6, 0, 2, 0)
+	sign.MaxDistance = 50
+	sign.LightInfluence = 0
+	local name = Instance.new("TextLabel")
+	name.Name = "Title"
+	name.Size = UDim2.fromScale(1, 0.44)
+	name.BackgroundTransparency = 1
+	name.TextColor3 = Color3.fromRGB(255, 226, 160)
+	name.TextStrokeTransparency = 0.4
+	name.Font = Enum.Font.GothamBlack
+	name.TextScaled = true
+	name.Text = `STAND N° {index}`
+	name.Parent = sign
+	local info = name:Clone()
+	info.Name = "Info"
+	info.Position = UDim2.fromScale(0, 0.46)
+	info.Size = UDim2.fromScale(1, 0.28)
+	info.TextColor3 = Color3.fromRGB(236, 237, 242)
+	info.Font = Enum.Font.GothamBold
+	info.Text = "Libre"
+	info.Parent = sign
+	local rate = info:Clone()
+	rate.Name = "Rate"
+	rate.Position = UDim2.fromScale(0, 0.75)
+	rate.Size = UDim2.fromScale(1, 0.25)
+	rate.TextColor3 = Color3.fromRGB(120, 240, 150)
+	rate.Text = ""
+	rate.Parent = sign
+	sign.Parent = anchor
+	-- Panneau en bois sous l'auvent (doré avec le bonus des Trésors de l'hôtel)
+	local board = p("SignBoard", Vector3.new(5.2, 1.1, 0.16), CFrame.new(0, 6.75, -1.95), { Color = Color3.fromRGB(70, 48, 30), Material = Enum.Material.Wood, CanCollide = false })
+	local bgui = Instance.new("SurfaceGui")
+	bgui.Name = "BoardGui"
+	bgui.Face = Enum.NormalId.Front
+	bgui.LightInfluence = 0
+	bgui.Brightness = 1.6
+	bgui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	bgui.PixelsPerStud = 40
+	local btext = Instance.new("TextLabel")
+	btext.Name = "Text"
+	btext.Size = UDim2.fromScale(1, 1)
+	btext.BackgroundTransparency = 1
+	btext.TextColor3 = Color3.fromRGB(240, 214, 160)
+	btext.Font = Enum.Font.GothamBlack
+	btext.TextScaled = true
+	btext.Text = `N° {index} · LIBRE`
+	btext.Parent = bgui
+	bgui.Parent = board
+	local lamp = p("StandLamp", Vector3.new(0.6, 0.3, 0.6), CFrame.new(0, 7.1, -0.6), { Color = WARM, Material = Enum.Material.Neon, CanCollide = false, CastShadow = false })
+	Geo.light(lamp, Color3.fromRGB(255, 205, 150), 1.6, 12).Name = "StandLight"
+	-- Projecteur sous l'auvent : les objets exposés doivent se voir de loin, de nuit
+	local spot = Instance.new("SpotLight")
+	spot.Name = "StandSpot"
+	spot.Face = Enum.NormalId.Bottom
+	spot.Angle = 110
+	spot.Brightness = 2.2
+	spot.Range = 12
+	spot.Color = Color3.fromRGB(255, 226, 190)
+	spot.Shadows = false
+	spot.Parent = lamp
+	m:AddTag("Stand")
+	m:SetAttribute("Index", index)
+	m.Parent = parent
+end
+
+-- Bac de nettoyage : on y lave les trouvailles en revenant de l'hôtel (tag CleaningStation)
+local function cleaningStation(parent: Instance, at: Vector3)
+	local cf = CFrame.lookAt(at, at + Vector3.new(-1, 0, 0))
+	local function p(n: string, size: Vector3, local_: CFrame, props: { [string]: any }): Part
+		return Geo.part(parent, n, size, cf * local_, props)
+	end
+	local steel = { Color = Color3.fromRGB(150, 156, 164), Material = Enum.Material.DiamondPlate }
+	p("WashLeg", Vector3.new(0.3, 2.2, 0.3), CFrame.new(-1.6, 1.1, -0.9), steel)
+	p("WashLeg", Vector3.new(0.3, 2.2, 0.3), CFrame.new(1.6, 1.1, -0.9), steel)
+	p("WashLeg", Vector3.new(0.3, 2.2, 0.3), CFrame.new(-1.6, 1.1, 0.9), steel)
+	p("WashLeg", Vector3.new(0.3, 2.2, 0.3), CFrame.new(1.6, 1.1, 0.9), steel)
+	local tub = p("WashTub", Vector3.new(3.8, 1.0, 2.4), CFrame.new(0, 2.6, 0), { Color = Color3.fromRGB(170, 176, 184), Material = Enum.Material.Metal })
+	local water = p("WashWater", Vector3.new(3.4, 0.1, 2.0), CFrame.new(0, 3.08, 0), { Color = Color3.fromRGB(120, 170, 160), Material = Enum.Material.Glass, Transparency = 0.3, CanCollide = false })
+	water.Reflectance = 0.2
+	p("Tap", Vector3.new(0.2, 1.4, 0.2), CFrame.new(0, 3.6, 1.1), { Color = Color3.fromRGB(176, 136, 64), Material = Enum.Material.Metal })
+	p("TapSpout", Vector3.new(0.2, 0.2, 0.7), CFrame.new(0, 4.2, 0.85), { Color = Color3.fromRGB(176, 136, 64), Material = Enum.Material.Metal })
+	p("Brush", Vector3.new(0.9, 0.25, 0.4), CFrame.new(1.2, 3.25, -0.6) * CFrame.Angles(0, 0.4, 0), { Color = Color3.fromRGB(200, 120, 40), Material = Enum.Material.Wood })
+	local bubbles = Instance.new("ParticleEmitter")
+	bubbles.Rate = 4
+	bubbles.Lifetime = NumberRange.new(1, 2)
+	bubbles.Speed = NumberRange.new(0.3, 0.8)
+	bubbles.Size = NumberSequence.new(0.18, 0)
+	bubbles.Color = ColorSequence.new(Color3.fromRGB(230, 245, 255))
+	bubbles.Transparency = NumberSequence.new(0.3, 1)
+	bubbles.Parent = water
+	Geo.plate(parent, "WashSign", (cf * CFrame.new(0, 5.4, 1.2)).Position, cf.LookVector, Vector2.new(4.4, 0.9), "🧽 BAC DE NETTOYAGE", Color3.fromRGB(200, 240, 255), Color3.fromRGB(24, 40, 52))
+	p("WashSignPost", Vector3.new(0.2, 2.4, 0.2), CFrame.new(0, 4.4, 1.32), { Color = Color3.fromRGB(70, 74, 80), Material = Enum.Material.Metal })
+	Geo.light(tub, Color3.fromRGB(190, 230, 255), 1.4, 12)
+	tub:AddTag("CleaningStation")
 end
 
 -- Mur des trouvailles : cadres vides (bientôt les plus belles prises du port).
@@ -129,7 +276,7 @@ end
 
 function Port.build(): Model
 	local existing = workspace:FindFirstChild("Lobby")
-	if existing and existing:GetAttribute("Kind") == "Port" then
+	if existing and existing:GetAttribute("Kind") == "Port" and existing:GetAttribute("Version") == PORT_VERSION then
 		return existing :: Model
 	end
 	if existing then
@@ -138,6 +285,7 @@ function Port.build(): Model
 	local port = Instance.new("Model")
 	port.Name = "Lobby"
 	port:SetAttribute("Kind", "Port")
+	port:SetAttribute("Version", PORT_VERSION)
 	local x0, z0, x1, z1, top = Port.bounds()
 	local cx = (x0 + x1) / 2
 	local rng = Random.new(11)
@@ -243,7 +391,7 @@ function Port.build(): Model
 		Geo.box(port, "Crate", c - Vector3.new(0.9, 0, 0.9), c + Vector3.new(0.9, 1.6, 0.9), { Color = WOOD, Material = Enum.Material.Wood })
 	end
 	-- Guirlandes en V derrière le point d'arrivée : rien ne cache l'hôtel dans le plan d'accueil
-	local poles = { Vector3.new(x0 + 18, top, spawnPos.Z + 14), Vector3.new(cx, top, spawnPos.Z - 12), Vector3.new(x1 - 36, top, spawnPos.Z + 14) }
+	local poles = { Vector3.new(x0 + 18, top, spawnPos.Z + 14), Vector3.new(cx, top, spawnPos.Z - 12), Vector3.new(cx + 14, top, spawnPos.Z + 14) }
 	Hub.stringLights(port, poles[1] + Vector3.new(0, 9, 0), poles[2] + Vector3.new(0, 9, 0), 10)
 	Hub.stringLights(port, poles[2] + Vector3.new(0, 9, 0), poles[3] + Vector3.new(0, 9, 0), 10)
 	for _, pole in poles do
@@ -262,33 +410,33 @@ function Port.build(): Model
 	local beacon = Geo.ball(port, "CraneBeacon", craneBase + Vector3.new(0, 31, 0), 0.9, { Color = Color3.fromRGB(255, 60, 60), Material = Enum.Material.Neon })
 	beacon:AddTag("Flicker")
 
-	-- Est : galerie des présentoirs (deux rangées face à une allée)
-	local gallery = Instance.new("Model")
-	gallery.Name = "Gallery"
+	-- Est : marché des stands, quatre rangées de cinq face à deux allées
+	local market = Instance.new("Model")
+	market.Name = "Market"
 	local count = Tuning.Port.Displays
-	local perRow = math.ceil(count / 2)
-	local gx = x1 - 18
-	local gz0, gz1 = z0 + 10, z1 - 16
+	local rowsX = { { 86, 1 }, { 98, -1 }, { 106, 1 }, { 118, -1 } }
+	local perRow = math.ceil(count / #rowsX)
 	for i = 1, count do
-		local row = if i <= perRow then 0 else 1
-		local k = if row == 0 then i - 1 else i - perRow - 1
-		local z = gz0 + (gz1 - gz0) * k / math.max(1, perRow - 1)
-		local xr = if row == 0 then gx - 7 else gx + 7
-		display(gallery, i, Vector3.new(xr, top, z), Vector3.new(if row == 0 then 1 else -1, 0, 0))
+		local row = rowsX[(i - 1) // perRow + 1]
+		local k = (i - 1) % perRow
+		stand(market, i, Vector3.new(x0 + row[1] - 4, top, z0 + 9 + k * 11), Vector3.new(row[2], 0, 0))
 	end
-	Geo.box(gallery, "Runner", Vector3.new(gx - 2.5, top, gz0 - 3), Vector3.new(gx + 2.5, top + 0.06, gz1 + 3), { Color = Color3.fromRGB(110, 26, 34), Material = Enum.Material.Fabric })
-	local archZ = gz1 + 6
-	for _, dx in { -9.5, 9.5 } do
-		Geo.box(gallery, "ArchPost", Vector3.new(gx + dx - 0.4, top, archZ - 0.4), Vector3.new(gx + dx + 0.4, top + 9, archZ + 0.4), { Color = WOOD_DARK, Material = Enum.Material.Wood })
+	for _, ax in { 92, 112 } do
+		local x = x0 + ax - 4
+		Geo.box(market, "Runner", Vector3.new(x - 1.6, top, z0 + 3), Vector3.new(x + 1.6, top + 0.06, z0 + 9 + (perRow - 1) * 11 + 5), { Color = Color3.fromRGB(110, 26, 34), Material = Enum.Material.Fabric })
+		local archZ = z0 + 9 + (perRow - 1) * 11 + 7
+		for _, dx in { -5, 5 } do
+			Geo.box(market, "ArchPost", Vector3.new(x + dx - 0.4, top, archZ - 0.4), Vector3.new(x + dx + 0.4, top + 9, archZ + 0.4), { Color = WOOD_DARK, Material = Enum.Material.Wood })
+		end
+		local arch = Geo.plate(market, "MarketSign", Vector3.new(x, top + 8.2, archZ), Vector3.new(0, 0, 1), Vector2.new(10.6, 1.6), "MARCHÉ DES RÉCUPS", Color3.fromRGB(255, 220, 150), Color3.fromRGB(46, 30, 24))
+		Geo.light(arch, Color3.fromRGB(255, 200, 140), 2, 22)
 	end
-	local arch = Geo.plate(gallery, "GallerySign", Vector3.new(gx, top + 8.2, archZ), Vector3.new(0, 0, 1), Vector2.new(19.8, 1.8), "GALERIE DES PRÉSENTOIRS", Color3.fromRGB(255, 220, 150), Color3.fromRGB(46, 30, 24))
-	Geo.light(arch, Color3.fromRGB(255, 200, 140), 2, 24)
-	for _, z in { gz0 + 4, (gz0 + gz1) / 2, gz1 - 4 } do
-		local hang = Geo.part(gallery, "GalleryLamp", Vector3.new(1.2, 0.4, 1.2), CFrame.new(gx, top + 8, z), { Color = WARM, Material = Enum.Material.Neon, CanCollide = false, CastShadow = false })
-		Geo.light(hang, Color3.fromRGB(255, 205, 150), 2, 16)
-		Geo.box(gallery, "LampWire", Vector3.new(gx - 0.05, top + 8.2, z - 0.05), Vector3.new(gx + 0.05, top + 14, z + 0.05), { Color = Color3.fromRGB(20, 20, 20), CanCollide = false })
-	end
-	gallery.Parent = port
+	-- Dos de la première rangée, côté place : grande enseigne
+	Geo.plate(market, "MarketBanner", Vector3.new(x0 + 86 - 4 - 1.95, top + 5.2, z0 + 9 + 2 * 11), Vector3.new(-1, 0, 0), Vector2.new(30, 2.2), "MARCHÉ DES RÉCUPÉRATEURS · STANDS DES JOUEURS", Color3.fromRGB(255, 214, 140), Color3.fromRGB(40, 26, 22))
+	market.Parent = port
+
+	-- Place : bac de nettoyage, entre l'arrivée et le marché
+	cleaningStation(port, Vector3.new(cx + 9, top, spawnPos.Z - 2))
 
 	-- Sud : mur des trouvailles, au dos de la place d'arrivée
 	findsWall(port, Vector3.new(cx, top, z0 + 1))
