@@ -3,6 +3,9 @@
 --   Dormant -> Wander (errance) -> Investigate (va vers un bruit) -> Search (fouille)
 --                                -> Chase (poursuite d'un joueur) -> Grab (attaque)
 --   Repelled : bloqué par une fusée rouge.
+--   Cameo : apparition mise en scène à l'étage 1 (il traverse un couloir au loin, puis disparaît).
+--   Sniff : quasi-capture, il a perdu un joueur caché tout près ; il renifle et hésite.
+-- Il ne chasse personne sous l'étage Tuning.Monster.ChaseFromFloor.
 -- Le serveur ne déplace qu'une pièce invisible (workspace.Monster) ; chaque client
 -- construit et anime le corps localement (fluide et léger pour le réseau).
 -- Attributs de la pièce : State, Speed, Target (UserId poursuivi).
@@ -97,7 +100,7 @@ end
 local function prey(): { { player: Player, root: BasePart } }
 	local list = {}
 	for _, player in Players:GetPlayers() do
-		if player:GetAttribute("Status") == "active" then
+		if player:GetAttribute("Status") == "active" and ((player:GetAttribute("Floor") :: number?) or 1) >= T.ChaseFromFloor then
 			local r = playerRoot(player)
 			if r and insideHotel(r.Position) then
 				table.insert(list, { player = player, root = r })
@@ -289,7 +292,11 @@ local function moveTo(target: Vector3, force: boolean?)
 			waypoints = {}
 			goal = nil
 			pathFailures += 1
-			if state == "Wander" then
+			if state == "Cameo" then
+				root:SetAttribute("CameoEnd", "path")
+				setState("Dormant") -- apparition ratée : il replonge sans bruit
+				root.Parent = nil
+			elseif state == "Wander" then
 				localPicks = 3
 				if pathFailures >= 8 then
 					resurface(layout.floorAt(feet().Y + 0.5)) -- vraiment coincé
@@ -368,7 +375,7 @@ local function wanderTarget(): Vector3?
 		local hi = math.max(lo, math.min(waterFloor + 1, layout.floorCount - 1))
 		floor = rng:NextInteger(lo, hi)
 	end
-	floor = math.clamp(floor, 1, layout.floorCount - 1)
+	floor = math.clamp(floor, T.ChaseFromFloor, layout.floorCount - 1)
 	local spots = spotsOnFloor(floor)
 	if #spots == 0 then
 		return nil
@@ -432,7 +439,7 @@ local function noticeHeard(player: Player)
 end
 
 local function hear(sig: Noise.Signal)
-	if state == "Dormant" or state == "Grab" or not root.Parent then
+	if state == "Dormant" or state == "Grab" or state == "Cameo" or not root.Parent then
 		return
 	end
 	local here = feet()
@@ -452,7 +459,7 @@ local function hear(sig: Noise.Signal)
 			end
 			startInvestigate(sig.position, 1000)
 		end
-	elseif source and os.clock() < calmUntil then
+	elseif source and (os.clock() < calmUntil or ((source:GetAttribute("Floor") :: number?) or 1) < T.ChaseFromFloor) then
 		return
 	elseif source and source:GetAttribute("Status") == "active" then
 		if state == "Chase" and chaseTarget == source then
@@ -485,12 +492,12 @@ local function grab(player: Player)
 	end
 	Sfx.at("MonsterScreech", feet() + Vector3.new(0, 6, 0))
 	task.spawn(onGrab, player)
-	task.delay(1.6, function()
+	task.delay(T.GrabHold + 0.2, function()
 		if state == "Grab" then
 			chaseTarget = nil
 			root:SetAttribute("Target", 0)
 			setState("Wander")
-			calmUntil = os.clock() + 5
+			calmUntil = os.clock() + T.CalmAfterGrab
 			-- Retraite : le point de son étage le plus éloigné de sa victime
 			local from = if r then r.Position else feet()
 			local t, bestD = nil, -1
@@ -546,20 +553,85 @@ function Monster.reset()
 	root.Parent = nil
 end
 
+-- Apparition mise en scène à l'étage 1 : il traverse un couloir au loin, devant le joueur
+-- si possible, sans chasser, puis replonge. De quoi faire peur sans danger.
+function Monster.cameo(player: Player)
+	if state ~= "Dormant" then
+		return
+	end
+	local pr = playerRoot(player)
+	if not pr then
+		return
+	end
+	local head = pr.Position + Vector3.new(0, 1.5, 0)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character :: Instance }
+	local corridor = {}
+	for _, spot in spotsOnFloor(1) do
+		if spot:GetAttribute("RoomKind") == "Corridor" then
+			table.insert(corridor, groundOf(spot))
+		end
+	end
+	local function visible(p: Vector3): boolean
+		local eye = p + Vector3.new(0, 5, 0)
+		local hit = workspace:Raycast(head, eye - head, params)
+		return hit == nil or (hit.Position - eye).Magnitude < 2
+	end
+	local vis = {}
+	for i, p in corridor do
+		vis[i] = visible(p)
+	end
+	local start, finish = nil, nil
+	local bestScore = -math.huge
+	for i, a in corridor do
+		local d = (a - pr.Position).Magnitude
+		if d >= 26 and d <= 70 then
+			for j, b in corridor do
+				local ab = (b - a).Magnitude
+				-- au loin : tout le segment reste à distance du joueur
+				local ap, abv = pr.Position - a, b - a
+				local t = math.clamp(ap:Dot(abv) / math.max(abv:Dot(abv), 1e-3), 0, 1)
+				local closest = ((a + abv * t) - pr.Position).Magnitude
+				if ab >= 30 and ab <= 64 and closest >= 24 then
+					local score = (if vis[i] then 2 else 0) + (if vis[j] then 2 else 0) - math.abs(d - 40) / 20
+					if score > bestScore then
+						start, finish, bestScore = a, b, score
+					end
+				end
+			end
+		end
+	end
+	if not start or not finish then
+		return
+	end
+	yaw = rng:NextNumber() * math.pi * 2
+	root.Parent = workspace
+	placeAt(start)
+	setState("Cameo")
+	Sfx.at("MonsterBell", start + Vector3.new(0, 4, 0), 0.8)
+	Sfx.event(player, { type = "cameo" })
+	moveTo(finish, true)
+end
+
 function Monster.wake(currentWaterFloor: number)
+	if state == "Cameo" then
+		setState("Dormant")
+		root.Parent = nil
+	end
 	if state ~= "Dormant" then
 		return
 	end
 	waterFloor = currentWaterFloor
 	local players = prey()
-	local floor = math.clamp(currentWaterFloor, 1, layout.floorCount - 1)
+	local floor = math.clamp(currentWaterFloor, T.ChaseFromFloor, layout.floorCount - 1)
 	if #players > 0 then
 		-- Il remonte de l'eau à l'étage le plus bas occupé par un joueur
 		local lowest = math.huge
 		for _, pr in players do
 			lowest = math.min(lowest, layout.floorAt(pr.root.Position.Y - 2))
 		end
-		floor = math.clamp(math.max(floor, lowest), 1, layout.floorCount - 1)
+		floor = math.clamp(math.max(floor, lowest), T.ChaseFromFloor, layout.floorCount - 1)
 	end
 	local p = hiddenSpot(floor)
 	if not p then
@@ -582,6 +654,17 @@ function Monster.step(dt: number, currentWaterFloor: number)
 	local now = os.clock()
 	local here = feet()
 	local players = prey()
+
+	-- Apparition de l'étage 1 : il traverse, ignore tout, puis replonge.
+	if state == "Cameo" then
+		stepMovement(dt, T.WanderSpeed * 1.1) -- pas lent et lourd : on a le temps de le voir
+		if (arrived() and now - lastPathAt > 0.4) or now - stateSince > 14 then
+			root:SetAttribute("CameoEnd", string.format("%.1f s", now - stateSince))
+			setState("Dormant")
+			root.Parent = nil
+		end
+		return
+	end
 
 	-- Sens « vibrations » : un joueur tout proche est repéré même s'il ne fait pas de bruit.
 	if state ~= "Grab" and state ~= "Repelled" and now >= calmUntil then
@@ -637,13 +720,23 @@ function Monster.step(dt: number, currentWaterFloor: number)
 	elseif state == "Chase" then
 		local target = chaseTarget
 		local r = target and playerRoot(target)
-		if not target or not r or target:GetAttribute("Status") ~= "active" or now - lastSignal > T.LoseAfter then
+		local safeBelow = target ~= nil and ((target:GetAttribute("Floor") :: number?) or 1) < T.ChaseFromFloor
+		if not target or not r or target:GetAttribute("Status") ~= "active" or safeBelow or now - lastSignal > T.LoseAfter then
 			chaseTarget = nil
 			root:SetAttribute("Target", 0)
-			setState("Investigate")
 			investigatePriority = 0
-			if lastKnown then
-				moveTo(lastKnown, true)
+			if target and r and target:GetAttribute("Status") == "active" and (r.Position - root.Position).Magnitude < T.SniffRadius then
+				-- Quasi-capture : le joueur s'est caché tout près. Il renifle et hésite.
+				setState("Sniff")
+				waypoints = {}
+				goal = nil
+				Sfx.at("MonsterGrowl", feet() + Vector3.new(0, 6, 0), 0.45)
+				Sfx.event(target, { type = "sniff" })
+			else
+				setState("Investigate")
+				if lastKnown then
+					moveTo(lastKnown, true)
+				end
 			end
 		else
 			local p = r.Position - Vector3.new(0, 3, 0)
@@ -653,6 +746,19 @@ function Monster.step(dt: number, currentWaterFloor: number)
 				moveTo(p, true)
 			end
 			stepMovement(dt, T.ChaseSpeed * Difficulty.monsterSpeed())
+		end
+	elseif state == "Sniff" then
+		-- Immobile, la tête qui balaie lentement ; puis il repart ailleurs
+		speedNow = 0
+		root:SetAttribute("Speed", 0)
+		yaw += math.sin(now * 2.3) * dt * 1.6
+		root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+		if now - stateSince > T.SniffTime then
+			setState("Wander")
+			local t = wanderTarget()
+			if t then
+				moveTo(t, true)
+			end
 		end
 	elseif state == "Repelled" then
 		speedNow = 0

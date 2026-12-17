@@ -39,10 +39,14 @@ Tuning.Water = {
 	StartOffset = -1, -- hauteur de départ sous le sol du niveau 1
 	SlowWalkSpeed = 10, -- vitesse quand on a de l'eau à la taille
 	NormalWalkSpeed = 16,
+	-- Rythme selon l'étage où se trouve l'eau (multiplie le temps par étage) : lente aux
+	-- premiers étages, plus rapide en haut.
+	FloorPace = { 1.4, 1.2, 1.0, 0.88, 0.8 },
 }
 
 Tuning.Oxygen = {
-	Base = 10, -- secondes d'air (niveau 0 de l'amélioration)
+	Base = 20, -- secondes d'air (niveau 0 de l'amélioration)
+	SafeUpToFloor = 2, -- pas de noyade aux étages 1 et 2 : l'eau ralentit et inquiète
 	RefillPerSecond = 4,
 	WarningAt = 4, -- alerte visuelle sous ce seuil
 }
@@ -80,7 +84,7 @@ Tuning.Sprint = {
 	RegenTime = 6, -- secondes pour remplir la jauge
 	ExhaustedUntil = 0.35, -- après épuisement, sprint interdit tant que la jauge est sous ce ratio
 	AdrenalineSpeed = 26, -- fuite après une attaque du monstre
-	AdrenalineTime = 2.5,
+	AdrenalineTime = 4, -- temps de fuite après une capture
 }
 
 -- Bruit : portée (studs) à laquelle le monstre entend chaque action.
@@ -112,16 +116,35 @@ Tuning.Monster = {
 	SearchTime = 5,
 	FlareRadius = 18, -- ne s'approche pas d'une fusée allumée
 	SafeSpawnDistance = 45,
+	ChaseFromFloor = 2, -- étage 1 : il se montre (apparition mise en scène) mais ne chasse pas
+	CameoDelay = 14, -- secondes après le début de la montée des eaux : il traverse un couloir au loin
+	KillFromFloor = 3, -- capture mortelle seulement pour un blessé repris, à partir de cet étage
+	GrabHold = 1.4, -- il secoue le joueur avant de le relâcher
+	CalmAfterGrab = 7, -- il s'éloigne sans chasser
+	SniffRadius = 16, -- quasi-capture : perd un joueur caché à cette distance -> il renifle
+	SniffTime = 3.5,
 }
 
 Tuning.Survival = {
-	WoundsToDie = 2, -- deuxième attaque sans soin = capturé
+	WoundsToDie = 2, -- deuxième attaque sans soin = capturé (à partir de Monster.KillFromFloor)
 	ConsumablesPerFloor = 3, -- objets de survie posés par étage
 }
 
 Tuning.Objectives = {
 	-- Les clés, fusibles et batteries apparaissent au moins à cette distance des escaliers.
 	MinDistanceFromStairs = 28,
+}
+
+-- Douceur cachée : les 3 premières parties d'un joueur sont plus faciles (Groom et eau plus
+-- lents), et après 2 morts de suite la partie suivante s'adoucit un peu. Jamais affiché.
+-- Pour un groupe, c'est le joueur le plus novice qui compte.
+Tuning.Ease = {
+	NoviceRuns = 3,
+	NoviceMonster = 0.88, -- multiplie la vitesse du Groom
+	NoviceWater = 1.18, -- multiplie le temps par étage de l'eau
+	StreakDeaths = 2,
+	StreakMonster = 0.94,
+	StreakWater = 1.08,
 }
 
 return Tuning

@@ -333,8 +333,9 @@ function SurvivalHud.start()
 			Ambience.shake(1.4, 0.9)
 			local cam = workspace.CurrentCamera
 			cam.FieldOfView = 50
-			local msg = if data.dropped then `Tu as lâché {data.dropped} !` else "Il t'a attrapé !"
-			showAlert(`{msg}  Encore une fois et c'est fini`, DANGER, 3.5, 22)
+			local msg = if data.taken then `Le Groom a gardé : {data.taken} !` else "Il t'a attrapé !"
+			local after = if data.lethalNext then "FUIS ! Blessé, la prochaine fois c'est fini" else "FUIS !"
+			showAlert(`{msg}  {after}`, DANGER, 3.5, 22)
 		elseif data.type == "healed" then
 			showAlert("Blessure soignée", GOOD, 1.6, 20)
 		elseif data.type == "consumable" then
@@ -349,6 +350,12 @@ function SurvivalHud.start()
 			end
 		elseif data.type == "monster" then
 			showOmen("Quelque chose remonte des eaux…", "Il est aveugle. Ne fais pas de bruit.")
+		elseif data.type == "cameo" then
+			task.delay(2.5, function()
+				showOmen("Quelque chose a traversé le couloir…", "Le Groom. Plus haut, il te chassera.")
+			end)
+		elseif data.type == "sniff" then
+			showAlert("IL RENIFLE… NE BOUGE PLUS", DANGER, 2.5, 22)
 		end
 	end)
 

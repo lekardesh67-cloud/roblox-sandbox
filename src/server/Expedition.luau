@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = Shared:WaitForChild("Config")
 local Floors = require(Config:WaitForChild("Floors"))
+local Progression = require(Config:WaitForChild("Progression"))
 local Tuning = require(Config:WaitForChild("Tuning"))
 local B = require(Config:WaitForChild("Building"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -30,6 +31,7 @@ local Shortcuts = require(script.Parent:WaitForChild("Shortcuts"))
 local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Loot = require(script.Parent:WaitForChild("Loot"))
 local Monster = require(script.Parent:WaitForChild("Monster"))
+local Pings = require(script.Parent:WaitForChild("Pings"))
 local Noise = require(script.Parent:WaitForChild("Noise"))
 local Objectives = require(script.Parent:WaitForChild("Objectives"))
 local Profile = require(script.Parent:WaitForChild("Profile"))
@@ -50,6 +52,11 @@ type PState = {
 	oxygenMax: number,
 	maxFloor: number,
 	waterSpeed: number,
+	touched: number, -- objets ramassés (XP)
+	startedAt: number, -- entrée dans l'hôtel (XP : temps survécu)
+	endedAt: number?,
+	heldUntil: number, -- tenu par le Groom (secoué) jusqu'à cet instant
+	xpDone: boolean, -- XP de la partie déjà comptée
 }
 
 local Expedition = {}
@@ -63,7 +70,10 @@ local role = Places.role()
 local phase = if role == "dev" then "Lobby" else "Waiting"
 local states: { [Player]: PState } = {}
 local pendingReplace: { [Player]: BasePart } = {}
-local riseStart = 0
+local waterLevel = 0 -- hauteur de l'eau (monte au rythme de l'étage qu'elle traverse)
+local monsterWakeAt = math.huge -- réveil du Groom (chasse) : après ce délai et quand un joueur atteint l'étage 2
+local cameoAt = math.huge -- apparition mise en scène à l'étage 1
+local runStart = 0
 local roofState = "Idle" -- Idle | Calling | Open | Closed
 local roofTimer = 0
 local water: Part
@@ -80,7 +90,6 @@ local connected: { [Player]: boolean } = {}
 local systemsReady = false -- hôtel construit et systèmes prêts
 
 local WATER_BASE = layout.floorY(1) + Tuning.Water.StartOffset
-local waterRate = B.FloorHeight / Tuning.Water.SecondsPerFloor -- réglé au départ selon le groupe
 
 ---------------------------------------------------------------------------
 -- Utilitaires
@@ -191,8 +200,29 @@ end
 -- Fin de parcours d'un joueur
 ---------------------------------------------------------------------------
 
+-- XP de récupérateur : gagnée à chaque partie, même en mourant (on perd le sac, jamais
+-- la progression). Renvoie le détail pour le bilan.
+local function grantXp(player: Player, extracted: boolean): { [string]: any }?
+	local s = states[player]
+	if not s or s.xpDone then
+		return nil
+	end
+	s.xpDone = true
+	local run = Progression.runXp({
+		maxFloor = s.maxFloor,
+		touched = (player:GetAttribute("RunTouched") :: number?) or 0,
+		seconds = os.clock() - s.startedAt,
+		extracted = extracted,
+	})
+	local before, after = Profile.addRun(player, run.total, not extracted)
+	task.spawn(Profile.save, player)
+	local level, into, need = Progression.level((player:GetAttribute("Xp") :: number?) or 0)
+	return { total = run.total, lines = run.lines, levelBefore = before, level = level, into = into, need = need, levelUp = after > before }
+end
+
 local function sendSummary(player: Player, result: string, gained: number, lost: number, where: string?)
 	local s = states[player]
+	local xp = grantXp(player, result == "extracted")
 	summaryRemote:FireClient(player, {
 		result = result,
 		where = where,
@@ -201,6 +231,7 @@ local function sendSummary(player: Player, result: string, gained: number, lost:
 		credits = player:GetAttribute("Credits") or 0,
 		bestFloor = player:GetAttribute("BestFloor") or 1,
 		maxFloor = if s then s.maxFloor else 1,
+		xp = xp,
 	})
 end
 
@@ -310,6 +341,7 @@ local function onPickup(player: Player, part: BasePart)
 	if #s.bag < s.capacity then
 		part:Destroy()
 		table.insert(s.bag, item)
+		player:SetAttribute("RunTouched", ((player:GetAttribute("RunTouched") :: number?) or 0) + 1)
 		syncPlayer(player)
 		Noise.emit(part.Position, Tuning.Noise.Pickup, player, "pickup")
 		Sfx.event(player, { type = "pickup", id = item.id, name = item.name, value = item.value, rarity = item.rarity })
@@ -338,6 +370,7 @@ local function onReplaceChoice(player: Player, index: any)
 	local dropped = table.remove(s.bag, index) :: Loot.LootItem
 	part:Destroy()
 	table.insert(s.bag, newItem)
+	player:SetAttribute("RunTouched", ((player:GetAttribute("RunTouched") :: number?) or 0) + 1)
 	Loot.spawnAt(dropped, root.Position - Vector3.new(0, 2, 0))
 	syncPlayer(player)
 	say(player, `{dropped.name} déposé, {newItem.name} ramassé`, "info")
@@ -356,6 +389,9 @@ local function resetWorld()
 	setRoof("Idle")
 	water.Position = Vector3.new(water.Position.X, WATER_BASE - water.Size.Y / 2, water.Position.Z)
 	ReplicatedStorage:SetAttribute("WaterY", WATER_BASE)
+	waterLevel = WATER_BASE
+	monsterWakeAt = math.huge
+	cameoAt = math.huge
 	placeRescueBoat(WATER_BASE)
 end
 
@@ -372,6 +408,11 @@ local function activate(player: Player, slot: number)
 	s.waterSpeed = Tuning.Water.SlowWalkSpeed + Profile.level(player, "fins") * (Upgrades.get("fins") :: any).effect
 	s.oxygen = s.oxygenMax
 	s.maxFloor = 1
+	player:SetAttribute("RunTouched", 0)
+	s.startedAt = os.clock()
+	s.endedAt = nil
+	s.heldUntil = 0
+	s.xpDone = false
 	player:SetAttribute("Floor", 1)
 	player:SetAttribute("Party", true)
 	Survival.begin(player)
@@ -410,8 +451,7 @@ function Expedition.start(participants: { Player }): boolean
 		end
 	end
 	-- Difficulté selon la taille du groupe : vitesse et ouïe du Groom, vitesse de l'eau
-	Difficulty.set(#list)
-	waterRate = B.FloorHeight / Difficulty.secondsPerFloor()
+	Difficulty.set(#list, list)
 	Objectives.setup() -- avant le butin : les objets d'objectif réservent leurs emplacements
 	Loot.populate(#list)
 	Survival.populate(layout.floorCount)
@@ -447,15 +487,13 @@ function Expedition.start(participants: { Player }): boolean
 	local myRun = runId
 	task.delay(Tuning.Water.PrepTime, function()
 		if runId == myRun and phase == "Prep" then
-			riseStart = os.clock()
 			setPhase("Rising")
 			Sfx.all("StructureCrack", 0.8)
 			Sfx.event(nil, { type = "rising" })
-			task.delay(Tuning.Monster.WakeDelay, function()
-				if runId == myRun and phase == "Rising" then
-					Monster.wake(waterFloor)
-				end
-			end)
+			-- Le Groom se montre à l'étage 1 (il traverse un couloir au loin), mais ne chasse
+			-- qu'à partir de l'étage 2 : réveil quand le délai est passé ET qu'un joueur y est.
+			cameoAt = os.clock() + Tuning.Monster.CameoDelay
+			monsterWakeAt = os.clock() + Tuning.Monster.WakeDelay
 		end
 	end)
 	return true
@@ -566,10 +604,14 @@ end
 ---------------------------------------------------------------------------
 
 local function waterY(): number
-	if phase == "Rising" then
-		return WATER_BASE + (os.clock() - riseStart) * waterRate
-	end
-	return WATER_BASE
+	return if phase == "Rising" then waterLevel else WATER_BASE
+end
+
+-- Montée de l'eau : lente aux premiers étages, plus rapide en haut (Tuning.Water.FloorPace).
+local function advanceWater(dt: number)
+	local pace = Tuning.Water.FloorPace
+	local f = math.clamp(layout.floorAt(waterLevel), 1, #pace)
+	waterLevel += dt * B.FloorHeight / (Difficulty.secondsPerFloor() * pace[f])
 end
 
 local function step(dt: number)
@@ -577,6 +619,9 @@ local function step(dt: number)
 		return
 	end
 
+	if phase == "Rising" then
+		advanceWater(dt)
+	end
 	local wy = waterY()
 	water.Position = Vector3.new(water.Position.X, wy - water.Size.Y / 2, water.Position.Z)
 	ReplicatedStorage:SetAttribute("WaterY", wy)
@@ -625,7 +670,8 @@ local function step(dt: number)
 		-- Eau : ralentissement, sprint et oxygène.
 		local inWater = root.Position.Y < wy
 		local base = if inWater then s.waterSpeed else Tuning.Water.NormalWalkSpeed
-		setWalkSpeed(player, Survival.tick(player, dt, root, hum, inWater, base))
+		local speed = Survival.tick(player, dt, root, hum, inWater, base)
+		setWalkSpeed(player, if os.clock() < s.heldUntil then 0 else speed) -- secoué par le Groom
 		local headUnder = head.Position.Y + head.Size.Y / 2 < wy
 		if headUnder then
 			s.oxygen = math.max(0, s.oxygen - dt)
@@ -636,11 +682,39 @@ local function step(dt: number)
 		if player:GetAttribute("Oxygen") ~= rounded then
 			player:SetAttribute("Oxygen", rounded)
 		end
-		if s.oxygen <= 0 and Survival.tryAutoAir(player) then
+		if s.oxygen <= 0 and floor <= Tuning.Oxygen.SafeUpToFloor then
+			-- Étages 1 et 2 : pas de noyade. L'alerte reste, l'eau ralentit et inquiète.
+			s.oxygen = 0
+		elseif s.oxygen <= 0 and Survival.tryAutoAir(player) then
 			s.oxygen = s.oxygenMax
 		elseif s.oxygen <= 0 then
 			fail(player, "drowned")
 			hum.Health = 0
+		end
+	end
+
+	-- Groom : apparition mise en scène à l'étage 1, puis réveil (chasse) dès qu'un joueur
+	-- est à l'étage 2 ou plus, une fois le délai passé.
+	local now = os.clock()
+	if now >= cameoAt then
+		cameoAt = math.huge
+		for player, s in states do
+			if s.status == "active" and player:GetAttribute("Floor") == 1 then
+				Monster.cameo(player)
+				break
+			end
+		end
+	end
+	if now >= monsterWakeAt then
+		local higher = waterFloor >= Tuning.Monster.ChaseFromFloor
+		for player, s in states do
+			if s.status == "active" and ((player:GetAttribute("Floor") :: number?) or 1) >= Tuning.Monster.ChaseFromFloor then
+				higher = true
+			end
+		end
+		if higher then
+			monsterWakeAt = math.huge
+			Monster.wake(waterFloor)
 		end
 	end
 
@@ -721,6 +795,10 @@ local function addPlayer(player: Player)
 		oxygenMax = Tuning.Oxygen.Base,
 		maxFloor = 1,
 		waterSpeed = Tuning.Water.SlowWalkSpeed,
+		touched = 0,
+		startedAt = 0,
+		heldUntil = 0,
+		xpDone = true,
 	}
 	syncPlayer(player)
 	if not connected[player] then
@@ -780,33 +858,46 @@ local function onGrab(player: Player)
 	if not s or s.status ~= "active" then
 		return
 	end
-	local wounds = Survival.wound(player)
+	-- Le danger doit paraître grand et rester faible : la capture ne tue qu'un joueur déjà
+	-- blessé, repris, et à partir de l'étage Tuning.Monster.KillFromFloor.
 	local hum = humanoidOf(player)
-	if wounds >= Tuning.Survival.WoundsToDie then
+	local floor = (player:GetAttribute("Floor") :: number?) or 1
+	local wounded = ((player:GetAttribute("Wounds") :: number?) or 0) >= Tuning.Survival.WoundsToDie - 1
+	if wounded and floor >= Tuning.Monster.KillFromFloor then
+		Survival.wound(player, 0)
 		fail(player, "caught")
 		if hum then
 			hum.Health = 0
 		end
 		return
 	end
-	local dropped: Loot.LootItem? = nil
+	-- Il secoue le joueur, garde l'objet le plus précieux du sac, puis le relâche
+	-- (adrenaline : temps de fuite). Aux étages bas, la blessure ne s'aggrave pas.
+	local hold = Tuning.Monster.GrabHold
+	local wounds = Survival.wound(player, hold, Tuning.Survival.WoundsToDie - 1)
+	s.heldUntil = os.clock() + hold
+	local taken: Loot.LootItem? = nil
 	local bestIndex = 0
 	for i, it in s.bag do
-		if not dropped or it.value > dropped.value then
-			dropped = it
+		if not taken or it.value > taken.value then
+			taken = it
 			bestIndex = i
 		end
 	end
-	local root = rootOf(player)
-	if dropped and root then
+	if taken then
 		table.remove(s.bag, bestIndex)
-		Loot.spawnAt(dropped, root.Position - Vector3.new(0, 2, 0))
 		syncPlayer(player)
 	end
 	if hum then
-		hum.Health = math.max(1, hum.Health - 45)
+		hum.Health = math.max(25, hum.Health - 30)
 	end
-	Sfx.event(player, { type = "grabbed", wounds = wounds, dropped = if dropped then dropped.name else nil })
+	Sfx.event(player, {
+		type = "grabbed",
+		wounds = wounds,
+		taken = if taken then taken.name else nil,
+		lethalNext = floor >= Tuning.Monster.KillFromFloor - 1,
+		hold = hold,
+	})
 	say(nil, `{player.DisplayName} s'est fait attraper par le Groom !`, "bad")
 end
 
@@ -852,6 +943,7 @@ function Expedition.init()
 	Monster.init(layout :: any, onGrab)
 	Objectives.init(say)
 	Shortcuts.init(say)
+	Pings.init()
 	replaceChoice.OnServerEvent:Connect(onReplaceChoice)
 
 	bindPrompt("MidExit", {
@@ -936,6 +1028,10 @@ function Expedition.debugSolveAll()
 	Objectives.debugSolveAll()
 end
 
+function Expedition.debugCameo(player: Player)
+	Monster.cameo(player)
+end
+
 function Expedition.debugWakeMonster()
 	Monster.wake(waterFloor)
 end
@@ -945,7 +1041,9 @@ function Expedition.debugMonsterTo(pos: Vector3)
 end
 
 function Expedition.debugSkipWater(seconds: number)
-	riseStart -= seconds
+	for _ = 1, math.floor(seconds * 10) do
+		advanceWater(0.1)
+	end
 end
 
 return Expedition

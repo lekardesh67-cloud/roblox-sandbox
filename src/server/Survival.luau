@@ -149,6 +149,7 @@ local function spawnPickup(id: string, position: Vector3)
 			return
 		end
 		if give(player, id, 1) then
+			player:SetAttribute("RunTouched", ((player:GetAttribute("RunTouched") :: number?) or 0) + 1)
 			hit:Destroy()
 			Noise.emit(position, Tuning.Noise.Pickup, player, "pickup")
 			Sfx.event(player, { type = "consumable", id = id, name = def.name, hint = def.hint })
@@ -481,14 +482,15 @@ function Survival.tick(player: Player, dt: number, root: BasePart, hum: Humanoid
 	return speed
 end
 
--- Attaque du monstre : renvoie le nombre de blessures après le coup.
-function Survival.wound(player: Player): number
+-- Attaque du monstre : renvoie le nombre de blessures après le coup. delay : le joueur est
+-- d'abord tenu (secoué), l'adrénaline commence ensuite ; cap : blessures au plus.
+function Survival.wound(player: Player, delay: number?, cap: number?): number
 	local s = states[player]
 	if not s then
 		return Tuning.Survival.WoundsToDie
 	end
-	s.wounds += 1
-	s.adrenalineUntil = os.clock() + Tuning.Sprint.AdrenalineTime
+	s.wounds = math.min(s.wounds + 1, cap or math.huge)
+	s.adrenalineUntil = os.clock() + (delay or 0) + Tuning.Sprint.AdrenalineTime
 	s.stamina = 1
 	s.exhausted = false
 	player:SetAttribute("Wounds", s.wounds)

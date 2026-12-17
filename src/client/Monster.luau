@@ -175,7 +175,7 @@ function Monster.start()
 
 		-- Tics de la tête : de brusques à-coups, plus fréquents quand il cherche
 		if now > twitchAt then
-			local search = state == "Search" or state == "Investigate" or state == "Repelled"
+			local search = state == "Search" or state == "Investigate" or state == "Repelled" or state == "Sniff"
 			twitchAt = now + (if search then 0.35 else 1.6) + math.random() * 1.2
 			twitch = Vector3.new((math.random() - 0.5) * 0.5, (math.random() - 0.5) * (if search then 1.8 else 0.7), (math.random() - 0.5) * 0.6)
 		end
@@ -256,7 +256,7 @@ function Monster.start()
 		end
 		cam:SetAttribute("MonsterNear", math.floor(near * 20) / 20)
 		if r.breath then
-			r.breath.setVolume(if chasing then 1.2 elseif state == "Search" then 0.9 else 0.65)
+			r.breath.setVolume(if chasing or state == "Sniff" then 1.2 elseif state == "Search" then 0.9 else 0.65)
 		end
 		if near > 0.55 and now > glitchAt then
 			glitchAt = now + 2 + math.random() * 3
