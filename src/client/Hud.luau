@@ -3,7 +3,7 @@
 --   Haut gauche : étage et objectif.      Gauche : jauge d'eau verticale (étages, eau, toi).
 --   Bas centre : sac en cases (modèle 3D de chaque objet, valeur, rareté).
 --   Messages brefs qui s'effacent, cartes de titre (entrée dans l'hôtel, nouvel étage),
---   fenêtres : sac plein, boutique, bilan animé.
+--   bandeau « sac plein » non bloquant ; fenêtres à clics (port) : boutique, options, bilan animé.
 -- Tailles en pixels sur une base 1080p, mises à l'échelle de l'écran par un UIScale.
 
 local CollectionService = game:GetService("CollectionService")
@@ -28,6 +28,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Controls = require(script.Parent:WaitForChild("Controls"))
 local ToolsClient = require(script.Parent:WaitForChild("Tools"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local player = Players.LocalPlayer
 local inGamePlace = Places.role() == "game" -- lieu « partie » : pas de port ni de boutique ici
@@ -548,6 +549,7 @@ function Hud.start()
 	---------------------------------------------------------------------------
 	local function overlay(z: number): Frame
 		local o = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, ZIndex = z }, gui)
+		Ui.window(o) -- fenêtre à clics : souris libre, caméra et personnage figés
 		TweenService:Create(o, TweenInfo.new(0.25), { BackgroundTransparency = 0.4 }):Play()
 		return o
 	end
@@ -567,60 +569,147 @@ function Hud.start()
 		return p
 	end
 
-	-- Sac plein : choisir l'objet à lâcher
+	-- Sac plein : bandeau NON bloquant au-dessus du sac. On garde mouvements et caméra.
+	-- Proposé d'office : l'objet le moins précieux du sac. Touche d'interaction (E, X manette)
+	-- ou gros bouton tactile pour accepter ; touches 1 à 4 (ou toucher une case) pour lâcher un
+	-- autre objet. Sans réponse au bout de Tuning.Bag.ReplaceTimeout, rien ne change.
 	local replaceRemote = Net.get(Net.Names.ReplaceChoice)
-	Net.get(Net.Names.ChooseReplace).OnClientEvent:Connect(function(data)
-		local o = overlay(10)
-		local count = #data.bag
-		local width = math.max(420, count * (SLOT + GAP) + 80)
-		local p = panel(o, width, 250, 11)
-		local style = Items.Rarities[data.item.rarity] or Items.Rarities.Common
-		text(p, { Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 26, Text = "Sac plein", ZIndex = 12 })
-		text(p, {
-			Position = UDim2.fromOffset(0, 54),
-			Size = UDim2.new(1, 0, 0, 20),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			RichText = true,
-			Text = `Prendre <font color="#{style.color:ToHex()}">{data.item.name}</font> ({data.item.value} cr) : quel objet lâcher ?`,
-			ZIndex = 12,
-		})
-		local row = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 90), Size = UDim2.fromOffset(count * (SLOT + GAP), SLOT), BackgroundTransparency = 1, ZIndex = 12 }, p)
-		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, GAP), HorizontalAlignment = Enum.HorizontalAlignment.Center }, row)
-		local function close(choice: number?)
-			o:Destroy()
-			replaceRemote:FireServer(choice)
-		end
-		for i, it in data.bag do
-			local s = makeSlot(row, i)
-			fillSlot(s, it)
-			-- L'interface trie les ZIndex globalement : sans ce décalage, les cases
-			-- (ZIndex 1 à 3) passaient sous le panneau (11) et restaient invisibles.
-			s.frame.ZIndex += 12
-			for _, d in s.frame:GetDescendants() do
-				if d:IsA("GuiObject") then
-					d.ZIndex += 12
+	local ContextActionService = game:GetService("ContextActionService")
+	local ProximityPromptService = game:GetService("ProximityPromptService")
+	local DROP_KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four }
+	local ACCEPT_KEYS = { Enum.KeyCode.E, Enum.KeyCode.ButtonX }
+	local bagBanner: Frame? = nil
+	local bannerToken = 0
+	local function clearSlotMarks()
+		for _, s in slots do
+			s.stroke.Thickness = 1.5
+			for _, d in s.frame:GetChildren() do
+				if d.Name == "DropMark" or d.Name == "DropHit" then
+					d:Destroy()
 				end
 			end
-			local hit = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 16 }, s.frame)
-			hit.MouseEnter:Connect(function()
-				s.pop.Scale = 1.08
-			end)
-			hit.MouseLeave:Connect(function()
-				s.pop.Scale = 1
-			end)
+		end
+	end
+	-- silent : un nouveau choix remplace l'ancien, le serveur attend déjà la nouvelle réponse
+	local function closeBanner(choice: number?, silent: boolean?)
+		if not bagBanner then
+			return
+		end
+		bagBanner:Destroy()
+		bagBanner = nil
+		bannerToken += 1
+		ContextActionService:UnbindAction("FullBagChoice")
+		ProximityPromptService.Enabled = true
+		clearSlotMarks()
+		if not silent then
+			replaceRemote:FireServer(choice)
+		end
+	end
+	Net.get(Net.Names.ChooseReplace).OnClientEvent:Connect(function(data)
+		closeBanner(nil, true)
+		local bag = data.bag
+		local count = #bag
+		if count == 0 then
+			return
+		end
+		local cheapest = 1
+		for i, it in bag do
+			if it.value < bag[cheapest].value then
+				cheapest = i
+			end
+		end
+		local function colored(it: any): string
+			local style = Items.Rarities[it.rarity] or Items.Rarities.Common
+			return `<font color="#{style.color:ToHex()}"><b>{it.name}</b></font> ({it.value} cr)`
+		end
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local b = new("Frame", {
+			Name = "FullBagBanner",
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -18 - SLOT - 48),
+			Size = UDim2.fromOffset(if touch then 700 else 620, 66),
+			BackgroundColor3 = PANEL,
+			BackgroundTransparency = 0.12,
+		}, canvas)
+		corner(b, 12)
+		stroke(b, Color3.fromRGB(235, 150, 60), 1.5, 0.1)
+		local textWidth = if touch then -200 else -24
+		text(b, {
+			Position = UDim2.fromOffset(14, 8),
+			Size = UDim2.new(1, textWidth, 0, 26),
+			RichText = true,
+			TextSize = 18,
+			TextWrapped = true,
+			Text = `Sac plein : remplacer {colored(bag[cheapest])} par {colored(data.item)} ?`,
+		})
+		text(b, {
+			Position = UDim2.fromOffset(14, 36),
+			Size = UDim2.new(1, textWidth, 0, 18),
+			TextSize = 14,
+			TextColor3 = DIM,
+			Text = if touch then "Touche une case du sac pour lâcher un autre objet" else `E  remplacer   ·   1 à {math.min(count, #DROP_KEYS)}  lâcher un autre objet`,
+		})
+		local timer = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -4), Size = UDim2.new(1, -20, 0, 3), BackgroundColor3 = Color3.fromRGB(235, 150, 60), BorderSizePixel = 0 }, b)
+		corner(timer, 2)
+		bagBanner = b
+		local my = bannerToken
+
+		-- L'objet proposé est marqué dans le sac ; chaque case peut se toucher
+		for i, s in slots do
+			if not bag[i] then
+				continue
+			end
+			if i == cheapest then
+				s.stroke.Thickness = 3.5
+				text(s.frame, { Name = "DropMark", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 2), Size = UDim2.fromOffset(18, 18), TextXAlignment = Enum.TextXAlignment.Center, Text = "X", TextColor3 = DANGER, FontFace = HEAVY, TextSize = 16, ZIndex = 5 })
+			end
+			if i <= #DROP_KEYS and not touch then
+				text(s.frame, { Name = "DropMark", Position = UDim2.fromOffset(5, 3), Size = UDim2.fromOffset(16, 16), Text = tostring(i), TextColor3 = TEXT, FontFace = HEAVY, TextSize = 13, ZIndex = 5 })
+			end
+			local hit = new("TextButton", { Name = "DropHit", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 6 }, s.frame)
 			hit.Activated:Connect(function()
-				close(i)
+				closeBanner(i)
 			end)
 		end
-		text(p, { Position = UDim2.fromOffset(0, 162), Size = UDim2.new(1, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = DIM, TextSize = 14, Text = "L'objet lâché reste au sol.", ZIndex = 12 })
-		button(p, "Annuler", Color3.fromRGB(55, 58, 70), {
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -16),
-			Size = UDim2.fromOffset(180, 38),
-			ZIndex = 12,
-		}).Activated:Connect(function()
-			close(nil)
+		if touch then
+			button(b, "✔ REMPLACER", Color3.fromRGB(40, 150, 80), {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -10, 0.5, -2),
+				Size = UDim2.fromOffset(180, 50),
+				TextSize = 19,
+				FontFace = HEAVY,
+			}).Activated:Connect(function()
+				closeBanner(cheapest)
+			end)
+		end
+
+		-- Touches : la touche d'interaction accepte (les invites sont suspendues le temps du choix)
+		ProximityPromptService.Enabled = false
+		local keys = table.clone(ACCEPT_KEYS)
+		for i = 1, math.min(count, #DROP_KEYS) do
+			table.insert(keys, DROP_KEYS[i])
+		end
+		ContextActionService:BindActionAtPriority("FullBagChoice", function(_, state, input)
+			if state ~= Enum.UserInputState.Begin then
+				return Enum.ContextActionResult.Sink
+			end
+			local idx = table.find(DROP_KEYS, input.KeyCode)
+			closeBanner(if idx then idx else cheapest)
+			return Enum.ContextActionResult.Sink
+		end, false, Enum.ContextActionPriority.High.Value + 50, table.unpack(keys))
+
+		local timeout = Tuning.Bag.ReplaceTimeout
+		TweenService:Create(timer, TweenInfo.new(timeout, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 3) }):Play()
+		task.delay(timeout, function()
+			if bannerToken == my then
+				closeBanner(nil) -- rien ne change, l'objet reste au sol
+			end
 		end)
+	end)
+	player:GetAttributeChangedSignal("Status"):Connect(function()
+		if player:GetAttribute("Status") ~= "active" then
+			closeBanner(nil, true)
+		end
 	end)
 
 	-- Boutique : Comptoir de Récup
@@ -1042,6 +1131,7 @@ function Hud.start()
 		end
 		goalCard.Visible = not inRun and not inGamePlace
 		rankCard.Visible = not inRun
+		gear.Visible = not inRun -- en expédition, aucune fenêtre ne bloque le joueur
 
 		-- Minuteur ponctuel
 		local pillMessage: string? = nil

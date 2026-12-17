@@ -586,7 +586,9 @@ function Ambience.start()
 			player.CameraMinZoomDistance = 0.5
 			player.CameraMaxZoomDistance = 9
 		else
+			-- Au port on circule et on clique : pas de première personne
 			player.CameraMaxZoomDistance = 22
+			player.CameraMinZoomDistance = 6
 		end
 	end
 	player:GetAttributeChangedSignal("Floor"):Connect(applyGrade)

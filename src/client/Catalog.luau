@@ -216,6 +216,7 @@ local function open(tab: string)
 	Ui.waitTemplates(5)
 	local gui, canvas = Ui.screen("Catalog", 25)
 	local o = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, ZIndex = 30 }, gui)
+	Ui.window(gui) -- souris libre, caméra et personnage figés tant que la fenêtre est ouverte
 	TweenService:Create(o, TweenInfo.new(0.25), { BackgroundTransparency = 0.35 }):Play()
 	canvas.Parent = o
 	local p = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -60, 1, -50), BackgroundColor3 = Ui.PANEL, BackgroundTransparency = 0.04, ZIndex = 31 }, canvas)

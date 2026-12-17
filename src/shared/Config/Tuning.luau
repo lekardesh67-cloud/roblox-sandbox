@@ -54,6 +54,7 @@ Tuning.Oxygen = {
 
 Tuning.Bag = {
 	BaseCapacity = 4,
+	ReplaceTimeout = 5, -- secondes : le bandeau « sac plein » disparaît sans rien changer
 }
 
 Tuning.Extraction = {

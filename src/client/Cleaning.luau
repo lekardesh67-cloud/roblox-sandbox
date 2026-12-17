@@ -80,6 +80,7 @@ local function build(onClosed: (() -> ())?)
 	Ui.waitTemplates(10)
 	local gui, canvas, scale = Ui.screen("Cleaning", 30)
 	local o = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, ZIndex = 50 }, gui)
+	Ui.window(gui) -- souris libre, caméra et personnage figés tant que la fenêtre est ouverte
 	TweenService:Create(o, TweenInfo.new(0.3), { BackgroundTransparency = 0.25 }):Play()
 	canvas.Parent = o
 	canvas.ZIndex = 51

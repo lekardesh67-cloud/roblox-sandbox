@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared:WaitForChild("Config"):WaitForChild("Items"))
@@ -24,6 +25,107 @@ Ui.GOOD = Color3.fromRGB(110, 220, 140)
 Ui.DANGER = Color3.fromRGB(235, 72, 60)
 Ui.BLUE = Color3.fromRGB(70, 130, 220)
 Ui.GREY = Color3.fromRGB(55, 58, 70)
+
+---------------------------------------------------------------------------
+-- Fenêtres à clics (port seulement) : tant qu'une fenêtre est ouverte, la souris est libre
+-- (bouton Modal, solution native : elle libère la souris même à la première personne), la
+-- caméra ne tourne plus et le personnage ne bouge plus. Appeler Ui.window(racine) à
+-- l'ouverture : la fenêtre compte jusqu'à ce que sa racine soit détruite ou retirée.
+-- En expédition, aucune fenêtre ne bloque le joueur : n'y ouvrir que des bandeaux.
+---------------------------------------------------------------------------
+local openWindows = 0
+local lockGui: ScreenGui? = nil
+local modalButton: TextButton? = nil
+local cameraWasType: Enum.CameraType? = nil
+
+-- Personnage figé en ancrant sa racine (comme le menu d'accueil) : l'expérience n'a pas de
+-- PlayerModule classique, et toucher WalkSpeed entrerait en conflit avec le sprint.
+local anchoredRoot: BasePart? = nil
+local touchControlsWere: boolean? = nil
+
+local function setLocked(locked: boolean)
+	local player = Players.LocalPlayer
+	if not lockGui then
+		local g = Instance.new("ScreenGui")
+		g.Name = "WindowLock"
+		g.ResetOnSpawn = false
+		g.DisplayOrder = -10
+		local b = Instance.new("TextButton")
+		b.Name = "ModalUnlock"
+		b.Modal = true
+		b.Text = ""
+		b.BackgroundTransparency = 1
+		b.Size = UDim2.fromOffset(1, 1)
+		b.Position = UDim2.fromOffset(-10, -10)
+		b.Visible = false
+		b.Parent = g
+		g.Parent = player:WaitForChild("PlayerGui")
+		lockGui, modalButton = g, b
+	end
+	(modalButton :: TextButton).Visible = locked
+	local camera = workspace.CurrentCamera
+	if locked then
+		cameraWasType = camera.CameraType
+		if camera.CameraType ~= Enum.CameraType.Scriptable then
+			camera.CameraType = Enum.CameraType.Scriptable -- garde le cadrage, ne tourne plus
+		end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and not root.Anchored then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.Anchored = true
+			anchoredRoot = root
+		end
+		-- Mobile : le joystick et le bouton de saut s'effacent le temps de la fenêtre
+		touchControlsWere = GuiService.TouchControlsEnabled
+		GuiService.TouchControlsEnabled = false
+	else
+		if cameraWasType and camera.CameraType == Enum.CameraType.Scriptable then
+			camera.CameraType = cameraWasType
+			-- Le personnage a pu réapparaître ailleurs pendant la fenêtre (bilan de fin) :
+			-- lui réassigner la caméra la recale sur lui
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum then
+				camera.CameraSubject = nil
+				camera.CameraSubject = hum
+			end
+		end
+		cameraWasType = nil
+		if anchoredRoot then
+			anchoredRoot.Anchored = false
+			anchoredRoot = nil
+		end
+		if touchControlsWere ~= nil then
+			GuiService.TouchControlsEnabled = touchControlsWere
+			touchControlsWere = nil
+		end
+	end
+	player:SetAttribute("WindowOpen", if locked then true else nil)
+end
+
+function Ui.window(root: Instance)
+	local counted = true
+	openWindows += 1
+	if openWindows == 1 then
+		setLocked(true)
+	end
+	local function release()
+		if not counted then
+			return
+		end
+		counted = false
+		openWindows = math.max(0, openWindows - 1)
+		if openWindows == 0 then
+			setLocked(false)
+		end
+	end
+	root.Destroying:Connect(release)
+	root.AncestryChanged:Connect(function()
+		if not root:IsDescendantOf(game) then
+			release()
+		end
+	end)
+end
 
 local FAMILY = "rbxasset://fonts/families/GothamSSm.json"
 Ui.MEDIUM = Font.new(FAMILY, Enum.FontWeight.Medium)
