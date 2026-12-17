@@ -29,6 +29,15 @@ local Sounds: { [string]: SoundDef } = {
 	Campfire = { id = rbx(2787093357), volume = 0.5, loop = true, range = 40 },
 	Drip = { id = rbx(9120526794), volume = 0.45, loop = true, range = 30 },
 
+	-- Port (le refuge) : musique de la bibliothèque sous licence Roblox (DistroKid), mouettes, vagues
+	PortMusic = { id = rbx(136012265808588), volume = 0.3, loop = true },
+	PortGulls = { id = rbx(9112870701), volume = 0.3, loop = true },
+	PortWaves = { id = rbx(78025480791776), volume = 0.35, loop = true },
+	RopeCreak = { id = rbx(9120805879), volume = 0.45, loop = true, range = 30 },
+	PortBell = { id = rbx(9114133612), volume = 1, range = 220, pitch = { 0.5, 0.56 }, length = 6 },
+	Splash = { id = rbx(9120585252), volume = 0.9, range = 90 },
+	CameraShutter = { id = rbx(9113678227), volume = 0.8 },
+
 	-- Météo
 	Thunder = { id = rbx(9126099928), volume = 0.9, pitch = { 0.8, 1.05 } },
 

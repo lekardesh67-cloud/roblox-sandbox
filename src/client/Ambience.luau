@@ -15,6 +15,7 @@ local Config = Shared:WaitForChild("Config")
 local B = require(Config:WaitForChild("Building"))
 local Floors = require(Config:WaitForChild("Floors"))
 local Items = require(Config:WaitForChild("Items"))
+local Mood = require(Config:WaitForChild("PortMood"))
 local Net = require(Shared:WaitForChild("Net"))
 
 local Audio = require(script.Parent:WaitForChild("Audio"))
@@ -330,6 +331,9 @@ end
 local function lightning(flash: ColorCorrectionEffect)
 	while true do
 		task.wait(rng:NextNumber(8, 20))
+		if not inRun() then
+			continue -- pas d'orage au port : c'est le refuge
+		end
 		local inside = insideHotel(camera.CFrame.Position)
 		local baseOutdoor = Lighting.OutdoorAmbient
 		local strikes = rng:NextInteger(1, 3)
@@ -552,13 +556,16 @@ function Ambience.start()
 			Saturation = if g then g.saturation else 0,
 			Contrast = if g then (g.contrast or 0) else 0,
 		}):Play()
-		fogTarget = if g and g.fog then g.fog else baseDensity
+		local port = not inRun()
+		fogTarget = if g and g.fog then g.fog elseif port then Mood.Atmosphere.Density else baseDensity
 		local opt = math.clamp((player:GetAttribute("OptBrightness") :: number?) or 0, -2, 2)
-		local amb = if g and g.ambient then g.ambient else baseAmbient
+		local amb = if g and g.ambient then g.ambient elseif port then Mood.Lighting.Ambient else baseAmbient
+		local exposure = if g and g.exposure then g.exposure elseif port then Mood.Lighting.ExposureCompensation else baseExposure
+		local lift = if player:GetAttribute("MenuLift") then (if port then Mood.MenuLift else 1.3) else 0
 		local k = (1 + 0.4 * opt) * zoneK
 		TweenService:Create(Lighting, TweenInfo.new(1.5), {
 			Ambient = Color3.new(math.min(1, amb.R * k), math.min(1, amb.G * k), math.min(1, amb.B * k)),
-			ExposureCompensation = (if g and g.exposure then g.exposure else baseExposure) + 0.2 * opt + (if player:GetAttribute("MenuLift") then 1.3 else 0),
+			ExposureCompensation = exposure + 0.2 * opt + lift,
 		}):Play()
 	end
 	player:GetAttributeChangedSignal("OptBrightness"):Connect(applyGrade)
@@ -595,13 +602,6 @@ function Ambience.start()
 	for _, key in { "RainOutside", "RainInside", "HotelDrone", "DeepDrone", "Underwater", "Heartbeat" } do
 		mix[key] = { loop = Audio.loop(key), level = 0 }
 	end
-	task.spawn(function()
-		local lobby = workspace:WaitForChild("Lobby", 30)
-		local barrel = lobby and lobby:FindFirstChild("FireBarrel", true)
-		if barrel and barrel:IsA("BasePart") then
-			Audio.loopOn("Campfire", barrel)
-		end
-	end)
 
 	local vignette = makeVignette()
 
@@ -626,15 +626,17 @@ function Ambience.start()
 	startLoot()
 
 	local rain, emitters = makeRain()
-	local wasInside = nil
+	local wasRaining = nil
 	RunService.RenderStepped:Connect(function(dt)
 		local camPos = camera.CFrame.Position
 		rain.CFrame = CFrame.new(camPos + Vector3.new(0, 40, 0))
 		local inside = insideHotel(camPos)
-		if inside ~= wasInside then
-			wasInside = inside
+		local running = inRun()
+		local raining = running and not inside -- au port, il ne pleut pas
+		if raining ~= wasRaining then
+			wasRaining = raining
 			for _, e in emitters do
-				e.Enabled = not inside
+				e.Enabled = raining
 			end
 		end
 		local waterY = ReplicatedStorage:GetAttribute("WaterY") :: number?
@@ -645,7 +647,7 @@ function Ambience.start()
 
 		-- Brouillard : plus dense dans les étages
 		if atmo then
-			local want = if inside then fogTarget else baseDensity
+			local want = if inside or not running then fogTarget else baseDensity
 			atmo.Density += (want - atmo.Density) * math.min(1, dt * 1.5)
 		end
 
@@ -658,9 +660,9 @@ function Ambience.start()
 		local near = if inRun() then ((workspace.CurrentCamera:GetAttribute("MonsterNear") :: number?) or 0) else 0
 
 		local targets: { [string]: number } = {
-			RainOutside = if underwater or inside then 0 else 1,
+			RainOutside = if underwater or inside or not running then 0 else 1,
 			RainInside = if inside and not underwater then 1 else 0,
-			HotelDrone = if inside then 1 else 0.15,
+			HotelDrone = if inside then 1 elseif running then 0.15 else 0,
 			DeepDrone = if inside then math.max(waterClose, if currentFloor() >= 4 then 0.6 else 0.2) else 0,
 			Underwater = if underwater then 1 else 0,
 			Heartbeat = math.max(if danger > 0.35 then danger * 1.3 else 0, near * 1.2),

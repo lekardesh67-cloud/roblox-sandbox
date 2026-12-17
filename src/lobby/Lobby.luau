@@ -19,6 +19,7 @@ local Net = require(Shared:WaitForChild("Net"))
 
 local Displays = require(script.Parent:WaitForChild("Displays"))
 local Port = require(script.Parent:WaitForChild("Port"))
+local PortLife = require(script.Parent:WaitForChild("PortLife"))
 local Profile = require(script.Parent:WaitForChild("Profile"))
 local Shuttles = require(script.Parent:WaitForChild("Shuttles"))
 
@@ -37,8 +38,9 @@ local function say(player: Player, text: string, kind: string?)
 end
 
 local function spawnCFrame(): CFrame
-	local p = Port.spawnPosition() + Vector3.new(math.random(-3, 3), 3, math.random(-2, 2))
-	return CFrame.lookAt(p, p + Vector3.new(0, 0, 1)) -- face à l'hôtel
+	-- Sur le ponton d'arrivée, là où accoste le bateau, le regard vers la place et les stands
+	local p = Port.spawnPosition() + Vector3.new(math.random(-15, 15) / 10, 3, math.random(-20, 20) / 10)
+	return CFrame.lookAt(p, p + Port.spawnFacing())
 end
 
 -- Retour sur le quai (fin de partie dans la place de test, ou chute à l'eau)
@@ -92,6 +94,7 @@ function Lobby.init(opts: Options)
 	local port = Port.build()
 	Displays.init(port)
 	Shuttles.init(port, { launch = opts.launch, busy = opts.busy })
+	PortLife.init(port)
 
 	-- Boutique : achats validés côté serveur, jamais pendant une partie
 	local openShop = Net.get(Net.Names.OpenShop)
@@ -127,7 +130,7 @@ function Lobby.init(opts: Options)
 		end
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root and (root.Position - Port.spawnPosition()).Magnitude > 60 then
+		if root and not Port.contains(root.Position) then
 			Lobby.welcomeBack(player)
 		end
 	end
@@ -161,6 +164,9 @@ function Lobby.init(opts: Options)
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if root and root.Position.Y < waterY - 1 then
+				if PortLife.onFellInWater(player, root) then
+					continue -- plongeon depuis le plongeoir : éclaboussure et retour sur le ponton
+				end
 				Lobby.welcomeBack(player)
 				say(player, "Repêché par Récup & Fils ! Les navettes, c'est par la passerelle.", "info")
 			end

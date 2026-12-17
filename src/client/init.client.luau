@@ -19,6 +19,8 @@ local Pings = require(script:WaitForChild("Pings"))
 local Cleaning = require(script:WaitForChild("Cleaning"))
 local Catalog = require(script:WaitForChild("Catalog"))
 local ToolsClient = require(script:WaitForChild("Tools"))
+local PortMood = require(script:WaitForChild("PortMood"))
+local PortGuide = require(script:WaitForChild("PortGuide"))
 
 local role = Places.role()
 
@@ -37,6 +39,8 @@ Catalog.start()
 ToolsClient.start()
 if role ~= "game" then
 	ShuttleHud.start()
+	PortMood.start()
+	PortGuide.start()
 	-- En dernier : le menu masque les interfaces créées ci-dessus. Dans le lieu « partie »,
 	-- le joueur vient du port : pas de menu d'accueil, la partie commence directement.
 	task.spawn(MainMenu.start)

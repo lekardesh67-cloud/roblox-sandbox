@@ -1,0 +1,327 @@
+--!strict
+-- Ambiance du port, sur ce client seulement : coucher de soleil, musique, mouettes et vagues,
+-- phare qui tourne, ampoules de la boutique qui clignotent, fenêtres de l'hôtel qui grésillent
+-- au loin. En expédition, la nuit d'orage revient (valeurs relevées au démarrage).
+-- Ambient, exposition et brouillard sont gérés par Ambience, qui lit aussi Config.PortMood.
+
+local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
+local Mood = require(Config:WaitForChild("PortMood"))
+local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
+
+local Audio = require(script.Parent:WaitForChild("Audio"))
+
+local PortMood = {}
+
+local player = Players.LocalPlayer
+
+-- Propriétés que l'on fait glisser ; ClockTime et latitude changent d'un coup (sinon le soleil
+-- traverserait tout le ciel pendant la transition)
+local LIGHT_TWEEN = { "Brightness", "OutdoorAmbient", "ColorShift_Top", "EnvironmentDiffuseScale" }
+local LIGHT_SNAP = { "ClockTime", "GeographicLatitude" }
+
+function PortMood.atPort(): boolean
+	return player:GetAttribute("Status") ~= "active"
+end
+
+local function snapshot(inst: Instance, keys: { string }): { [string]: any }
+	local t = {}
+	for _, k in keys do
+		t[k] = (inst :: any)[k]
+	end
+	return t
+end
+
+local function keysOf(t: { [string]: any }): { string }
+	local out = {}
+	for k in t do
+		table.insert(out, k)
+	end
+	return out
+end
+
+---------------------------------------------------------------------------
+-- Petits moments : éclaboussure du plongeoir, photo souvenir avec l'hôtel en fond
+---------------------------------------------------------------------------
+local function splash(at: Vector3)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Transparency = 1
+	p.Size = Vector3.new(4, 0.2, 4)
+	p.Position = at
+	p.Parent = workspace
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(220, 245, 255))
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0.2) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	e.Lifetime = NumberRange.new(0.6, 1.2)
+	e.Speed = NumberRange.new(14, 26)
+	e.SpreadAngle = Vector2.new(35, 35)
+	e.EmissionDirection = Enum.NormalId.Top
+	e.Acceleration = Vector3.new(0, -40, 0)
+	e.Rate = 0
+	e.Parent = p
+	e:Emit(70)
+	task.delay(3, function()
+		p:Destroy()
+	end)
+end
+
+local photoBusy = false
+local function photo(from: Vector3?)
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head") :: BasePart?
+	if photoBusy or not head or not from then
+		return
+	end
+	photoBusy = true
+	local camera = workspace.CurrentCamera
+	local before = camera.CameraType
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = CFrame.lookAt(from, head.Position + Vector3.new(0, 1.5, 0))
+	-- Photo propre : l'interface s'efface le temps de la pose
+	local hidden: { ScreenGui } = {}
+	for _, g in player:WaitForChild("PlayerGui"):GetChildren() do
+		if g:IsA("ScreenGui") and g.Enabled then
+			g.Enabled = false
+			table.insert(hidden, g)
+		end
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "PhotoFlash"
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 50
+	local flash = Instance.new("Frame")
+	flash.Size = UDim2.fromScale(1, 1)
+	flash.BackgroundColor3 = Color3.new(1, 1, 1)
+	flash.BackgroundTransparency = 1
+	flash.Parent = gui
+	local caption = Instance.new("TextLabel")
+	caption.AnchorPoint = Vector2.new(0.5, 1)
+	caption.Position = UDim2.new(0.5, 0, 1, -70)
+	caption.Size = UDim2.fromOffset(560, 44)
+	caption.BackgroundTransparency = 1
+	caption.Text = "Souris ! 📸"
+	caption.TextSize = 34
+	caption.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
+	caption.TextColor3 = Color3.fromRGB(255, 226, 120)
+	caption.TextStrokeTransparency = 0.1
+	caption.Parent = gui
+	gui.Parent = player:WaitForChild("PlayerGui")
+	task.wait(1.4)
+	Audio.play("CameraShutter")
+	flash.BackgroundTransparency = 0
+	TweenService:Create(flash, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
+	caption.Text = "Souvenir du Grand Hôtel Marée !"
+	task.wait(2.6)
+	gui:Destroy()
+	for _, g in hidden do
+		g.Enabled = true
+	end
+	camera.CameraType = before
+	photoBusy = false
+end
+
+local function listenMoments()
+	Net.get(Net.Names.PortEvent).OnClientEvent:Connect(function(data)
+		if typeof(data) ~= "table" then
+			return
+		end
+		if data.type == "splash" and typeof(data.position) == "Vector3" then
+			splash(data.position)
+		elseif data.type == "photo" then
+			task.spawn(photo, data.from)
+		end
+	end)
+end
+
+function PortMood.start()
+	listenMoments()
+	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	local grade = Lighting:FindFirstChild("Grade") :: ColorCorrectionEffect?
+	-- Ciel local : sans lune ni étoiles au port ; retiré dans l'hôtel
+	local sky = Lighting:FindFirstChildOfClass("Sky")
+	local ownSky: Sky? = nil
+
+	-- Nuit d'orage telle que posée par le serveur (World.setupLighting)
+	local night = {
+		lighting = snapshot(Lighting, { "ClockTime", "GeographicLatitude", "Brightness", "OutdoorAmbient", "ColorShift_Top", "EnvironmentDiffuseScale" }),
+		atmo = if atmo then snapshot(atmo, { "Offset", "Color", "Decay", "Glare", "Haze" }) else nil,
+		clouds = if clouds then snapshot(clouds, keysOf(Mood.Clouds)) else nil,
+		grade = if grade then snapshot(grade, keysOf(Mood.Grade)) else nil,
+		effects = {} :: { [string]: { [string]: any } },
+	}
+
+	local info = TweenInfo.new(Mood.Fade, Enum.EasingStyle.Sine)
+	local current: boolean? = nil
+	local function apply()
+		local port = PortMood.atPort()
+		if port == current then
+			return
+		end
+		current = port
+		local L = Mood.Lighting
+		for _, k in LIGHT_SNAP do
+			(Lighting :: any)[k] = if port then (L :: any)[k] else night.lighting[k]
+		end
+		local goal = {}
+		for _, k in LIGHT_TWEEN do
+			goal[k] = if port then (L :: any)[k] else night.lighting[k]
+		end
+		TweenService:Create(Lighting, info, goal):Play()
+		if atmo then
+			local a = {}
+			for _, k in { "Offset", "Color", "Decay", "Glare", "Haze" } do
+				a[k] = if port then (Mood.Atmosphere :: any)[k] else (night.atmo :: any)[k]
+			end
+			TweenService:Create(atmo, info, a):Play()
+		end
+		if clouds then
+			TweenService:Create(clouds, info, if port then Mood.Clouds else night.clouds :: any):Play()
+		end
+		if grade then
+			TweenService:Create(grade, info, if port then Mood.Grade else night.grade :: any):Play()
+		end
+		for name, goal in Mood.Effects do
+			local e = Lighting:FindFirstChild(name)
+			if e then
+				night.effects[name] = night.effects[name] or snapshot(e, keysOf(goal))
+				TweenService:Create(e, info, if port then goal else night.effects[name] :: any):Play()
+			end
+		end
+		if port then
+			if not sky and not ownSky then
+				local s = Instance.new("Sky")
+				s.Name = "PortSky"
+				for k, v in Mood.Sky do
+					(s :: any)[k] = v
+				end
+				s.Parent = Lighting
+				ownSky = s
+			end
+		elseif ownSky then
+			ownSky:Destroy()
+			ownSky = nil
+		end
+	end
+	player:GetAttributeChangedSignal("Status"):Connect(apply)
+	apply()
+
+	-- Sons du port : en boucle, mixés selon qu'on y est ou non
+	local loops = {}
+	for key, level in Mood.Loops do
+		local loop = Audio.loop(key)
+		if loop then
+			table.insert(loops, { loop = loop, level = 0, target = level })
+		end
+	end
+	task.spawn(function()
+		local lobby = workspace:WaitForChild("Lobby", 30)
+		local boat = lobby and lobby:FindFirstChild("RecupBoat", true)
+		local deck = boat and boat:FindFirstChild("Deck")
+		if deck and deck:IsA("BasePart") then
+			Audio.loopOn("RopeCreak", deck)
+		end
+	end)
+
+	-- Fenêtres de l'hôtel (place de test : le vrai hôtel) qui grésillent, vues du quai.
+	-- Dans le lieu du port, la façade (HotelFacade) a déjà les siennes.
+	local windows: { BasePart } = {}
+	task.spawn(function()
+		local hotel = workspace:WaitForChild("Hotel", 20)
+		if not hotel then
+			return
+		end
+		-- Avec le streaming, les fenêtres arrivent au fil de l'eau : chacune est tirée au sort
+		-- d'après sa position (même choix pour tous les joueurs, quel que soit l'ordre d'arrivée)
+		local function consider(d: Instance)
+			if not d:IsA("BasePart") or d.Name ~= "Window" or d.Position.Z > 1 or d.Position.Z < -2 then
+				return
+			end
+			local w = d :: BasePart
+			local rng = Random.new(math.floor(w.Position.X) * 977 + math.floor(w.Position.Y) * 131)
+			if rng:NextNumber() > Mood.HotelWindowShare then
+				return
+			end
+			local glow = Instance.new("Part")
+			glow.Name = "PortWindowGlow"
+			glow.Anchored = true
+			glow.CanCollide = false
+			glow.CanQuery = false
+			glow.CanTouch = false
+			glow.CastShadow = false
+			glow.Size = Vector3.new(w.Size.X * 0.8, w.Size.Y * 0.8, 0.05)
+			glow.CFrame = w.CFrame * CFrame.new(0, 0, -0.2)
+			glow.Material = Enum.Material.Neon
+			glow.Color = Mood.WindowColor:Lerp(Color3.fromRGB(255, 90, 70), rng:NextNumber(0, 0.4))
+			glow:SetAttribute("FarFlicker", true)
+			glow.Parent = workspace
+			glow:AddTag("Flicker")
+			table.insert(windows, glow)
+		end
+		for _, d in hotel:GetDescendants() do
+			consider(d)
+		end
+		hotel.DescendantAdded:Connect(consider)
+	end)
+
+	-- Phare et ampoules
+	local beacons: { [BasePart]: CFrame } = {}
+	local function addBeacon(inst: Instance)
+		if inst:IsA("BasePart") then
+			beacons[inst] = inst.CFrame
+		end
+	end
+	for _, b in CollectionService:GetTagged("Beacon") do
+		addBeacon(b)
+	end
+	CollectionService:GetInstanceAddedSignal("Beacon"):Connect(addBeacon)
+
+	local blinkAcc, phase = 0, 0
+	RunService.RenderStepped:Connect(function(dt)
+		local port = PortMood.atPort()
+		local k = math.min(1, dt * 1.2)
+		for _, l in loops do
+			local want = if port then l.target else 0
+			l.level += (want - l.level) * k
+			l.loop.setVolume(l.level)
+		end
+		for _, w in windows do
+			w.Transparency = if port then 0 else 1
+		end
+		if not port then
+			return
+		end
+		local t = os.clock()
+		for part, base in beacons do
+			if part.Parent then
+				part.CFrame = base * CFrame.Angles(0, t * Mood.BeaconTurnSpeed, 0)
+			else
+				beacons[part] = nil
+			end
+		end
+		blinkAcc += dt
+		if blinkAcc >= Mood.MarqueeBlink then
+			blinkAcc = 0
+			phase = 1 - phase
+			for _, b in CollectionService:GetTagged("Marquee") do
+				if b:IsA("BasePart") then
+					b.Transparency = if b:GetAttribute("Phase") == phase then 0 else 0.55
+				end
+			end
+		end
+	end)
+end
+
+return PortMood

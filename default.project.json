@@ -24,6 +24,7 @@
         "$path": "src/server",
         "Lobby": { "$path": "src/lobby/Lobby.luau" },
         "Port": { "$path": "src/lobby/Port.luau" },
+        "PortLife": { "$path": "src/lobby/PortLife.luau" },
         "Shuttles": { "$path": "src/lobby/Shuttles.luau" },
         "Displays": { "$path": "src/lobby/Displays.luau" },
         "HotelFacade": { "$path": "src/lobby/HotelFacade.luau" }
