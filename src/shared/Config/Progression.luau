@@ -14,9 +14,40 @@ Progression.Xp = {
 	Extracted = 40, -- sorti vivant avec le sac
 }
 
+-- Courbe : les premiers niveaux tombent en 1 ou 2 parties (une partie rapporte environ
+-- 80 XP en cas de mort rapide, 150 à 250 XP avec une sortie), puis ralentissent.
+-- Besoin pour passer de L à L + 1 : First + Step·(L − 1) + Growth·(L − 1)², arrondi à 10,
+-- plafonné à Cap. Niveaux 1 à 9 : 90, 150, 220, 310, 420, 540, 680, 830, 1000.
+Progression.Curve = { First = 90, Step = 50, Growth = 8, Cap = 2500 }
+
+-- Titres de récupérateur : le titre vaut à partir de son niveau.
+Progression.Titles = {
+	{ level = 1, name = "Terrien" },
+	{ level = 2, name = "Mousse" },
+	{ level = 6, name = "Matelot" },
+	{ level = 10, name = "Quartier-maître" },
+	{ level = 15, name = "Maître d'équipage" },
+	{ level = 20, name = "Lieutenant" },
+	{ level = 25, name = "Second" },
+	{ level = 30, name = "Capitaine" },
+}
+
+function Progression.title(level: number): string
+	local name = Progression.Titles[1].name
+	for _, t in Progression.Titles do
+		if level >= t.level then
+			name = t.name
+		end
+	end
+	return name
+end
+
 -- XP pour passer du niveau L au niveau L + 1
 function Progression.need(level: number): number
-	return 100 + 40 * (level - 1)
+	local c = Progression.Curve
+	local k = level - 1
+	local raw = c.First + c.Step * k + c.Growth * k * k
+	return math.min(c.Cap, math.floor(raw / 10 + 0.5) * 10)
 end
 
 -- Niveau atteint avec xp au total, XP dans le niveau en cours, XP pour le suivant.

@@ -21,6 +21,7 @@ local Floors = require(Config:WaitForChild("Floors"))
 local Items = require(Config:WaitForChild("Items"))
 local Tuning = require(Config:WaitForChild("Tuning"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
+local Progression = require(Config:WaitForChild("Progression"))
 local Places = require(Config:WaitForChild("Places"))
 local Net = require(Shared:WaitForChild("Net"))
 
@@ -185,8 +186,27 @@ function Hud.start()
 	local info = new("Frame", { Position = UDim2.fromOffset(18, 14), Size = UDim2.fromOffset(520, 60), BackgroundTransparency = 1 }, canvas)
 	local floorTitle = text(info, { Size = UDim2.fromOffset(520, 28), FontFace = HEAVY, TextSize = 26 })
 	local objectiveLine = text(info, { Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(620, 22), TextSize = 18, TextColor3 = ACCENT })
+	-- Niveau de récupérateur, au port : titre, niveau et barre d'expérience
+	local rankCard = new("Frame", { Position = UDim2.fromOffset(0, 62), Size = UDim2.fromOffset(430, 44), BackgroundColor3 = PANEL, BackgroundTransparency = 0.35, Visible = false }, info)
+	corner(rankCard, 10)
+	stroke(rankCard, LINE, 1, 0.4)
+	local rankTitle = text(rankCard, { Position = UDim2.fromOffset(14, 5), Size = UDim2.fromOffset(300, 18), FontFace = HEAVY, TextSize = 15, TextColor3 = ACCENT })
+	local rankXp = text(rankCard, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 6), Size = UDim2.fromOffset(140, 16), TextSize = 13, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Right })
+	local rankTrack = new("Frame", { Position = UDim2.fromOffset(14, 28), Size = UDim2.new(1, -28, 0, 8), BackgroundColor3 = Color3.fromRGB(40, 44, 56) }, rankCard)
+	corner(rankTrack, 4)
+	local rankFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(120, 220, 255) }, rankTrack)
+	corner(rankFill, 4)
+	local function refreshRank()
+		local level, into, need = Progression.level((player:GetAttribute("Xp") :: number?) or 0)
+		rankTitle.Text = `{upper(Progression.title(level))}  ·  NIVEAU {level}`
+		rankXp.Text = `{into} / {need} XP`
+		rankFill.Size = UDim2.fromScale(math.clamp(into / need, 0, 1), 1)
+	end
+	player:GetAttributeChangedSignal("Xp"):Connect(refreshRank)
+	refreshRank()
+
 	-- But du jeu, affiché au camp : trois étapes courtes
-	local goalCard = new("Frame", { Position = UDim2.fromOffset(0, 66), Size = UDim2.fromOffset(430, 104), BackgroundColor3 = PANEL, BackgroundTransparency = 0.35, Visible = false }, info)
+	local goalCard = new("Frame", { Position = UDim2.fromOffset(0, 114), Size = UDim2.fromOffset(430, 118), BackgroundColor3 = PANEL, BackgroundTransparency = 0.35, Visible = false }, info)
 	corner(goalCard, 10)
 	stroke(goalCard, LINE, 1, 0.4)
 	new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingTop = UDim.new(0, 10), PaddingRight = UDim.new(0, 12) }, goalCard)
@@ -663,7 +683,8 @@ function Hud.start()
 			table.insert(refreshers, refresh)
 		end
 		local function refreshAll()
-			wallet.Text = `Récupérateur niv. {player:GetAttribute("AccountLevel") or 1}   ·   Banque : {player:GetAttribute("Credits") or 0} cr   ·   Record : étage {player:GetAttribute("BestFloor") or 1}`
+			local lv = (player:GetAttribute("AccountLevel") :: number?) or 1
+			wallet.Text = `{Progression.title(lv)} · niv. {lv}   ·   Banque : {player:GetAttribute("Credits") or 0} cr   ·   Record : étage {player:GetAttribute("BestFloor") or 1}`
 			for _, r in refreshers do
 				r()
 			end
@@ -743,6 +764,56 @@ function Hud.start()
 		late = { "L'HÉLICO EST PARTI SANS TOI", DANGER },
 		caught = { "LE GROOM T'A EMPORTÉ", DANGER },
 	}
+	-- Moment « NIVEAU SUPÉRIEUR ! », par-dessus le bilan : se ferme seul ou au toucher.
+	local function levelUpMoment(parent: Instance, xp: any)
+		local unlocked = {}
+		for _, def in Upgrades.List do
+			for i, need in def.unlock or {} do
+				if need > xp.levelBefore and need <= xp.level then
+					table.insert(unlocked, if #def.costs > 1 then `{def.name} {i}` else def.name)
+				end
+			end
+		end
+		local newTitle = Progression.title(xp.level)
+		local titleChanged = newTitle ~= Progression.title(xp.levelBefore)
+		local m = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 50 }, parent)
+		TweenService:Create(m, TweenInfo.new(0.2), { BackgroundTransparency = 0.08 }):Play()
+		local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(640, 240), BackgroundTransparency = 1, ZIndex = 51 }, m)
+		local pop = new("UIScale", { Scale = 0.2 }, box)
+		local function line(y: number, h: number, size: number, color: Color3, str: string, font: Font?)
+			return text(box, { Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, h), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true, FontFace = font or BOLD, TextSize = size, TextColor3 = color, TextStrokeTransparency = 0.2, Text = str, ZIndex = 52 })
+		end
+		line(0, 66, 58, ACCENT, "NIVEAU SUPÉRIEUR !", HEAVY)
+		line(72, 36, 30, TEXT, `Niveau {xp.level}  ·  {newTitle}`, HEAVY)
+		local y = 118
+		if titleChanged then
+			line(y, 28, 22, GOOD, `Nouveau titre : {newTitle} !`)
+			y += 34
+		end
+		if #unlocked > 0 then
+			line(y, 50, 18, Color3.fromRGB(120, 220, 255), `Débloqué au Comptoir : {table.concat(unlocked, "  ·  ")}`)
+		end
+		TweenService:Create(pop, TweenInfo.new(0.5, Enum.EasingStyle.Back), { Scale = scale.Scale }):Play()
+		Audio.play("Coins", 1, 1.25)
+		task.delay(0.15, function()
+			Audio.play("Pickup", 1, 1.4)
+		end)
+		local closed = false
+		local function close()
+			if closed then
+				return
+			end
+			closed = true
+			TweenService:Create(pop, TweenInfo.new(0.2), { Scale = 0.01 }):Play()
+			TweenService:Create(m, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+			task.delay(0.3, function()
+				m:Destroy()
+			end)
+		end
+		m.Activated:Connect(close)
+		task.delay(4.5, close)
+	end
+
 	Net.get(Net.Names.Summary).OnClientEvent:Connect(function(s)
 		local o = overlay(30)
 		local xp = s.xp
@@ -787,7 +858,7 @@ function Hud.start()
 			local fill = new("Frame", { Size = UDim2.fromScale(math.clamp(before / xp.need, 0, 1), 1), BackgroundColor3 = Color3.fromRGB(120, 220, 255), ZIndex = 34 }, track)
 			corner(fill, 7)
 			xpFill = fill
-			xpLevel = text(blk, { Position = UDim2.fromOffset(0, 126), Size = UDim2.new(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Center, FontFace = BOLD, TextSize = 17, Text = `Récupérateur niv. {xp.levelBefore}`, ZIndex = 33 })
+			xpLevel = text(blk, { Position = UDim2.fromOffset(0, 126), Size = UDim2.new(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Center, FontFace = BOLD, TextSize = 17, Text = `{Progression.title(xp.levelBefore)} · niv. {xp.levelBefore}`, ZIndex = 33 })
 		end
 
 		local cont = button(p, "Continuer", Color3.fromRGB(55, 58, 70), {
@@ -833,20 +904,10 @@ function Hud.start()
 				end
 				TweenService:Create(xpFill, TweenInfo.new(0.8, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(math.clamp(xp.into / xp.need, 0, 1), 1) }):Play()
 				task.wait(0.8)
+				xpLevel.Text = `{Progression.title(xp.level)} · niv. {xp.level}   ·   {xp.into} / {xp.need} XP`
 				if xp.levelUp then
-					Audio.play("Coins", 1, 1.3)
-					local unlocked = false
-					for _, def in Upgrades.List do
-						for _, need in def.unlock or {} do
-							if need > xp.levelBefore and need <= xp.level then
-								unlocked = true
-							end
-						end
-					end
 					xpLevel.TextColor3 = ACCENT
-					xpLevel.Text = if unlocked then `NIVEAU {xp.level} !  Nouvelles améliorations au Comptoir` else `NIVEAU {xp.level} !`
-				else
-					xpLevel.Text = `Récupérateur niv. {xp.level}   ·   {xp.into} / {xp.need} XP`
+					levelUpMoment(o, xp)
 				end
 			end
 		end)
@@ -962,10 +1023,11 @@ function Hud.start()
 			objectiveLine.TextColor3 = ACCENT
 		else
 			floorTitle.Text = if inGamePlace then "BATEAU DE RÉCUP" else "PORT DE RÉCUP & FILS"
-			objectiveLine.Text = `Récupérateur niv. {player:GetAttribute("AccountLevel") or 1}   ·   Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
+			objectiveLine.Text = `Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
 			objectiveLine.TextColor3 = DIM
 		end
 		goalCard.Visible = not inRun and not inGamePlace
+		rankCard.Visible = not inRun
 
 		-- Minuteur ponctuel
 		local pillMessage: string? = nil
