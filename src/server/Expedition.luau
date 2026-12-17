@@ -37,6 +37,7 @@ local Objectives = require(script.Parent:WaitForChild("Objectives"))
 local Profile = require(script.Parent:WaitForChild("Profile"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Survival = require(script.Parent:WaitForChild("Survival"))
+local Telemetry = require(script.Parent:WaitForChild("Telemetry"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
 local Places = require(Config:WaitForChild("Places"))
 local Boats = require(script.Parent:WaitForChild("Boats"))
@@ -222,7 +223,11 @@ end
 
 local function sendSummary(player: Player, result: string, gained: number, lost: number, where: string?)
 	local s = states[player]
+	local runIndex = ((player:GetAttribute("Runs") :: number?) or 0) + 1
 	local xp = grantXp(player, result == "extracted")
+	if xp then -- une seule fois par partie
+		Telemetry.runEnded(player, runIndex, result, gained, if s then s.maxFloor else 1)
+	end
 	summaryRemote:FireClient(player, {
 		result = result,
 		where = where,
