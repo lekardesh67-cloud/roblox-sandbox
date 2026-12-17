@@ -22,6 +22,8 @@ Net.Names = {
 	LeaveBoat = "LeaveBoat", -- client -> serveur : descendre de la navette (retour sur le quai)
 	SetOption = "SetOption", -- client -> serveur : option du joueur (nom, valeur), sauvegardée au profil
 	Ping = "Ping", -- client -> serveur : signalement { kind, position } ; serveur -> clients : ping à afficher
+	CollAction = "CollAction", -- client -> serveur : action de collection { op, ... } (nettoyer, vendre, exposer...)
+	CollEvent = "CollEvent", -- serveur -> client : résultat d'un nettoyage, ouverture d'un écran { type, ... }
 }
 
 function Net.get(name: string): RemoteEvent

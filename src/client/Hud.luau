@@ -198,11 +198,13 @@ function Hud.start()
 	corner(rankFill, 4)
 	local function refreshRank()
 		local level, into, need = Progression.level((player:GetAttribute("Xp") :: number?) or 0)
-		rankTitle.Text = `{upper(Progression.title(level))}  ·  NIVEAU {level}`
+		local special = player:GetAttribute("SpecialTitle") :: string?
+		rankTitle.Text = `{upper(Progression.title(level))}  ·  NIVEAU {level}` .. (if special then `  ·  ★ {upper(special)}` else "")
 		rankXp.Text = `{into} / {need} XP`
 		rankFill.Size = UDim2.fromScale(math.clamp(into / need, 0, 1), 1)
 	end
 	player:GetAttributeChangedSignal("Xp"):Connect(refreshRank)
+	player:GetAttributeChangedSignal("SpecialTitle"):Connect(refreshRank)
 	refreshRank()
 
 	-- But du jeu, affiché au camp : trois étapes courtes
@@ -660,7 +662,7 @@ function Hud.start()
 				local lvl = (player:GetAttribute(`Upg_{def.id}`) :: number?) or 0
 				local maxLvl = #def.costs
 				title.Text = if def.comingSoon then def.name else `{def.name}  ·  niv. {lvl}/{maxLvl}`
-				desc.Text = if def.comingSoon or def.effect == 0 then def.description else `{def.description} (+{def.effect} {def.unit})`
+				desc.Text = if def.comingSoon or def.effect == 0 then def.description elseif def.steps then (if def.steps[lvl + 1] then `{def.description} (→ {def.steps[lvl + 1]} {def.unit})` else def.description) else `{def.description} (+{def.effect} {def.unit})`
 				local cost = def.costs[lvl + 1]
 				local credits = (player:GetAttribute("Credits") :: number?) or 0
 				if def.comingSoon then
@@ -817,6 +819,11 @@ function Hud.start()
 	Net.get(Net.Names.Summary).OnClientEvent:Connect(function(s)
 		local o = overlay(30)
 		local xp = s.xp
+		-- Le nettoyage au port attend que ce résumé soit fermé
+		player:SetAttribute("SummaryOpen", true)
+		o.Destroying:Connect(function()
+			player:SetAttribute("SummaryOpen", nil)
+		end)
 		local p = panel(o, 480, if xp then 470 else 330, 31)
 		local t = TITLES[s.result] or { "FIN", TEXT }
 		text(p, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 40), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 34, Text = t[1], TextColor3 = t[2], ZIndex = 32 })
@@ -828,7 +835,11 @@ function Hud.start()
 			table.insert(lines, "Le sac est resté dans l'hôtel… pas ton expérience")
 		end
 		table.insert(lines, `Étage atteint : {s.maxFloor}   ·   Record : {s.bestFloor}`)
-		table.insert(lines, `Banque : {s.credits} cr`)
+		if s.result == "extracted" and s.items then
+			table.insert(lines, if s.items > 0 then "Au port : nettoie la vase pour découvrir leur variante" else "Rien rapporté cette fois")
+		else
+			table.insert(lines, `Banque : {s.credits} cr`)
+		end
 		local labels = {}
 		for i, line in lines do
 			local l = text(p, { Position = UDim2.fromOffset(0, 138 + (i - 1) * 28), Size = UDim2.new(1, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = DIM, Text = line, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 32 })
@@ -871,19 +882,20 @@ function Hud.start()
 			o:Destroy()
 		end)
 		task.spawn(function()
-			local target = if s.result == "extracted" then s.gained else s.lost
+			local haul = s.result == "extracted" and s.items ~= nil
+			local target = if haul then s.items elseif s.result == "extracted" then s.gained else s.lost
 			local sign = if s.result == "extracted" then "+" else "−"
 			big.TextColor3 = if s.result == "extracted" then ACCENT else DANGER
-			local steps = if target > 0 then 24 else 0
+			local steps = if target > 0 then (if haul then target else 24) else 0
 			for k = 1, steps do
 				if not big.Parent then
 					return
 				end
-				big.Text = `{sign}{math.floor(target * k / steps)} cr`
-				task.wait(0.03)
+				big.Text = if haul then `🧽 {math.floor(target * k / steps)} trouvaille(s)` else `{sign}{math.floor(target * k / steps)} cr`
+				task.wait(if haul then 0.25 else 0.03)
 			end
 			if target <= 0 then
-				big.Text = if s.result == "extracted" then "0 cr" else "Sac vide"
+				big.Text = if s.result == "extracted" then (if haul then "Sac vide" else "0 cr") else "Sac vide"
 				big.TextColor3 = DIM
 			end
 			if s.result == "extracted" and target > 0 then
@@ -1063,7 +1075,7 @@ function Hud.start()
 			pillStroke.Color = if urgent then DANGER else LINE
 		end
 		hint.Visible = not inRun and not inGamePlace and not boat and not player:GetAttribute("Party")
-		hint.Text = "Navettes à quai : direction l'hôtel   ·   Comptoir : boutique   ·   Galerie : ton présentoir"
+		hint.Text = "Navettes à quai : direction l'hôtel   ·   Comptoir : boutique   ·   Marché : ton stand   ·   Bac : nettoyage"
 
 		-- Jauge d'eau
 		gauge.Visible = inRun

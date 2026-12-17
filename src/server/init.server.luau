@@ -23,6 +23,8 @@ end
 -- qui réunit le port et l'hôtel. Le port seul a son propre point d'entrée (src/lobby).
 local role = Places.role()
 Profile.start()
+-- Collection : revenu du stand partout ; nettoyage, vente et stand seulement au port
+require(script:WaitForChild("Collection")).init({ actions = role ~= "game" })
 Gear.init()
 World.setup()
 Travel.init(function(player, reason)
@@ -66,6 +68,8 @@ if RunService:IsStudio() then
 			Expedition.debugWakeMonster()
 		elseif command == "monsterTo" then
 			Expedition.debugMonsterTo(args[2])
+		elseif command == "coll" then
+			require(script:WaitForChild("Collection")).debugAdd(player, args[2] or {}, args[3], args[4])
 		elseif command == "noise" then
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root then

@@ -17,6 +17,7 @@
       "Server": {
         "$path": "src/lobby",
         "Boats": { "$path": "src/server/Boats.luau" },
+        "Collection": { "$path": "src/server/Collection.luau" },
         "Gear": { "$path": "src/server/Gear.luau" },
         "Geo": { "$path": "src/server/Geo.luau" },
         "Hub": { "$path": "src/server/Hub.luau" },

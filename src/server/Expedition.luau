@@ -38,6 +38,7 @@ local Profile = require(script.Parent:WaitForChild("Profile"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Survival = require(script.Parent:WaitForChild("Survival"))
 local Telemetry = require(script.Parent:WaitForChild("Telemetry"))
+local Collection = require(script.Parent:WaitForChild("Collection"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
 local Places = require(Config:WaitForChild("Places"))
 local Boats = require(script.Parent:WaitForChild("Boats"))
@@ -216,12 +217,13 @@ local function grantXp(player: Player, extracted: boolean): { [string]: any }?
 		extracted = extracted,
 	})
 	local before, after = Profile.addRun(player, run.total, not extracted)
+	Collection.setLastXp(player, run.total)
 	task.spawn(Profile.save, player)
 	local level, into, need = Progression.level((player:GetAttribute("Xp") :: number?) or 0)
 	return { total = run.total, lines = run.lines, levelBefore = before, level = level, into = into, need = need, levelUp = after > before }
 end
 
-local function sendSummary(player: Player, result: string, gained: number, lost: number, where: string?)
+local function sendSummary(player: Player, result: string, gained: number, lost: number, where: string?, items: number?)
 	local s = states[player]
 	local runIndex = ((player:GetAttribute("Runs") :: number?) or 0) + 1
 	local xp = grantXp(player, result == "extracted")
@@ -237,6 +239,7 @@ local function sendSummary(player: Player, result: string, gained: number, lost:
 		bestFloor = player:GetAttribute("BestFloor") or 1,
 		maxFloor = if s then s.maxFloor else 1,
 		xp = xp,
+		items = items,
 	})
 end
 
@@ -246,19 +249,20 @@ function Expedition.extract(player: Player, where: string)
 		return
 	end
 	local value = bagValue(s)
+	local haul = s.bag
 	s.status = "extracted"
 	s.bag = {}
 	pendingReplace[player] = nil
 	Survival.finish(player)
-	player:SetAttribute("Credits", (player:GetAttribute("Credits") or 0) + value)
-	Profile.markDirty(player)
-	task.spawn(Profile.save, player)
+	-- Le sac part au port, couvert de vase : nettoyage, puis vendre ou garder (Collection).
+	-- Variantes tirées et profil sauvegardé tout de suite.
+	Collection.addMuddy(player, haul)
 	setWalkSpeed(player, Tuning.Water.NormalWalkSpeed)
 	syncPlayer(player)
 	teleport(player, boatPosition())
-	sendSummary(player, "extracted", value, 0, where)
-	say(player, "Le bateau de Récup t'attend : retour au port à la fin de la partie.", "info")
-	say(nil, `{player.DisplayName} s'est extrait ({where}) avec {value} cr`, "good")
+	sendSummary(player, "extracted", value, 0, where, #haul)
+	say(player, "Le bateau de Récup t'attend : tes trouvailles seront nettoyées au port.", "info")
+	say(nil, `{player.DisplayName} s'est extrait ({where}) avec {#haul} trouvaille(s)`, "good")
 end
 
 local function fail(player: Player, reason: Status)
@@ -408,7 +412,7 @@ local function activate(player: Player, slot: number)
 	end
 	s.status = "active"
 	s.bag = {}
-	s.capacity = Tuning.Bag.BaseCapacity + Profile.level(player, "bag") * (Upgrades.get("bag") :: any).effect
+	s.capacity = Tuning.Bag.BaseCapacity + Profile.level(player, "bag") * (Upgrades.get("bag") :: any).effect + Collection.bagBonus(player)
 	s.oxygenMax = Tuning.Oxygen.Base + Profile.level(player, "oxygen") * (Upgrades.get("oxygen") :: any).effect
 	s.waterSpeed = Tuning.Water.SlowWalkSpeed + Profile.level(player, "fins") * (Upgrades.get("fins") :: any).effect
 	s.oxygen = s.oxygenMax
@@ -844,6 +848,7 @@ local function onPlayerRemoving(player: Player)
 	connected[player] = nil
 	local s = states[player]
 	if s and s.status == "active" then
+		grantXp(player, false) -- la progression n'est jamais perdue, même en quittant
 		s.status = "left" -- butin non sécurisé perdu, sans effet sur les autres
 	elseif s then
 		states[player] = nil

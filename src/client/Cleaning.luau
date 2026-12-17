@@ -1,0 +1,444 @@
+--!strict
+-- Nettoyage au port, le moment de récompense. Les trouvailles arrivent couvertes de vase :
+-- on voit leur rareté, pas leur variante. On les frotte une par une (3 touches), un court
+-- suspense, puis la variante apparaît (effet fort pour le doré et l'arc-en-ciel),
+-- « NOUVEAU ! » pour une première trouvaille. Pour chacune : Vendre, Exposer ou Réserve.
+-- À la fin : les crédits qui défilent et l'expérience gagnée pendant la partie.
+-- S'ouvre seul au retour au port, ou depuis le bac de nettoyage et le bouton du HUD.
+
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = Shared:WaitForChild("Config")
+local Items = require(Config:WaitForChild("Items"))
+local Collection = require(Config:WaitForChild("Collection"))
+local Places = require(Config:WaitForChild("Places"))
+local Net = require(Shared:WaitForChild("Net"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+
+local Cleaning = {}
+
+local player = Players.LocalPlayer
+local action = Net.get(Net.Names.CollAction)
+local results: { [string]: any } = {}
+local decided: { [string]: boolean } = {}
+local isOpen = false
+local openScreen: ((() -> ())?) -> () = function() end
+
+local function coll(): any
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("CollJson") or "{}")
+	return if ok and type(data) == "table" then data else {}
+end
+
+function Cleaning.isOpen(): boolean
+	return isOpen
+end
+
+-- Rayons qui tournent derrière l'objet (doré, arc-en-ciel)
+local function rays(parent: Instance, colors: { Color3 }): Frame
+	local holder = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 520), BackgroundTransparency = 1, ZIndex = 55 }, parent)
+	for k = 0, 11 do
+		Ui.new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(26, 520),
+			Rotation = k * 15,
+			BackgroundColor3 = colors[k % #colors + 1],
+			BackgroundTransparency = 0.55,
+			BorderSizePixel = 0,
+			ZIndex = 55,
+		}, holder)
+	end
+	local conn: RBXScriptConnection
+	conn = RunService.RenderStepped:Connect(function(dt)
+		if not holder.Parent then
+			conn:Disconnect()
+			return
+		end
+		holder.Rotation += dt * 30
+	end)
+	return holder
+end
+
+local RAINBOW = { Color3.fromRGB(255, 80, 80), Color3.fromRGB(255, 190, 60), Color3.fromRGB(250, 250, 90), Color3.fromRGB(90, 230, 120), Color3.fromRGB(80, 180, 255), Color3.fromRGB(170, 100, 255) }
+
+local function build(onClosed: (() -> ())?)
+	local c = coll()
+	local queue = {}
+	for _, e in c.pending or {} do
+		table.insert(queue, e)
+	end
+	if #queue == 0 or isOpen then
+		return
+	end
+	isOpen = true
+	Ui.waitTemplates(10)
+	local gui, canvas, scale = Ui.screen("Cleaning", 30)
+	local o = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, ZIndex = 50 }, gui)
+	TweenService:Create(o, TweenInfo.new(0.3), { BackgroundTransparency = 0.25 }):Play()
+	canvas.Parent = o
+	canvas.ZIndex = 51
+	local panel = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(560, 640), BackgroundColor3 = Ui.PANEL, BackgroundTransparency = 0.05, ZIndex = 52 }, canvas)
+	Ui.corner(panel, 16)
+	Ui.stroke(panel, Ui.LINE, 1, 0.1)
+	local header = Ui.text(panel, { Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 30), FontFace = Ui.HEAVY, TextSize = 26, TextColor3 = Ui.ACCENT, Text = "", ZIndex = 53 })
+	local sub = Ui.text(panel, { Position = UDim2.fromOffset(0, 48), Size = UDim2.new(1, 0, 0, 20), TextSize = 15, TextColor3 = Ui.DIM, Text = "Frotte la vase pour découvrir ta trouvaille", ZIndex = 53 })
+	local body = Ui.new("Frame", { Position = UDim2.fromOffset(0, 76), Size = UDim2.new(1, 0, 1, -76), BackgroundTransparency = 1, ZIndex = 53 }, panel)
+	local soldTotal = 0
+	local total = #queue
+
+	local function clear()
+		for _, ch in body:GetChildren() do
+			ch:Destroy()
+		end
+	end
+
+	local function close()
+		isOpen = false
+		TweenService:Create(o, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+		gui:Destroy()
+		if onClosed then
+			onClosed()
+		end
+	end
+
+	local function recap()
+		clear()
+		header.Text = "NETTOYAGE TERMINÉ"
+		sub.Text = "Tes trouvailles sont propres"
+		local big = Ui.text(body, { Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 70), FontFace = Ui.HEAVY, TextSize = 60, TextColor3 = Ui.ACCENT, Text = "+0 cr", ZIndex = 54 })
+		local soldLabel = Ui.text(body, { Position = UDim2.fromOffset(0, 134), Size = UDim2.new(1, 0, 0, 22), TextSize = 17, TextColor3 = Ui.DIM, Text = "gagnés en vendant", ZIndex = 54 })
+		local xp = (player:GetAttribute("LastRunXp") :: number?) or 0
+		local xpLine = Ui.text(body, { Position = UDim2.fromOffset(0, 190), Size = UDim2.new(1, 0, 0, 34), FontFace = Ui.HEAVY, TextSize = 28, TextColor3 = Color3.fromRGB(120, 220, 255), Text = "", ZIndex = 54 })
+		local bank = Ui.text(body, { Position = UDim2.fromOffset(0, 240), Size = UDim2.new(1, 0, 0, 22), TextSize = 17, Text = "", ZIndex = 54 })
+		local done = Ui.button(body, "Super !", Color3.fromRGB(40, 150, 80), { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(220, 50), ZIndex = 54 })
+		done.Activated:Connect(close)
+		task.spawn(function()
+			for k = 1, 30 do
+				if not big.Parent then
+					return
+				end
+				big.Text = `+{Ui.fmt(soldTotal * k / 30)} cr`
+				task.wait(0.03)
+			end
+			if soldTotal > 0 then
+				Audio.play("Coins")
+			else
+				big.Text = "Tout est gardé !"
+				soldLabel.Text = "Tes trouvailles sont au stand et en réserve"
+				big.TextSize = 40
+			end
+			task.wait(0.3)
+			if xp > 0 then
+				xpLine.Text = `+{xp} XP gagnés pendant la partie`
+				Audio.play("Pickup", 0.8, 1.3)
+			end
+			bank.Text = `Banque : {Ui.fmt((player:GetAttribute("Credits") :: number?) or 0)} cr`
+		end)
+	end
+
+	local showItem: (number) -> ()
+
+	-- Choix après la révélation : Vendre, Exposer ou Réserve
+	local function choices(index: number, e: any, value: number, duplicate: boolean)
+		local row = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.new(1, -40, 0, 64), BackgroundTransparency = 1, ZIndex = 54 }, body)
+		local function next()
+			if index < #queue then
+				showItem(index + 1)
+			else
+				recap()
+			end
+		end
+		if duplicate then
+			soldTotal += value
+			Ui.button(row, "Suivant", Ui.GREY, { Size = UDim2.fromScale(1, 1), ZIndex = 55 }).Activated:Connect(next)
+			return
+		end
+		Ui.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 10) }, row)
+		local data = coll()
+		local slots = (player:GetAttribute("StandSlots") :: number?) or Collection.StandBase
+		local free = slots - #(data.stand or {})
+		local reserveN = #(data.reserve or {})
+		local busy = false
+		local function pick(choice: string)
+			if busy then
+				return
+			end
+			busy = true
+			decided[e.u] = nil
+			action:FireServer({ op = "decide", u = e.u, choice = choice })
+			local t0 = os.clock()
+			while not decided[e.u] and os.clock() - t0 < 4 do
+				task.wait()
+			end
+			if not decided[e.u] then
+				busy = false -- refusé (stand ou réserve pleins) : le message du serveur s'affiche
+				return
+			end
+			if choice == "sell" then
+				soldTotal += value
+				Audio.play("Coins", 0.7)
+			end
+			next()
+		end
+		local sell = Ui.button(row, `Vendre\n+{Ui.fmt(value)} cr`, Color3.fromRGB(40, 150, 80), { Size = UDim2.fromOffset(156, 64), TextSize = 17, ZIndex = 55 })
+		sell.Activated:Connect(function()
+			pick("sell")
+		end)
+		local show = Ui.button(row, if free > 0 then `Exposer\n{free} place(s) au stand` else "Exposer\nstand plein", if free > 0 then Ui.BLUE else Ui.GREY, { Size = UDim2.fromOffset(156, 64), TextSize = 15, ZIndex = 55, AutoButtonColor = free > 0 })
+		show.Activated:Connect(function()
+			if free > 0 then
+				pick("stand")
+			end
+		end)
+		local full = reserveN >= Collection.ReserveSize
+		local keep = Ui.button(row, `Réserve\n{reserveN}/{Collection.ReserveSize}`, if full then Ui.GREY else Color3.fromRGB(110, 84, 50), { Size = UDim2.fromOffset(156, 64), TextSize = 16, ZIndex = 55, AutoButtonColor = not full })
+		keep.Activated:Connect(function()
+			if not full then
+				pick("reserve")
+			end
+		end)
+	end
+
+	local function reveal(index: number, e: any, card: Frame, view: Frame, info: TextLabel, res: any)
+		local def = Items.get(e.id)
+		local style = Ui.rarity(e.id)
+		local v = res.v or "normal"
+		local variant = Collection.variant(v)
+		-- Nouveau rendu de l'objet, propre et à sa variante
+		for _, ch in view:GetChildren() do
+			ch:Destroy()
+		end
+		if v == "gold" then
+			rays(card, { Color3.fromRGB(255, 210, 80), Color3.fromRGB(255, 240, 170) })
+		elseif v == "rainbow" then
+			rays(card, RAINBOW)
+		end
+		Ui.viewport(view, e.id, { variant = v, spin = true })
+		local pop = view:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", {}, view)
+		pop.Scale = 0.6
+		TweenService:Create(pop, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		local cardStroke = card:FindFirstChildOfClass("UIStroke")
+		if v == "gold" then
+			card.BackgroundColor3 = Color3.fromRGB(90, 70, 20)
+			if cardStroke then
+				cardStroke.Color = Color3.fromRGB(255, 214, 90)
+				cardStroke.Thickness = 5
+			end
+			Audio.play("Coins", 1, 1.2)
+			task.delay(0.2, function()
+				Audio.play("Coins", 1, 1.5)
+			end)
+		elseif v == "rainbow" then
+			card.BackgroundColor3 = Color3.fromRGB(50, 30, 70)
+			if cardStroke then
+				cardStroke.Thickness = 6
+				task.spawn(function()
+					while cardStroke.Parent do
+						cardStroke.Color = Color3.fromHSV((os.clock() * 0.6) % 1, 0.8, 1)
+						task.wait()
+					end
+				end)
+			end
+			Audio.play("Stinger", 0.6, 1.4)
+			for k = 0, 2 do
+				task.delay(k * 0.18, function()
+					Audio.play("Coins", 1, 1.2 + k * 0.2)
+				end)
+			end
+		else
+			Audio.play("Pickup", 1, 1.1)
+		end
+		local name = if def then def.name else e.id
+		local headline = if v == "gold" then `DORÉE !  ×{variant.value}` elseif v == "rainbow" then `ARC-EN-CIEL !  ×{variant.value}` else "PROPRE !"
+		local big = Ui.text(body, { Position = UDim2.fromOffset(0, 346), Size = UDim2.new(1, 0, 0, 40), FontFace = Ui.HEAVY, TextSize = if v == "normal" then 28 else 36, TextColor3 = if v == "gold" then Color3.fromRGB(255, 214, 90) elseif v == "rainbow" then Color3.fromRGB(255, 255, 255) else Ui.TEXT, Text = headline, ZIndex = 56 })
+		if v == "rainbow" then
+			task.spawn(function()
+				while big.Parent do
+					big.TextColor3 = Color3.fromHSV((os.clock() * 0.5) % 1, 0.6, 1)
+					task.wait()
+				end
+			end)
+		end
+		local bigScale = Ui.new("UIScale", { Scale = 0.3 }, big)
+		TweenService:Create(bigScale, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		info.Text = `{name}  ·  {style.label}` .. (if v ~= "normal" then `  ·  {variant.label}` else "")
+		local lines = {}
+		if res.duplicate then
+			table.insert(lines, `Doublon : déjà dans ta collection, vendu automatiquement +{Ui.fmt(res.value)} cr`)
+		end
+		if res.seriesDone then
+			for _, s in Items.Series do
+				if s.id == res.seriesDone then
+					local bonus = (Collection.SeriesBonus :: any)[s.id]
+					table.insert(lines, `SÉRIE COMPLÈTE : {s.name} !  {bonus and bonus.text or ""}`)
+				end
+			end
+		end
+		Ui.text(body, { Position = UDim2.fromOffset(20, 410), Size = UDim2.new(1, -40, 0, 64), TextWrapped = true, TextSize = 16, TextColor3 = Ui.GOOD, FontFace = Ui.BOLD, Text = table.concat(lines, "\n"), ZIndex = 56 })
+		if res.isNew or res.newVariant then
+			local badge = Ui.text(card, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -24, 0, 18), Size = UDim2.fromOffset(170, 40), Rotation = 12, BackgroundTransparency = 0, BackgroundColor3 = Ui.DANGER, FontFace = Ui.HEAVY, TextSize = if res.isNew then 24 else 16, Text = if res.isNew then "NOUVEAU !" else "NOUVELLE\nVARIANTE !", ZIndex = 60 })
+			Ui.corner(badge, 8)
+			local bs = Ui.new("UIScale", { Scale = 0 }, badge)
+			task.delay(0.35, function()
+				TweenService:Create(bs, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+				Audio.play("Pickup", 0.8, 1.6)
+			end)
+			Ui.text(body, { Position = UDim2.fromOffset(0, 388), Size = UDim2.new(1, 0, 0, 20), TextSize = 14, TextColor3 = Ui.ACCENT, Text = "Ajouté au catalogue, pour toujours", ZIndex = 56 })
+		end
+		choices(index, e, res.value, res.duplicate == true)
+	end
+
+	showItem = function(index: number)
+		clear()
+		local e = queue[index]
+		header.Text = `NETTOYAGE  ·  {index} / {total}`
+		sub.Text = "Frotte la vase pour découvrir ta trouvaille"
+		local style = Ui.rarity(e.id)
+		local card = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(300, 300), BackgroundColor3 = Ui.CARD, ZIndex = 54, ClipsDescendants = false }, body)
+		Ui.corner(card, 14)
+		Ui.stroke(card, style.color, 3, 0)
+		local rarityTag = Ui.text(card, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(150, 26), BackgroundTransparency = 0, BackgroundColor3 = style.color, FontFace = Ui.HEAVY, TextSize = 15, TextColor3 = Color3.fromRGB(20, 20, 24), TextStrokeTransparency = 1, Text = Ui.upper(style.label), ZIndex = 58 })
+		Ui.corner(rarityTag, 6)
+		local view = Ui.new("Frame", { Position = UDim2.fromOffset(20, 40), Size = UDim2.new(1, -40, 1, -60), BackgroundTransparency = 1, ZIndex = 57 }, card)
+		local info = Ui.text(body, { Position = UDim2.fromOffset(0, 316), Size = UDim2.new(1, 0, 0, 24), TextSize = 18, FontFace = Ui.BOLD, Text = "", ZIndex = 56 })
+		if e.c then
+			-- Déjà nettoyé (partie précédente interrompue) : directement au choix
+			local value = math.floor(e.b * Collection.variant(e.v or "normal").value + 0.5)
+			reveal(index, e, card, view, info, { v = e.v, value = value, isNew = false, newVariant = false, duplicate = false })
+			return
+		end
+		info.Text = `??? · {style.label} · couvert de vase`
+		local _, model = Ui.viewport(view, e.id, { mud = true, spin = true })
+		local scrub = Ui.button(body, "🧽  FROTTER", Color3.fromRGB(60, 140, 200), { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(280, 64), TextSize = 26, FontFace = Ui.HEAVY, ZIndex = 55 })
+		local progress = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 356), Size = UDim2.fromOffset(280, 12), BackgroundColor3 = Color3.fromRGB(40, 44, 56), ZIndex = 55 }, body)
+		Ui.corner(progress, 6)
+		local fill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(120, 210, 255), ZIndex = 56 }, progress)
+		Ui.corner(fill, 6)
+		local taps = 0
+		local NEED = 3
+		results[e.u] = nil
+		scrub.Activated:Connect(function()
+			if taps >= NEED then
+				return
+			end
+			taps += 1
+			if taps == 1 then
+				action:FireServer({ op = "clean", u = e.u })
+			end
+			TweenService:Create(fill, TweenInfo.new(0.2), { Size = UDim2.fromScale(taps / NEED, 1) }):Play()
+			Audio.play("Pickup", 0.5, 0.6 + taps * 0.15)
+			-- La vase part par paquets, la carte tremble
+			if model then
+				local muds = {}
+				for _, d in model:GetDescendants() do
+					if d.Name == "Mud" then
+						table.insert(muds, d)
+					end
+				end
+				for k = 1, math.ceil(#muds / (NEED - taps + 1)) do
+					if muds[k] then
+						muds[k]:Destroy()
+					end
+				end
+			end
+			card.Rotation = if taps % 2 == 0 then 3 else -3
+			TweenService:Create(card, TweenInfo.new(0.25, Enum.EasingStyle.Elastic), { Rotation = 0 }):Play()
+			for _ = 1, 6 do
+				local drop = Ui.new("Frame", { Position = UDim2.fromScale(math.random(), math.random() * 0.6 + 0.2), Size = UDim2.fromOffset(math.random(8, 18), math.random(8, 18)), BackgroundColor3 = Color3.fromRGB(96, 72, 46), ZIndex = 59 }, card)
+				Ui.corner(drop, 9)
+				TweenService:Create(drop, TweenInfo.new(0.6), { Position = drop.Position + UDim2.fromOffset(math.random(-60, 60), 120), BackgroundTransparency = 1 }):Play()
+				task.delay(0.6, function()
+					drop:Destroy()
+				end)
+			end
+			if taps < NEED then
+				return
+			end
+			scrub.Visible = false
+			progress.Visible = false
+			-- Suspense : la carte gonfle et blanchit, puis la variante apparaît
+			task.spawn(function()
+				local flash = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, ZIndex = 59 }, card)
+				Ui.corner(flash, 14)
+				local s = Ui.new("UIScale", {}, card)
+				TweenService:Create(s, TweenInfo.new(0.7, Enum.EasingStyle.Sine), { Scale = 1.08 }):Play()
+				TweenService:Create(flash, TweenInfo.new(0.7), { BackgroundTransparency = 0.1 }):Play()
+				sub.Text = "…"
+				task.wait(0.75)
+				local t0 = os.clock()
+				while not results[e.u] and os.clock() - t0 < 5 do
+					task.wait()
+				end
+				local res = results[e.u]
+				TweenService:Create(s, TweenInfo.new(0.25), { Scale = 1 }):Play()
+				TweenService:Create(flash, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+				sub.Text = ""
+				if not res then
+					sub.Text = "Le port ne répond pas : réessaie au bac de nettoyage."
+					return
+				end
+				reveal(index, e, card, view, info, res)
+			end)
+		end)
+	end
+
+	showItem(1)
+	local _ = scale
+end
+
+function Cleaning.open(onClosed: (() -> ())?)
+	openScreen(onClosed)
+end
+
+function Cleaning.start()
+	openScreen = build
+	Net.get(Net.Names.CollEvent).OnClientEvent:Connect(function(data)
+		if typeof(data) ~= "table" then
+			return
+		end
+		if data.type == "cleaned" then
+			results[data.u] = data
+		elseif data.type == "decided" then
+			decided[data.u] = true
+		elseif data.type == "open" and data.screen == "clean" then
+			build(nil)
+		end
+	end)
+	if Places.role() == "game" then
+		return
+	end
+	-- Ouverture automatique au retour au port (fin de partie, ou arrivée du lieu « partie »)
+	local function tryAuto()
+		task.delay(1.5, function()
+			if isOpen or player:GetAttribute("MenuLift") or player:GetAttribute("SummaryOpen") or player:GetAttribute("Status") == "active" then
+				return
+			end
+			if ((player:GetAttribute("PendingCount") :: number?) or 0) > 0 then
+				build(nil)
+			end
+		end)
+	end
+	player:GetAttributeChangedSignal("Status"):Connect(function()
+		if player:GetAttribute("Status") == "lobby" then
+			tryAuto()
+		end
+	end)
+	player:GetAttributeChangedSignal("MenuLift"):Connect(function()
+		if not player:GetAttribute("MenuLift") then
+			tryAuto()
+		end
+	end)
+	player:GetAttributeChangedSignal("SummaryOpen"):Connect(function()
+		if not player:GetAttribute("SummaryOpen") then
+			tryAuto()
+		end
+	end)
+end
+
+return Cleaning

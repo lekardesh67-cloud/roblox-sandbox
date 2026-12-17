@@ -80,6 +80,7 @@ function Lobby.init(opts: Options)
 		World.buildWater(waterY)
 		require(script.Parent:WaitForChild("HotelFacade")).build()
 		Profile.start()
+		require(script.Parent:WaitForChild("Collection")).init({ actions = true })
 		Gear.init()
 		Travel.init(function(player, reason)
 			warn("[Lobby] Téléportation échouée pour", player.Name, reason)
@@ -105,6 +106,18 @@ function Lobby.init(opts: Options)
 	bindPrompt("ShopCounter", { ActionText = "Ouvrir la boutique", ObjectText = "Comptoir de Récup", HoldDuration = 0, MaxActivationDistance = 10 }, function(player)
 		openShop:FireClient(player)
 	end)
+
+	-- Bac de nettoyage : rouvre l'écran de nettoyage des trouvailles
+	local collEvent = Net.get(Net.Names.CollEvent)
+	bindPrompt("CleaningStation", { ActionText = "Nettoyer mes trouvailles", ObjectText = "Bac de nettoyage", HoldDuration = 0, MaxActivationDistance = 10 }, function(player)
+		if ((player:GetAttribute("PendingCount") :: number?) or 0) > 0 then
+			collEvent:FireClient(player, { type = "open", screen = "clean" })
+		else
+			say(player, "Rien à nettoyer : rapporte des trouvailles de l'hôtel !", "info")
+		end
+	end)
+	-- Modèles des objets pour l'interface (nettoyage, catalogue), en arrière-plan
+	task.spawn(require(script.Parent:WaitForChild("ItemModels")).publishTemplates)
 
 	-- Toujours au port hors partie : le personnage peut apparaître avant que le quai
 	-- existe (point par défaut, au-dessus de l'hôtel) ; on le ramène sur la place.
