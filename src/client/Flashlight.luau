@@ -26,8 +26,28 @@ local current: CFrame? = nil
 local walkPhase = 0
 local rng = Random.new()
 
-local BEAM_BRIGHTNESS = 1.7
-local HOT_BRIGHTNESS = 1.25
+local ToolsConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Tools"))
+
+local BASE_BEAM_BRIGHTNESS = 1.7
+local BASE_HOT_BRIGHTNESS = 1.25
+local BEAM_BRIGHTNESS = BASE_BEAM_BRIGHTNESS
+local HOT_BRIGHTNESS = BASE_HOT_BRIGHTNESS
+local BEAM = { angle = 66, range = 48 } -- nuit lisible : faisceau un peu plus large et plus long
+local HOT = { angle = 22, range = 50 } -- sous le plafond Roblox (60) : la lampe améliorée a de la marge
+
+-- Lampe améliorée (Comptoir, outil « lamp ») : plus longue, plus large, un peu plus vive
+local function tune()
+	local L = ToolsConfig.Lamp
+	local up = ((player:GetAttribute("Upg_lamp") :: number?) or 0) > 0
+	beam.Angle = BEAM.angle + (if up then L.AngleAdd else 0)
+	beam.Range = math.min(60, BEAM.range * (if up then L.RangeMul else 1))
+	hotspot.Angle = HOT.angle + (if up then L.AngleAdd * 0.5 else 0)
+	hotspot.Range = math.min(60, HOT.range * (if up then L.RangeMul else 1))
+	BEAM_BRIGHTNESS = BASE_BEAM_BRIGHTNESS * (if up then L.BrightnessMul else 1)
+	HOT_BRIGHTNESS = BASE_HOT_BRIGHTNESS * (if up then L.BrightnessMul else 1)
+	beam.Brightness = BEAM_BRIGHTNESS
+	hotspot.Brightness = HOT_BRIGHTNESS
+end
 
 local changed = Instance.new("BindableEvent")
 Flashlight.Changed = changed.Event
@@ -104,6 +124,8 @@ function Flashlight.start()
 	fill.Shadows = false
 	fill.Enabled = false
 	fill.Parent = rig
+	tune()
+	player:GetAttributeChangedSignal("Upg_lamp"):Connect(tune)
 
 	Controls.action("Flashlight").Pressed:Connect(function()
 		if player:GetAttribute("Status") == "active" then

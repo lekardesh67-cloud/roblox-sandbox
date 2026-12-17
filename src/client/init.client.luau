@@ -18,6 +18,7 @@ local Waypoints = require(script:WaitForChild("Waypoints"))
 local Pings = require(script:WaitForChild("Pings"))
 local Cleaning = require(script:WaitForChild("Cleaning"))
 local Catalog = require(script:WaitForChild("Catalog"))
+local ToolsClient = require(script:WaitForChild("Tools"))
 
 local role = Places.role()
 
@@ -33,6 +34,7 @@ Waypoints.start()
 Pings.start()
 Cleaning.start()
 Catalog.start()
+ToolsClient.start()
 if role ~= "game" then
 	ShuttleHud.start()
 	-- En dernier : le menu masque les interfaces créées ci-dessus. Dans le lieu « partie »,

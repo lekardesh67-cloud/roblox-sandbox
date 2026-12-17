@@ -17,6 +17,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Controls = require(script.Parent:WaitForChild("Controls"))
+local ToolsClient = require(script.Parent:WaitForChild("Tools"))
 
 local SurvivalHud = {}
 
@@ -85,9 +86,11 @@ function SurvivalHud.start()
 	local scale = new("UIScale", {}, canvas)
 	local function rescale()
 		scale.Scale = math.clamp(workspace.CurrentCamera.ViewportSize.Y / 860, 0.6, 1.3)
-		canvas.Size = UDim2.fromScale(1 / scale.Scale, 1 / scale.Scale)
+		-- la barre d'objets native (outils d'expédition) occupe le bas : on lui laisse la place
+		canvas.Size = UDim2.new(1 / scale.Scale, 0, 1 / scale.Scale, -ToolsClient.inset() / scale.Scale)
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	ToolsClient.InsetChanged:Connect(rescale)
 	rescale()
 
 	---------------------------------------------------------------------------

@@ -27,6 +27,7 @@ local Net = require(Shared:WaitForChild("Net"))
 
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Controls = require(script.Parent:WaitForChild("Controls"))
+local ToolsClient = require(script.Parent:WaitForChild("Tools"))
 
 local player = Players.LocalPlayer
 local inGamePlace = Places.role() == "game" -- lieu « partie » : pas de port ni de boutique ici
@@ -174,10 +175,12 @@ function Hud.start()
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	rescale()
+	-- La barre d'objets native (outils d'expédition) occupe le bas : on lui laisse la place
 	local function resizeCanvas()
-		canvas.Size = UDim2.fromScale(1 / scale.Scale, 1 / scale.Scale)
+		canvas.Size = UDim2.new(1 / scale.Scale, 0, 1 / scale.Scale, -ToolsClient.inset() / scale.Scale)
 	end
 	scale:GetPropertyChangedSignal("Scale"):Connect(resizeCanvas)
+	ToolsClient.InsetChanged:Connect(resizeCanvas)
 	resizeCanvas()
 
 	---------------------------------------------------------------------------
@@ -400,7 +403,6 @@ function Hud.start()
 		corner(f, 9)
 		local st = stroke(f, LINE, 1.5, 0.25)
 		local pop = new("UIScale", {}, f)
-		text(f, { Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(14, 12), Text = tostring(index), TextSize = 11, TextColor3 = DIM, ZIndex = 3 })
 		local value = text(f, {
 			AnchorPoint = Vector2.new(1, 1),
 			Position = UDim2.new(1, -5, 1, -5),
@@ -661,7 +663,7 @@ function Hud.start()
 			local function refresh()
 				local lvl = (player:GetAttribute(`Upg_{def.id}`) :: number?) or 0
 				local maxLvl = #def.costs
-				title.Text = if def.comingSoon then def.name else `{def.name}  ·  niv. {lvl}/{maxLvl}`
+				title.Text = if def.comingSoon then def.name elseif def.tool then `{def.name}  ·  outil` else `{def.name}  ·  niv. {lvl}/{maxLvl}`
 				desc.Text = if def.comingSoon or def.effect == 0 then def.description elseif def.steps then (if def.steps[lvl + 1] then `{def.description} (→ {def.steps[lvl + 1]} {def.unit})` else def.description) else `{def.description} (+{def.effect} {def.unit})`
 				local cost = def.costs[lvl + 1]
 				local credits = (player:GetAttribute("Credits") :: number?) or 0
@@ -669,7 +671,7 @@ function Hud.start()
 					buy.Text = "Bientôt"
 					buy.BackgroundColor3 = Color3.fromRGB(55, 58, 70)
 				elseif not cost then
-					buy.Text = "MAX"
+					buy.Text = if def.tool then "ACQUIS" else "MAX"
 					buy.BackgroundColor3 = Color3.fromRGB(140, 110, 40)
 				elseif ((player:GetAttribute("AccountLevel") :: number?) or 1) < Upgrades.unlockLevel(def, lvl + 1) then
 					buy.Text = `Niv. {Upgrades.unlockLevel(def, lvl + 1)} requis`

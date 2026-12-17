@@ -99,7 +99,7 @@ Tuning.Noise = {
 	Pickup = 18,
 	Lure = 110,
 	-- Sons d'événement qui font aussi du bruit (clé Config.Sounds -> portée)
-	Sfx = { PlanksRip = 70, ShutterOpen = 60, FuseInsert = 30, RadioStatic = 90, Pickup = 0, DuckSqueak = 110 },
+	Sfx = { PlanksRip = 70, ShutterOpen = 60, FuseInsert = 30, RadioStatic = 90, Pickup = 0, DuckSqueak = 110, CrowbarPry = 55, LockBreak = 100 },
 }
 
 Tuning.Monster = {

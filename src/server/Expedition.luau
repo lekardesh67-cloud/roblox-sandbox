@@ -44,6 +44,9 @@ local Places = require(Config:WaitForChild("Places"))
 local Boats = require(script.Parent:WaitForChild("Boats"))
 local Travel = require(script.Parent:WaitForChild("Travel"))
 local World = require(script.Parent:WaitForChild("World"))
+local Vaults = require(script.Parent:WaitForChild("Vaults"))
+local ToolsServer = require(script.Parent:WaitForChild("Tools"))
+local ToolsConfig = require(Config:WaitForChild("Tools"))
 
 type Status = "lobby" | "active" | "extracted" | "dead" | "drowned" | "late" | "left" | "caught"
 type PState = {
@@ -395,6 +398,8 @@ local function resetWorld()
 	Monster.reset()
 	Doors.clear()
 	Objectives.clear()
+	Vaults.clear()
+	ToolsServer.clear()
 	setRoof("Idle")
 	water.Position = Vector3.new(water.Position.X, WATER_BASE - water.Size.Y / 2, water.Position.Z)
 	ReplicatedStorage:SetAttribute("WaterY", WATER_BASE)
@@ -462,7 +467,9 @@ function Expedition.start(participants: { Player }): boolean
 	-- Difficulté selon la taille du groupe : vitesse et ouïe du Groom, vitesse de l'eau
 	Difficulty.set(#list, list)
 	Objectives.setup() -- avant le butin : les objets d'objectif réservent leurs emplacements
-	Loot.populate(#list)
+	-- Pièces scellées et coffres (pied-de-biche) : après les objectifs, avant le butin
+	local sealed = Vaults.setup()
+	Loot.populate(#list, sealed, ToolsConfig.Sealed.ItemsInside, ToolsConfig.Sealed.Rolls, ToolsConfig.Sealed.RankBonus, ToolsConfig.Sealed.MaxRank)
 	Survival.populate(layout.floorCount)
 	Doors.shuffle(function(player)
 		say(nil, `{player.DisplayName} a forcé une porte condamnée`, "info")

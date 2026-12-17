@@ -113,7 +113,7 @@ function Doors.shuffle(onBroken: ((Player) -> ())?)
 	local plan = HotelBuilder.currentPlan()
 	local slotsByFloor: { [number]: { BasePart } } = {}
 	for _, slot in CollectionService:GetTagged("DoorSlot") do
-		if slot:GetAttribute("Lockable") then
+		if slot:GetAttribute("Lockable") and not slot:GetAttribute("Sealed") then
 			local f = slot:GetAttribute("Floor") :: number
 			slotsByFloor[f] = slotsByFloor[f] or {}
 			table.insert(slotsByFloor[f], slot :: BasePart)

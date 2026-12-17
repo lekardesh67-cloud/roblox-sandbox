@@ -7,6 +7,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
+local ToolsConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Tools"))
+
+local BEAM_ANGLE, BEAM_RANGE, BEAM_BRIGHTNESS = 50, 38, 1.6
 
 local Gear = {}
 
@@ -17,6 +20,15 @@ local function beamOf(char: Model): SpotLight?
 	return if head then head:FindFirstChild("FlashlightBeam") :: SpotLight? else nil
 end
 
+-- Lampe améliorée (Comptoir, outil « lamp ») : faisceau plus long et plus large
+local function tune(beam: SpotLight, player: Player)
+	local L = ToolsConfig.Lamp
+	local up = ((player:GetAttribute("Upg_lamp") :: number?) or 0) > 0
+	beam.Angle = BEAM_ANGLE + (if up then L.AngleAdd else 0)
+	beam.Range = math.min(60, BEAM_RANGE * (if up then L.RangeMul else 1))
+	beam.Brightness = BEAM_BRIGHTNESS * (if up then L.BrightnessMul else 1)
+end
+
 local function equip(char: Model)
 	local head = char:WaitForChild("Head", 10) :: BasePart?
 	if not head or head:FindFirstChild("FlashlightBeam") then
@@ -25,12 +37,13 @@ local function equip(char: Model)
 	local beam = Instance.new("SpotLight")
 	beam.Name = "FlashlightBeam"
 	beam.Face = Enum.NormalId.Front
-	beam.Angle = 50
-	beam.Range = 38
-	beam.Brightness = 1.6
 	beam.Color = Color3.fromRGB(255, 236, 205)
 	beam.Shadows = true
 	beam.Enabled = false
+	local player = Players:GetPlayerFromCharacter(char)
+	if player then
+		tune(beam, player)
+	end
 	beam.Parent = head
 end
 
@@ -57,6 +70,12 @@ function Gear.init()
 		Gear.setFlashlight(player, on)
 	end)
 	local function onPlayer(player: Player)
+		player:GetAttributeChangedSignal("Upg_lamp"):Connect(function()
+			local beam = player.Character and beamOf(player.Character)
+			if beam then
+				tune(beam, player)
+			end
+		end)
 		player.CharacterAdded:Connect(function(char)
 			equip(char)
 			player:SetAttribute("Flashlight", false)

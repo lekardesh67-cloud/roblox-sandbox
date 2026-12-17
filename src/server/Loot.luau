@@ -53,9 +53,12 @@ local function pickRarity(weights: { [string]: number }): string
 end
 
 local function makeItem(rarity: string, floor: number): LootItem
+	-- Aucun objet de cette rareté à cet étage (minFloor) : on descend d'un cran à la fois
 	local candidates = itemsFor(rarity, floor)
-	if #candidates == 0 then
-		candidates = itemsFor("Common", floor)
+	local r = rank(rarity)
+	while #candidates == 0 and r > 1 do
+		r -= 1
+		candidates = itemsFor(Items.Order[r], floor)
 	end
 	local def = candidates[rng:NextInteger(1, #candidates)]
 	return { id = def.id, name = def.name, rarity = def.rarity, value = rng:NextInteger(def.minValue, def.maxValue) }
@@ -156,6 +159,20 @@ function Loot.spawnAt(item: LootItem, position: Vector3): BasePart
 	return part
 end
 
+-- Meilleur de `rolls` tirages de rareté de l'étage, relevé de `bonus` crans (plafond maxRank).
+function Loot.rollBest(floor: number, rolls: number, bonus: number?, maxRank: number?): LootItem
+	local weights = (Floors[floor] or Floors[1]).rarityWeights
+	local best = pickRarity(weights)
+	for _ = 2, rolls do
+		local other = pickRarity(weights)
+		if rank(other) > rank(best) then
+			best = other
+		end
+	end
+	local r = math.min(rank(best) + (bonus or 0), maxRank or #Items.Order)
+	return makeItem(Items.Order[math.max(r, rank(best))] or best, floor)
+end
+
 function Loot.readItem(part: BasePart): LootItem
 	return {
 		id = part:GetAttribute("ItemId") :: string,
@@ -184,8 +201,11 @@ function Loot.clear()
 	end
 end
 
--- Remplit l'hôtel pour une expédition de `playerCount` joueurs.
-function Loot.populate(playerCount: number)
+-- Remplit l'hôtel pour une expédition de `playerCount` joueurs. Les pièces scellées
+-- (sealed : Room -> true, voir Vaults) sont exclues du tirage normal et reçoivent à la place
+-- `sealedItems` objets au meilleur de `sealedRolls` tirages.
+function Loot.populate(playerCount: number, sealed: { [string]: boolean }?, sealedItems: number?, sealedRolls: number?, sealedBonus: number?, sealedMaxRank: number?)
+	local sealedRooms = sealed or {}
 	Loot.clear()
 
 	-- Points libres regroupés par étage puis par chambre.
@@ -214,7 +234,7 @@ function Loot.populate(playerCount: number)
 	local function takeSpot(floor: number, freshRoom: boolean): BasePart?
 		for _, spot in spotsByFloor[floor] or {} do
 			local room = spot:GetAttribute("Room") :: string
-			if not usedSpots[spot] and not spot:GetAttribute("Reserved") and (not freshRoom or not usedRooms[room]) then
+			if not usedSpots[spot] and not spot:GetAttribute("Reserved") and not sealedRooms[room] and (not freshRoom or not usedRooms[room]) then
 				usedSpots[spot] = true
 				usedRooms[room] = true
 				return spot
@@ -284,6 +304,19 @@ function Loot.populate(playerCount: number)
 				end
 			end
 			Loot.spawnAt(makeItem(rarity, floor), spot.Position)
+		end
+	end
+
+	-- 3) Pièces scellées : le détour au pied-de-biche paie
+	for floor, list in spotsByFloor do
+		local perRoom: { [string]: number } = {}
+		for _, spot in list do
+			local room = spot:GetAttribute("Room") :: string
+			if sealedRooms[room] and not usedSpots[spot] and not spot:GetAttribute("Reserved") and (perRoom[room] or 0) < (sealedItems or 2) then
+				usedSpots[spot] = true
+				perRoom[room] = (perRoom[room] or 0) + 1
+				Loot.spawnAt(Loot.rollBest(floor, sealedRolls or 3, sealedBonus, sealedMaxRank), spot.Position)
+			end
 		end
 	end
 end

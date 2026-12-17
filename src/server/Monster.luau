@@ -122,7 +122,7 @@ end
 local function spotsOnFloor(floor: number): { BasePart }
 	local out = {}
 	for _, spot in CollectionService:GetTagged("LootSpawn") do
-		if spot:GetAttribute("Floor") == floor and spot:IsA("BasePart") then
+		if spot:GetAttribute("Floor") == floor and spot:IsA("BasePart") and not spot:GetAttribute("Sealed") then
 			table.insert(out, spot)
 		end
 	end

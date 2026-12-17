@@ -26,6 +26,7 @@ Profile.start()
 -- Collection : revenu du stand partout ; nettoyage, vente et stand seulement au port
 require(script:WaitForChild("Collection")).init({ actions = role ~= "game" })
 Gear.init()
+require(script:WaitForChild("Tools")).init()
 World.setup()
 Travel.init(function(player, reason)
 	warn("[Travel] Téléportation échouée pour", player.Name, reason)

@@ -65,6 +65,14 @@ local Sounds: { [string]: SoundDef } = {
 	Bandage = { id = rbx(9113259709), volume = 0.6, length = 0.9, pitch = { 1.2, 1.3 } },
 	AirCan = { id = rbx(9120610116), volume = 0.5, length = 1.2, pitch = { 1.6, 1.8 } },
 
+	-- Outils (partie 3)
+	GlowSnap = { id = rbx(9119057452), volume = 0.7, range = 30, pitch = { 1.3, 1.5 } },
+	DetectorBeep = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.35 },
+	CrowbarPry = { id = rbx(9120829478), volume = 0.9, range = 70, length = 2.6, pitch = { 0.7, 0.85 } },
+	LockBreak = { id = rbx(9116673915), volume = 1, range = 110, length = 2.2 },
+	ChestOpen = { id = rbx(9120829478), volume = 0.8, range = 40, length = 1.4, pitch = { 1.2, 1.35 } },
+	RopeSlide = { id = rbx(9116801448), volume = 0.7, range = 40, length = 1.8 },
+
 	-- Interface et butin
 	Pickup = { id = rbx(9113259709), volume = 0.6, length = 0.9 },
 	Coins = { id = rbx(5314631765), volume = 0.5 },

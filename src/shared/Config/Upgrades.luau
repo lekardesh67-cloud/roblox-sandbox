@@ -12,6 +12,7 @@ export type UpgradeDef = {
 	unlock: { number }?, -- niveau de récupérateur (compte) requis pour chaque niveau
 	steps: { number }?, -- valeur totale atteinte à chaque niveau, si elle n'est pas linéaire (affichage)
 	comingSoon: boolean?,
+	tool: boolean?, -- outil d'expédition (Config.Tools) : niveau unique, objet dans la barre
 }
 
 local Upgrades = {}
@@ -71,6 +72,57 @@ Upgrades.List = {
 		steps = { 6, 9, 12, 16, 20 },
 		costs = { 500, 1500, 4000, 10000, 25000 },
 		unlock = { 2, 4, 7, 10, 14 },
+	},
+	-- Outils d'expédition (partie 3) : un achat, débloqué par le niveau de récupérateur.
+	{
+		id = "glowsticks",
+		name = "Bâtons lumineux",
+		description = "Lance-les pour baliser un chemin, visibles par l'équipe.",
+		unit = "",
+		effect = 0,
+		costs = { 200 },
+		unlock = { 2 },
+		tool = true,
+	},
+	{
+		id = "detector",
+		name = "Détecteur",
+		description = "Bipe plus vite près des objets rares et des coffres.",
+		unit = "",
+		effect = 0,
+		costs = { 500 },
+		unlock = { 4 },
+		tool = true,
+	},
+	{
+		id = "crowbar",
+		name = "Pied-de-biche",
+		description = "Ouvre pièces scellées et coffres. Bruyant !",
+		unit = "",
+		effect = 0,
+		costs = { 1000 },
+		unlock = { 6 },
+		tool = true,
+	},
+	{
+		id = "lamp",
+		name = "Lampe améliorée",
+		description = "Faisceau plus long et plus large.",
+		unit = "",
+		effect = 0,
+		costs = { 1800 },
+		unlock = { 8 },
+		tool = true,
+	},
+	{
+		id = "rope",
+		name = "Corde",
+		description = "Descends par une trémie pour fuir plus vite.",
+		unit = "",
+		effect = 0,
+		costs = { 2800 },
+		unlock = { 10 },
+		tool = true,
 	},
 } :: { UpgradeDef }
 

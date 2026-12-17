@@ -303,6 +303,20 @@ function Modules.shaft(ctx: Ctx)
 			post(c[1] :: number, c[2] :: number)
 		end
 	end
+	-- Volume invisible du trou : on ne saute plus dans la trémie, on y descend à la corde
+	-- (outil de niveau 10, server/Tools). Le puits du rez-de-chaussée reste ouvert.
+	if ctx.floor >= 2 then
+		local hole = Geo.box(ctx.level, "ShaftHole", Vector3.new(hx0, y, hz0), Vector3.new(hx1, ctx.top, hz1), {
+			Transparency = 1,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+		})
+		if hole then
+			hole:SetAttribute("Floor", ctx.floor)
+			hole:AddTag("ShaftHole")
+		end
+	end
 	-- Rebord de dalle (tranche de béton dans le trou) et panneau côté passage
 	local edge = { Color = Color3.fromRGB(120, 116, 108), Material = Enum.Material.Concrete }
 	Geo.box(ctx.level, "ShaftLip", Vector3.new(hx0, y - 1.05, hz0), Vector3.new(hx1, y - 0.95, hz0 + 0.2), edge)

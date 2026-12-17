@@ -24,6 +24,7 @@ Net.Names = {
 	Ping = "Ping", -- client -> serveur : signalement { kind, position } ; serveur -> clients : ping à afficher
 	CollAction = "CollAction", -- client -> serveur : action de collection { op, ... } (nettoyer, vendre, exposer...)
 	CollEvent = "CollEvent", -- serveur -> client : résultat d'un nettoyage, ouverture d'un écran { type, ... }
+	UseTool = "UseTool", -- client -> serveur : outil d'expédition utilisé (id, direction du regard)
 }
 
 function Net.get(name: string): RemoteEvent
