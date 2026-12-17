@@ -3,7 +3,6 @@
 -- jauge de bruit et blessures (à gauche), alertes du monstre (centre).
 -- Même palette et même échelle que Hud.luau.
 
-local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -37,7 +36,7 @@ local BOLD = Font.new(FAMILY, Enum.FontWeight.Bold)
 local HEAVY = Font.new(FAMILY, Enum.FontWeight.Heavy)
 
 local SLOT, GAP = 64, 8 -- mêmes cases que le sac
-local BELT = 54
+local BELT = 62
 
 local KEYS = {
 	lure_duck = { key = "G", pad = "◀" },
@@ -80,38 +79,6 @@ local function label(parent: Instance, props: { [string]: any }): TextLabel
 	return t
 end
 
-local function viewport(parent: Instance, id: string)
-	local vp = new("ViewportFrame", {
-		Size = UDim2.new(1, -10, 1, -10),
-		Position = UDim2.fromOffset(5, 5),
-		BackgroundTransparency = 1,
-		Ambient = Color3.fromRGB(175, 175, 185),
-		LightColor = Color3.fromRGB(255, 245, 230),
-		LightDirection = Vector3.new(-0.6, -1, -0.8),
-	}, parent)
-	-- Remplissage différé : un MeshPart cloné avant la fin de son téléchargement
-	-- reste invisible dans un ViewportFrame, d'où le préchargement.
-	task.spawn(function()
-		local templates = ReplicatedStorage:WaitForChild("ItemTemplates", 10)
-		local template = templates and templates:WaitForChild(id, 10)
-		if not (template and template:IsA("Model")) then
-			return
-		end
-		pcall(function()
-			ContentProvider:PreloadAsync({ template })
-		end)
-		local m = template:Clone()
-		m:PivotTo(CFrame.Angles(0, math.rad(-30), 0))
-		m.Parent = vp
-		local cf, size = m:GetBoundingBox()
-		local cam = new("Camera", { FieldOfView = 30 }, vp)
-		local dist = math.max(size.X, size.Y, size.Z) * 2.3
-		cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0.35, -1).Unit * dist, cf.Position)
-		vp.CurrentCamera = cam
-	end)
-	return vp
-end
-
 function SurvivalHud.start()
 	local gui = new("ScreenGui", { Name = "SurvivalHud", ResetOnSpawn = false, DisplayOrder = 1 }, player:WaitForChild("PlayerGui"))
 	local canvas = new("Frame", { Name = "Canvas", BackgroundTransparency = 1 }, gui)
@@ -148,7 +115,7 @@ function SurvivalHud.start()
 		Visible = false,
 	}, canvas)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Bottom }, belt)
-	type BeltSlot = { frame: TextButton, count: TextLabel, key: TextLabel, stroke: UIStroke, vp: ViewportFrame, pop: UIScale, last: number }
+	type BeltSlot = { frame: TextButton, count: TextLabel, key: TextLabel, stroke: UIStroke, icon: TextLabel, pop: UIScale, last: number }
 	local beltSlots: { [string]: BeltSlot } = {}
 	for i, def in Consumables.List do
 		local size = if def.action then BELT else BELT - 12
@@ -163,13 +130,13 @@ function SurvivalHud.start()
 		corner(f, 10)
 		local st = stroke(f, def.color, 1.5, 0.35)
 		local pop = new("UIScale", {}, f)
-		local vp = viewport(f, def.id)
+		local icon = label(f, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromScale(1, 1), Text = def.icon, TextSize = math.floor(size * 0.8), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 1, ZIndex = 2 })
 		local count = label(f, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -5, 1, -2), Size = UDim2.fromOffset(30, 16), TextXAlignment = Enum.TextXAlignment.Right, FontFace = HEAVY, TextSize = 15, ZIndex = 3 })
 		local key = label(f, { Position = UDim2.fromOffset(5, 3), Size = UDim2.fromOffset(40, 13), FontFace = BOLD, TextSize = 11, TextColor3 = DIM, ZIndex = 3 })
 		if def.action then
 			Controls.bindButton(def.action, f)
 		end
-		beltSlots[def.id] = { frame = f, count = count, key = key, stroke = st, vp = vp, pop = pop, last = 0 }
+		beltSlots[def.id] = { frame = f, count = count, key = key, stroke = st, icon = icon, pop = pop, last = 0 }
 	end
 	local function refreshBelt()
 		local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
@@ -179,7 +146,7 @@ function SurvivalHud.start()
 			s.count.Text = if n > 0 then `x{n}` else ""
 			local k = KEYS[id]
 			s.key.Text = if touch then (if k.key == "AUTO" then "AUTO" else "") elseif pad then k.pad else k.key
-			s.vp.ImageTransparency = if n > 0 then 0 else 0.75
+			s.icon.TextTransparency = if n > 0 then 0 else 0.7
 			s.stroke.Transparency = if n > 0 then 0.35 else 0.85
 			if n > s.last then
 				s.pop.Scale = 1.3
@@ -341,7 +308,9 @@ function SurvivalHud.start()
 		elseif data.type == "consumable" then
 			local k = KEYS[data.id]
 			local keyText = if k and k.key ~= "AUTO" then `  [{k.key}]` else ""
-			showAlert(`+ {data.name}{keyText}`, ACCENT, 2.2, 20)
+			local def = Consumables.get(data.id)
+			local icon = if def then `{def.icon} ` else ""
+			showAlert(`+ {icon}{data.name}{keyText}`, ACCENT, 2.2, 20)
 			Audio.play("Pickup")
 			if data.hint then
 				task.delay(0.6, function()

@@ -10,6 +10,7 @@ export type ConsumableDef = {
 	max: number, -- nombre maximum porté
 	weight: number, -- fréquence d'apparition dans l'hôtel
 	action: string?, -- nom de l'InputAction (nil = automatique)
+	icon: string, -- icône de la ceinture (emoji en couleur, net à toute taille)
 }
 
 local Consumables = {}
@@ -23,6 +24,7 @@ Consumables.List = {
 		max = 3,
 		weight = 3,
 		action = "Lure",
+		icon = "🦆",
 	},
 	{
 		id = "flare",
@@ -32,6 +34,7 @@ Consumables.List = {
 		max = 2,
 		weight = 2,
 		action = "Flare",
+		icon = "🧨",
 	},
 	{
 		id = "bandage",
@@ -41,10 +44,12 @@ Consumables.List = {
 		max = 2,
 		weight = 2,
 		action = "Bandage",
+		icon = "🩹",
 	},
 	{
 		id = "air_can",
 		name = "Mini bouteille d'air",
+		icon = "🤿",
 		hint = "Se déclenche toute seule quand tu manques d'air",
 		color = Color3.fromRGB(90, 200, 255),
 		max = 2,
