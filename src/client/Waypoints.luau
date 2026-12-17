@@ -97,7 +97,8 @@ function Waypoints.start()
 			local waterY = (ReplicatedStorage:GetAttribute("WaterY") :: number?) or -math.huge
 			-- au rez-de-chaussée l'eau est là dès le départ : seule la serrure compte
 			local flooded = floor >= 2 and waterY > base + (floor - 1) * h + 0.3
-			if ReplicatedStorage:GetAttribute(`StairOpen_{floor}`) or flooded then
+			-- clé ramassée (ouvre l'escalier), verrou résolu, fusible trouvé, ou eau à l'étage
+			if ReplicatedStorage:GetAttribute(`StairOpen_{floor}`) or ReplicatedStorage:GetAttribute(`StairHint_{floor}`) or flooded then
 				targets.stair = stairPos
 			end
 		end

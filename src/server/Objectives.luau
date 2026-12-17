@@ -348,6 +348,7 @@ function Objectives.clear()
 	for i = 1, #Floors do
 		ReplicatedStorage:SetAttribute(`Objective_{i}`, nil)
 		ReplicatedStorage:SetAttribute(`StairOpen_{i}`, nil)
+		ReplicatedStorage:SetAttribute(`StairHint_{i}`, nil)
 		ReplicatedStorage:SetAttribute(`StairPos_{i}`, nil)
 	end
 end
@@ -464,6 +465,7 @@ function Objectives.setup()
 				end)
 				local where = placeObject(floor, "fuse", stairPositions, nil, function(player)
 					fuseFound = true
+					ReplicatedStorage:SetAttribute(`StairHint_{floor}`, true) -- marqueur : le tableau est près de l'escalier
 					publish(floor, "Fusible trouvé : remets-le dans le tableau électrique près de l'escalier")
 					say(nil, `{player.DisplayName} a trouvé un fusible (étage {floor}) : direction le tableau électrique !`, "good")
 				end)
