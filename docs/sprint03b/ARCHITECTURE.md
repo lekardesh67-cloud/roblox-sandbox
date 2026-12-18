@@ -1,0 +1,306 @@
+# Sprint 03B · Architecture du Grand Hôtel Marée
+
+Lot A : analyse de l'existant, plans cotés des 6 niveaux et architecture technique.
+Les plans ci-dessous sont aussi la source du générateur (`src/server/HotelLayout.luau`) :
+ce qu'on lit ici est ce que le jeu construit.
+
+## 1. Ce qui existe et pourquoi ça frustre
+
+| Élément | Aujourd'hui | Problème |
+|---|---|---|
+| Générateur `FloorPlan` | Tout est tiré au hasard : place du repère, de l'escalier, 3 à 5 branches, 4 à 6 culs-de-sac, un raccourci. 400 essais pour trouver un plan valide. | Le plan change entièrement à chaque partie : aucun repère spatial durable, labyrinthe garanti (8 à 9 culs-de-sac par étage sur la graine 4242), l'escalier est « au bout du dédale ». |
+| Couloirs | Bande de 8 studs dans une cellule de 16, portes de 5 studs. | Trop étroit pour se croiser à 4 ou fuir le Groom (1,5 × un avatar). |
+| Pièces | 1 cellule (16 × 16), volumes gris provisoires. | Pas de suites, pas de grandes salles, rien à fouiller visuellement. |
+| Repère d'étage | Une seule grande pièce, placée au hasard contre la façade. | Le hall n'est pas monumental, l'escalier n'en part pas, la mezzanine n'a pas de vraie vue. |
+| Verrous | Clé / fusible / gravats tirés au hasard à chaque étage, portes condamnées aléatoires (2 à 4 par étage). | Chasse à la clé répétée, fausses pistes, portes condamnées sans logique. |
+| Étage 4 | « Chambres condamnées » : ruines + chambres. | Répète l'étage 2 en plus sale, pas d'identité. |
+
+Ce qu'on garde (et réutilise tel quel) : la façade 128 × 96 et ses fenêtres, la grille de
+cellules de 16 studs, le contrat `Plan` (modules, liaisons, grille) lu par Doors, Monster,
+Vaults, Objectives et le client, les modules de couloir habillés (`Corridor`), la chambre
+barricadée, les escaliers en U, le balcon de secours, le toit et l'hélicoptère, l'éclairage
+(ZoneMap, coupures, étalonnage par étage), l'eau qui monte.
+
+## 2. Décision d'architecture
+
+**70 % d'architecture écrite, 30 % de variation.** Chaque étage a un plan dessiné à la main
+(espaces, circulations, repère, escaliers, sorties). La graine ne fait varier que ce que le
+brief autorise : attribution des pièces, portes communicantes, passages de service, pièce
+rare, état de certaines zones, mobilier secondaire, butin.
+
+Techniquement : un nouveau générateur `HotelLayout` lit les plans ASCII ci-dessous, applique
+les variations avec la graine, et **émet exactement le même contrat `Plan`** que l'ancien
+`FloorPlan`. HotelBuilder, Doors, Monster, Vaults, Objectives et le client n'ont rien à
+réapprendre. `FloorPlan` reste dans le dépôt (outils `reach`, `toText`, constantes) ; son
+tirage aléatoire n'est plus appelé.
+
+Contraintes remises en question :
+
+| Contrainte de 03A | Décision 03B |
+|---|---|
+| Façade 128 × 96 | **Gardée** (port, eau, toit, hélicoptère, vue lointaine en dépendent). |
+| Grille 8 × 6 de 16 studs | **Gardée** comme trame. Les espaces couvrent plusieurs cellules : hall 4 × 4, suites 2 × 2, cuisines 4 × 2, restaurant 5 × 2. |
+| 3 à 5 branches, 4 à 6 culs-de-sac | **Supprimée.** Remplacée par : boucles autour de chaque repère, pièces en impasse seulement (jamais un couloir), profondeur latérale ≤ 3. |
+| Repère jamais en îlot | **Supprimée.** Le hall et la piscine sont entourés de deux circulations (demande du brief). |
+| Un raccourci obligatoire par étage | **Assouplie** : 0 ou 1 porte de service à sens unique, tirée parmi des emplacements écrits. |
+| Escalier tiré loin de l'arrivée | **Remplacée** par une pile d'escaliers fixe et lisible (§ 4). |
+
+## 3. Cotes
+
+| Élément | Brief | 03B | Remarque |
+|---|---|---|---|
+| Grand Hall | ~64 × 64, h 28–36 | 64 × 64, nef de 32 × 64 sur deux niveaux (h 27) | Bas-côtés sous la mezzanine (h 13). |
+| Couloir principal (galerie) | 14–18 | 15 (cellule entière) | Habillage `Corridor` en mode ouvert. |
+| Couloir secondaire | 10–12 | 10 | Bande de `Corridor` élargie (était 8). |
+| Passage de service | 8–10 | 8 | Bande d'origine. |
+| Porte simple | 6–8 | 6 × 9 | Était 5 × 9. |
+| Porte double | 10–14 | 12 × 10 | Nouvelle, avec enseigne. |
+| Escalier monumental | 16–20 | volée de 18 | Hall → mezzanine, droit avec palier. |
+| Escaliers d'étage | – | U de 2 × 7 dans 16 × 32 | Inchangés. |
+| Chambre | ~20 × 20 | 15 × 15 (1 cellule) | Écart assumé : la trame de 16 reste. |
+| Suite | ~32 × 32 | 31 × 31 (2 × 2) ou 31 × 15 (2 × 1) | |
+| Plafond | 12–14 | 13 | Hauteur d'étage 14 moins dalle. |
+
+Gabarits de jeu : avatar ~2 × 5, Groom ~3 × 7,5. Une porte de 6 laisse passer le Groom
+sans le coincer ; une porte double laisse deux joueurs fuir côte à côte. Tout couloir de
+10 et plus permet de croiser un coéquipier. Chaque grande salle garde des allées de 8 studs
+libres de mobilier (rien ne bloque une fuite) et des meubles hauts pour casser la ligne de vue.
+
+## 4. Pile d'escaliers
+
+L'escalier d'un étage est l'arrivée de l'étage suivant (même emprise, trou dans la dalle).
+Les positions sont fixes : on sait toujours où monter.
+
+| Étage | Arrivée (sortie) | Escalier vers le haut | Verrou |
+|---|---|---|---|
+| 1 Grand Hall | entrée Sud | **escalier d'honneur** 2 × 2 au fond du hall (cases 3–4, 2–3), volée de 18 | clé passe-partout **posée à la réception** |
+| 2 Mezzanine | haut de l'escalier d'honneur (sort au Nord, sur la galerie) | U (6–7, 5), palier (5, 5) | aucun |
+| 3 Piscine | (6–7, 5), sort à l'Ouest | U (0–1, 5) « ACCÈS VIP », palier (2, 5) | **fusible** : le tableau du local technique (0, 4) remet le courant de l'accès VIP |
+| 4 Restaurant | (0–1, 5), sort à l'Est | U (7, 0–1), palier (7, 2) | aucun |
+| 5 Suites | (7, 0–1), sort au Nord | U (0, 0–1), palier (0, 2) | aucun ; batterie de la radio cachée ici |
+| 6 Toit | (0, 0–1), sort au Nord | – | radio + hélicoptère (inchangés) |
+
+Point de non-retour gardé : l'étage 3 annonce « SORTIE SUIVANTE : TOIT » au-dessus de
+l'accès VIP. Le balcon de secours (sortie intermédiaire) reste au Sud de l'étage 3,
+cellule (5, 0), visible depuis la piscine.
+
+## 5. Plans
+
+Lecture : vue de dessus, **façade d'entrée (Sud) en haut**, x de 0 à 7 vers la droite
+(une case = 16 studs). Le code de chaque case est le module ; deux cases voisines du même
+module ne sont pas séparées.
+
+Légende des bords : `|` `---` mur · espace : même module · `o` ouvert sans mur ·
+`.` passage de couloir · `w` arche · `d` porte simple · `D` porte double ·
+`?` porte communicante (tirée par la graine) · `>` `<` `v` `^` porte de service à sens
+unique (s'ouvre depuis la case d'où part la flèche, tirée par la graine).
+
+### Étage 1 · Grand Hall (émerveillement et malaise)
+
+```
++---+---+---+---+---+---+---+---+
+|r1 dc1 DH   H   H   H  Dc2 dr5 |
++-?-+   +   +   +   +   +   +-?-+
+|r2 dc1 |H   H   H   H  |c2 dr6 |
++-?-+   +   + o + o +   +   +-?-+
+|r3 dc1 |H  oST  ST oH  |c2 dr7 |
++-?-+   +   +   +   +   +   +-?-+
+|r4 dc1 |H  oST  ST oH  |c2 dBO |
++-?-+-d-+ w +---+---+ w +-d-+-?-+
+|BA  BA DG   G   G   G  DSA  SA |
++   +   +-d-+ w + w +-d-+   +   +
+|BA  BA |DI |LF  LF |BG |SA  SA |
++---+---+---+---+---+---+---+---+
+```
+
+- **H** Grand Hall (repère) : nef double hauteur au centre (cases 3–4), bas-côtés sous la
+  mezzanine (cases 2 et 5). Entrée au milieu de la façade Sud, tapis central, lustre
+  monumental, verrière Art déco rétroéclairée au plafond de la nef.
+- **ST** escalier d'honneur, visible dès la porte : grille de laiton au pied (clé).
+- Réception dans le bas-côté Est (comptoir, casiers à clés, **passe-partout**, premier
+  trésor facile) ; salon d'attente et piano à queue dans le bas-côté Ouest.
+- Deux circulations autour du hall : par les arches Nord (H → G → H, derrière l'escalier) et
+  par les couloirs latéraux c1 / c2 (portes doubles au Sud du hall).
+- **G** galerie Nord ; **LF** ascenseurs hors service ; **DI** bureau du directeur ;
+  **BG** bagagerie ; **BA** bar américain ; **SA** jardin d'hiver (salon de thé, plantes).
+- r1–r7, BO : boutique, salle des coffres, vestiaire, coiffeur, conciergerie… (tirés).
+- Apparition non hostile du Groom : en haut de l'escalier d'honneur, sur la mezzanine,
+  face à l'entrée (marqueur `GroomCameo`).
+
+### Étage 2 · Mezzanine et chambres (curiosité et suspense)
+
+```
++---+---+---+---+---+---+---+---+
+|r1 dc1 DM   M   M   M  Dc2 dr6 |
++-?-+   +   +   +   +   +   +-?-+
+|r2 dc1 |M   M   M   M  |c2 dr7 |
++-?-+   +   + o + o +   +   +-?-+
+|r3 dc1 |M  oAR  AR oM  |c2 dr8 |
++-?-+   +   +   +   +   +   +-?-+
+|r4 dc1 |M  oAR  AR oM  |c2 dr9 |
++-?-+   + o + o + o + o +   +-?-+
+|r5 dc1 .G   G   G   G  .c2 dra |
++-?-+-d-+-d-+-d-+-d-+ o +---+---+
+|SU  SU |LI |rb |OF >P5 oS2  S2 |
++---+---+---+---+---+---+---+---+
+```
+
+- **M** mezzanine (repère) : deux bras au-dessus des bas-côtés, passerelle le long de la
+  façade Sud, garde-corps sur le vide de la nef et de l'escalier d'honneur. On voit le
+  rez-de-chaussée s'inonder.
+- **AR** arrivée de l'escalier d'honneur ; on débouche sur la galerie Nord **G**.
+- Les deux ailes (c1 et c2, couloirs de 10) mènent à la galerie, donc à l'escalier **S2** :
+  boucle complète autour de l'atrium pour les premières poursuites.
+- Chambres numérotées 201–210, suite familiale **SU**, lingerie **LI** (chariots),
+  office d'étage **OF** avec porte de service vers le palier (si tirée).
+
+### Étage 3 · Piscine et spa (surprise et décision)
+
+```
++---+---+---+---+---+---+---+---+
+|V1 dc1 |PO  PO  PO |TE ?BT  BT |
++-?-+   +   +   +   +-d-+   +   +
+|V2 dc1 |PO  PO  PO  PO DBT  BT |
++-?-+   +   +   +   +   +-d-+---+
+|HM dc1 DPO  PO  PO  PO Dc2 dM1 |
++-?-+   +   +   +   +   +   +-?-+
+|SA dc1 |PO  PO  PO  PO |c2 dM2 |
++-?-+ . +---+ w + w +---+ . +---+
+|TC dG   G   G   G   G   G  dLI |
++---+---+ w +-d-+---+ o +---+---+
+|S3  S3 oVI |MC  MC |P  oAR  AR |
++---+---+---+---+---+---+---+---+
+```
+
+- **PO** piscine couverte (repère) : grand bassin, verrière, plages, transats, palmiers.
+  Vue sur la piscine depuis la galerie par deux arches.
+- **TE** terrasse : porte vitrée sur le **balcon de secours** (sortie intermédiaire),
+  enseigne verte visible depuis la piscine. Optionnelle.
+- **BT** bar tropical ouvert sur la piscine ; **V1/V2** vestiaires ; **HM** hammam ;
+  **SA** sauna ; **M1/M2** soins ; **LI** réserve de serviettes.
+- Zone technique au Nord-Ouest : **TC** local technique (tableau électrique) et **MC**
+  machinerie de la piscine. Remettre le fusible dans le tableau rend le courant à
+  l'**accès VIP** (**VI** + escalier **S3**). Emplacement prévu pour un futur incident
+  d'inondation déclenché par la remise sous tension (marqueur `FloodIncident`).
+
+### Étage 4 · Restaurant et cuisines (tension)
+
+```
++---+---+---+---+---+---+---+---+
+|SP dRS  RS  RS  RS  RS |OF |S4 |
++   +   +   +   +   +   +   +   +
+|SP |RS  RS  RS  RS  RS dOF |S4 |
++-?-+-D-+---+-d-+-d-+---+-d-+ o +
+|BA dc1 dCU  CU  CU  CU dc2 .P4 |
++-?-+   +   +   +   +   +   +---+
+|VE dc1 |CU  CU  CU  CU |c2 dPL |
++-?-+ . +-d-+---+---+-d-+ . +---+
+|CA dG   G   G   G   G   G  dCF |
++---+---+ o +-d-+-d-+-d-+---+   +
+|AR  AR oP  |EP |RE |EC  EC >CF |
++---+---+---+---+---+---+---+---+
+```
+
+- **RS** restaurant gastronomique (repère) le long de la façade Sud : tables dressées,
+  nappes, banquettes, cloisons basses pour casser la ligne de vue.
+- **CU** cuisine professionnelle : îlots, fourneaux, passe vers la salle (deux portes
+  battantes), portes vers les deux couloirs et la galerie.
+- Trois chemins courts vers l'escalier **S4** : galerie de service + couloir Est ;
+  à travers la cuisine ; à travers la salle et l'office **OF**. Aucun verrou.
+- Réserves au Nord : épicerie **EP**, réserve sèche **RE**, économat **EC**, chambre
+  froide **CF**, plonge **PL**, cave à vins **CA**, vestiaire du personnel **VE**,
+  fumoir **BA**, salon privé **SP**.
+
+### Étage 5 · Suites présidentielles (richesse, avidité, tension maximale)
+
+```
++---+---+---+---+---+---+---+---+
+|S5 |SA  SA ?GA  GA ?SB  SB |AR |
++   +   +   +   +   +   +   +   +
+|S5 |SA  SA |GA  GA |SB  SB |AR |
++ o +---+-d-+ w + w +-d-+---+ o +
+|P5 oG   G   G   G   G   G  oP  |
++---+-d-+---+-D-+-D-+---+-d-+---+
+|SC  SC ?BR  BR  BR  BR |BU  BU |
++   +   +   +   +   +   +-d-+---+
+|SC  SC |BR  BR  BR  BR ?SD  SD |
++-d-+-d-+   +   +   +   +   +   +
+|CO |AN ?BR  BR  BR  BR |SD  SD |
++---+---+---+---+---+---+---+---+
+```
+
+- Itinéraire de fuite lisible : arrivée à l'Est, **une seule grande galerie G** droite
+  jusqu'à l'escalier du toit **S5** à l'Ouest (128 studs). Tout le reste s'y branche.
+- **BR** salle de bal (repère) : lustres, piste, scène, deux portes doubles sur la galerie.
+- Suites **SA SB SC SD** (2 × 2), galerie d'art **GA**, bureau du propriétaire **BU**,
+  cabinet des antiquités **AN**, salle des coffres **CO**. Pièce rare : **bureau secret**
+  derrière une bibliothèque (CO devient accessible par un passage dérobé, ~1 partie sur 3).
+- La **batterie de la radio** est toujours ici (suite, salle de bal ou coffres).
+
+### Étage 6 · Toit (urgence et soulagement)
+
+Arrivée au Sud-Ouest (0, 0–1). Hélistation au Nord-Ouest (cases 1–2, 4–5), radio au
+Nord-Est (6–7, 5), enseigne monumentale sur la façade Sud, châteaux d'eau, groupes de
+climatisation, verrière de la salle de bal en saillie, blocs de secours. Les installations
+forment des obstacles pour contourner le Groom sans jamais fermer la ligne de vue vers
+l'hélistation.
+
+## 6. Langage des portes
+
+| État | Rendu | Logique |
+|---|---|---|
+| Accessible | Porte ouverte ou battant entrouvert, plaque numérotée, chambranle bois/laiton | `door`, `double` |
+| Explorée | Reste ouverte (aucun changement visuel obligatoire) | – |
+| Verrouillée | Serrure + marque (coffre, pièce scellée) | `Vaults` |
+| Demande un outil | Obstruction identifiable (gravats, porte coincée) | `Vaults` |
+| Condamnée définitivement | Planches clouées + « CONDAMNÉ » — exceptionnel, jamais sur un passage obligé | `Doors` (au plus 1 par étage, portes de chambre seulement) |
+| Personnel | Porte métallique « SERVICE · PRIVÉ », barre anti-panique d'un seul côté | `OneWayDoor` |
+
+Signalétique : numéros de chambre au-dessus des portes, enseigne au-dessus de chaque porte
+double (« BAR AMÉRICAIN », « PISCINE », « RESTAURANT »…), flèches « ESCALIER » au sol des
+couloirs du chemin principal, panneau d'étage à chaque arrivée. Les marqueurs d'aide
+(clé, fusible, batterie) restent ceux d'Objectives.
+
+## 7. Variations (graine)
+
+Fixe : espaces, circulations, repères, escaliers, sorties, verrous d'étage.
+
+Tiré à chaque partie (déterministe, graine reproductible) :
+1. attribution des pièces marquées « tirées » (r1…) dans le répertoire de l'étage ;
+2. portes communicantes `?` (environ une sur deux, sans jamais isoler une pièce) ;
+3. 0 ou 1 porte de service à sens unique parmi les emplacements `>` de l'étage ;
+4. pièce rare (bureau secret de l'étage 5) ;
+5. une chambre barricadée (étages 2 à 5, chambre d'une cellule) ;
+6. état des zones : couloirs effondrés ou inondés (déjà dans `Corridor`), mobilier
+   secondaire, lumières en panne ;
+7. butin, coffres, pièces scellées (systèmes existants).
+
+## 8. Contrat technique
+
+`HotelLayout.generate(seed, Floors)` renvoie un `Plan` identique en forme à celui de
+`FloorPlan` (`floors[i].modules / links / grid / arrival / stair / landmark / terrace /
+shortcut / mainPath`), avec quelques champs en plus que les anciens consommateurs ignorent :
+
+| Champ | Rôle |
+|---|---|
+| `Module.style` | constructeur à utiliser (« grandStair », « suite », « kitchen »…) |
+| `Module.band` | largeur praticable d'un couloir (8, 10) ; galeries = cellule entière |
+| `Module.exit` | côté par lequel on sort d'une arrivée (U : côté d'entrée ; escalier d'honneur : opposé) |
+| `Link.kind` | en plus de `open`, `wide`, `door`, `landmark`, `shortcut` : `merge` (ouvert sans mur) et `double` (porte de 12) |
+| `Floor.voids` | trous de dalle écrits (vide de la nef au-dessus du hall) |
+| `Floor.marks` | points écrits : réception, tableau électrique, apparition du Groom, incident futur |
+
+Nouveaux genres de modules : `Gallery` (couloir ouvert de 15), et des `Room` de plusieurs
+cellules (suites, bar, cuisine…). `FloorPlan.reach` et `FloorPlan.CORRIDOR_LIKE`
+continuent de servir.
+
+## 9. Validation prévue
+
+- `HotelLayout.check` sur 100 graines (outil reproductible) : accès à l'escalier depuis
+  partout, objectifs, zones de butin, sortie intermédiaire, toit ; aucune pièce isolée ;
+  aucune porte condamnable sur un passage obligé ; cohérence des portes ; présence des
+  passages de service ; hall et mezzanine superposés.
+- Mesures : longueur du chemin principal, profondeur des chemins latéraux, pièces en
+  impasse, temps de génération et de construction, nombre de pièces (instances), FPS.
+- Marche réelle dans Studio, sans téléportation, étage par étage.
+- On sépare la validation logique (outil) de la validation du plaisir (à faire jouer).
