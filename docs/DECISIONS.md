@@ -93,3 +93,17 @@ Proposé par Claude, appliqué mais **à valider** :
 - « Récupérer la caisse » passe sur la touche R (manette : Y) et s'affiche toujours : posée sur le comptoir à côté de « Gérer mon stand » (E), elle était souvent masquée par cette invite voisine et ne se déclenchait pas. R ne sert en expédition qu'à la fusée, jamais au port.
 - Grand libellé « ⬇ TON STAND ⬇ » masqué quand on est devant sa propriété (il cachait les objets exposés) ; le contour doré reste.
 - Panneau des travaux avancé au bord de la rue (−12,7 au lieu de −10,8 dans le repère de la propriété) : aux niveaux 2 à 5, les pots et les urnes de l'entrée le masquaient.
+
+## 18 décembre — sprint 03B, refonte architecturale du Grand Hôtel Marée
+
+Validé par Cyrille (brief du sprint 03B) :
+- Palace Art déco des années 1920, low poly soigné ; cinq étages et le toit repensés pour qu'on sache toujours où est l'escalier.
+- Bâtiment environ 70 % écrit, 30 % généré, reproductible par graine ; validateur sur au moins 100 graines.
+- Un commit local par lot validé, sans publication, sans push, sans dépense. Hors périmètre : IA du Groom, interface, monétisation, économie, hub.
+
+Proposé par Claude, appliqué mais **à valider** :
+- Plans écrits par étage (`docs/sprint03b/ARCHITECTURE.md`) : 1 Grand Hall, 2 Mezzanine, 3 Piscine et spa, 4 Restaurant et cuisines, 5 Suites présidentielles, 6 Toit.
+- Objectifs : clé sur le comptoir de la réception (1er), fusible pour le tableau du local technique (3e), batterie de la radio dans les suites (5e). Pas de verrou aux 2e et 4e.
+- Escalier d'honneur au centre du hall (1er → 2e), puis escaliers de service alternés.
+- Portes simples de 6 studs (5 avant), portes doubles de 12 pour les grandes salles.
+- Passerelle Sud de la mezzanine profonde de 8 studs.

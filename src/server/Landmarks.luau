@@ -1017,4 +1017,21 @@ function Landmarks.build(level: Instance, pf: any, i: number, center: string, th
 	end
 end
 
+-- Outils de placement réutilisés par Interiors (pièces et espaces du sprint 03B)
+Landmarks.kit = {
+	route = route,
+	lining = lining,
+	buildSpa = buildSpa,
+	buildBallroom = buildBallroom,
+	newPlacer = newPlacer,
+	place = place,
+	reserve = reserve,
+	spread = spread,
+	floorFinish = floorFinish,
+	rectInside = rectInside,
+	insidePoint = insidePoint,
+	worldRect = worldRect,
+	overlaps = overlaps,
+}
+
 return Landmarks

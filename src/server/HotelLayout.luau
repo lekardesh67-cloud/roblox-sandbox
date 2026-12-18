@@ -202,7 +202,7 @@ local TEMPLATES: { [number]: Template } = {
 		stair = "S2",
 		landmark = "M",
 		-- vide de la nef au-dessus du hall (la passerelle Sud longe la façade)
-		voids = { { 48, 6, 80, 32 } },
+		voids = { { 48, 8, 80, 32 } },
 		marks = {
 			GroomCameo = { x = 64, z = 69, lookX = 0, lookZ = -1 },
 		},

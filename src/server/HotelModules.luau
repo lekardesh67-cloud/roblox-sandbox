@@ -39,6 +39,7 @@ export type Ctx = {
 	inner: { [string]: boolean }?, -- côtés intérieurs au module (cellule voisine du même module)
 	near: { [string]: string }?, -- côté -> type du module voisin relié
 	guide: { toward: string?, from: string? }?, -- chemin principal : côté vers l'escalier, côté d'où l'on vient
+	openW: { [string]: number }?, -- côté -> largeur réelle d'un passage ouvert (bande du couloir voisin)
 	facade: { [string]: boolean },
 	module: any,
 	spot: (pos: Vector3, roomKind: string?) -> (),

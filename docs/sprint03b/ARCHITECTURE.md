@@ -304,3 +304,49 @@ continuent de servir.
   impasse, temps de génération et de construction, nombre de pièces (instances), FPS.
 - Marche réelle dans Studio, sans téléportation, étage par étage.
 - On sépare la validation logique (outil) de la validation du plaisir (à faire jouer).
+
+## 10. Réalisation
+
+### Lot B · Grand Hall et mezzanine (18 décembre)
+
+Code :
+- `src/server/Furniture.luau` : kit de mobilier Art déco low poly (44 meubles, palette
+  crème, marbre, laiton, laque, velours). Chaque meuble renvoie ses points de butin, posés
+  0,8 au-dessus de la surface (convention de `Loot.spawnAt`).
+- `src/server/Interiors.luau` : analyse d'une pièce (cellules, portes, moyeu, allées),
+  habillage des murs, plaques, éclairage, styles de pièce (chambre, suite, office, coffres,
+  cuisine, hammam…), puis les deux repères écrits du lot : `grandHall` et `mezzanine`.
+- `HotelBuilder` : escalier d'honneur (`buildGrandStair`, deux volées de 14 marches et un
+  palier à mi-hauteur, pilastres en laiton « ↑ ÉTAGE n »), arrivée de la galerie du 2e
+  (`buildGrandArrival`), structure de la nef (piliers, lustre, verrière Art déco sous la
+  dalle du 3e), portes doubles de 12 avec plaque des deux côtés, liaisons `merge` sans mur.
+- Portes simples élargies à 6 (5 avant) : `Corridor`, `RoomBarricaded` et les fentes de
+  porte suivent. Couloirs de 10 (`band`) gérés par `Corridor`.
+- Une porte n'est verrouillable que si exactement un côté est une pièce et que le passage
+  n'est ni obligé ni secret.
+
+Écarts par rapport au plan écrit :
+- Passerelle Sud de la mezzanine profonde de **8** (vide de la nef de z 8 à 32 au lieu de
+  6) : 6 studs libres entre garde-corps et façade, plus deux palmiers.
+- Les repères des étages 3 à 5 (piscine, restaurant, salle de bal) gardent pour l'instant
+  les anciens constructeurs spa et salle de bal ; ils sont remplacés aux lots C et D.
+
+Mesures (Studio, mode édition) :
+- Construction complète : 2,8 à 3,6 s ; 11 100 à 11 250 pièces ; 98 lumières.
+- `HotelLayout.validate` : 150 graines, 150 valides, 150 bâtiments différents, 2,6 ms par
+  plan.
+- Butin : 254 à 265 points par hôtel (14 graines). Aucun point dans un mur ou un meuble,
+  hors les deux pianos provisoires des étages 4 et 5.
+- Accessibilité (pathfinding, depuis l'escalier d'arrivée) : tous les espaces des
+  étages 1 à 5 atteints, ainsi que l'escalier suivant.
+- Marche réelle en Play (sans téléportation) : départ → comptoir de réception 32 studs,
+  2,8 s ; clé prise par l'invite ; comptoir → pied de l'escalier d'honneur 2,9 s ;
+  montée jusqu'à la galerie du 2e 4,6 s.
+
+Connu :
+- Le pathfinding de Roblox voit une coupure dans la volée basse de l'escalier du 5e vers
+  le toit, alors qu'un personnage la monte sans problème (testé en Play). Aucun système
+  ne calcule de trajet d'un étage à l'autre (le Groom reste sur son étage), donc sans effet
+  en jeu.
+- Captures 3D impossibles tant que la fenêtre de Studio est réduite (seule l'interface
+  sort). À refaire au lot F.

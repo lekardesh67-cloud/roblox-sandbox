@@ -302,7 +302,7 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 		for _, wall in { "front", "back" } do
 			local ops = {}
 			if wall == "front" then
-				table.insert(ops, { a = -2.5, b = 2.5, bottom = 0, top = 9 })
+				table.insert(ops, { a = -3, b = 3, bottom = 0, top = 9 })
 			end
 			for _, wo in winOpens do
 				if wo.wall == wall then
@@ -490,10 +490,10 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 
 	-- Chambranle : charnières arrachées côté gonds, gâche et éclats côté serrure
 	for _, hh in { 1.6, 7.4 } do
-		put("JambHinge", Vector3.new(0.08, 0.9, 0.6), cfAt(-2.42, hh, v0 + 0.45, -35), props(C.metal, METAL))
+		put("JambHinge", Vector3.new(0.08, 0.9, 0.6), cfAt(-2.92, hh, v0 + 0.45, -35), props(C.metal, METAL))
 	end
 	for k, hh in { 4.0, 5.1 } do
-		put("JambSplinter", Vector3.new(0.14, 0.6 + k * 0.15, 0.22), cfAt(2.45, hh, v0 + 0.25, 0, 0, -20 + k * 12), props(RAW_WOOD, WOOD))
+		put("JambSplinter", Vector3.new(0.14, 0.6 + k * 0.15, 0.22), cfAt(2.95, hh, v0 + 0.25, 0, 0, -20 + k * 12), props(RAW_WOOD, WOOD))
 	end
 
 	-- Griffures : sur le parquet devant la porte, et dans le mur près du chambranle
@@ -812,9 +812,9 @@ function RoomBarricaded.build(ctx: Modules.Ctx)
 	---------------------------------------------------------------------------
 	local spots = {
 		rel(desk, 1.9, 4.1, -1.2).Position, -- sur le bureau, à côté de la lanterne
-		cfAt(sb, 2.4, 8.0).Position, -- au pied du lit
+		cfAt(sb, 2.4, 8.3).Position, -- au pied du lit, sur les lattes, entre le pied de lit et la valise
 		rel(ward, 0.2, 0.9, -3.7).Position, -- devant l'armoire
-		rel(win, 2.6, 0.95, -3.4).Position, -- près de la fenêtre
+		rel(win, if side then 2.6 else -2.6, 0.95, -3.4).Position, -- près de la fenêtre, du côté opposé au lit
 	}
 	local count = 3 + (if (m.depth or 0) >= 2 then 1 else 0)
 	for k = 1, count do

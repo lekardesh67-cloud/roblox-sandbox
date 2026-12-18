@@ -5,7 +5,9 @@
 --   fuse   : coupure de courant (lumières du couloir éteintes, grilles bloquées) ; il faut
 --            trouver un fusible et le remettre dans le tableau électrique près de l'escalier.
 --   rubble : un des escaliers est effondré ; il faut trouver l'autre (exige 2 escaliers).
--- Le toit : la radio n'a plus de batterie ; elle est cachée au 4e ou au 5e.
+-- Le toit : la radio n'a plus de batterie ; elle est cachée au 5e (suites présidentielles).
+-- Sprint 03B : étage sans verrou (locks vide) = escalier ouvert d'emblée ; au 1er, le
+-- passe-partout attend sur le comptoir de la réception (point RoomKind « Reception »).
 -- La progression est commune au groupe. L'objectif de chaque étage est publié dans
 -- ReplicatedStorage (attribut Objective_<étage>) pour l'interface.
 
@@ -39,7 +41,7 @@ local TEXT = {
 	fuse = "Coupure de courant : trouve un fusible pour le tableau électrique",
 	rubble = "Un escalier s'est effondré : trouve l'autre escalier",
 	open = "Escalier ouvert : monte !",
-	battery = "La radio n'a plus de batterie : elle est cachée au 4e ou au 5e",
+	battery = "La radio n'a plus de batterie : elle est cachée au 5e, dans les suites",
 	batteryOk = "Batterie installée : appelle les secours à la radio",
 }
 
@@ -265,6 +267,8 @@ local ROOM_LABEL = {
 	Service = "dans un local de service",
 	Barricaded = "dans la chambre barricadée",
 	Corridor = "dans un couloir",
+	Reception = "sur le comptoir de la réception",
+	Vault = "dans une salle des coffres",
 }
 
 local function spotsFor(floor: number, minDistFrom: { Vector3 }, roomKinds: { [string]: boolean }?, easy: boolean?): { BasePart }
@@ -377,7 +381,15 @@ function Objectives.setup()
 
 	for floor, def in Floors do
 		local slots = gatesByFloor[floor]
-		if not slots or #slots == 0 or not def.locks or #def.locks == 0 then
+		if not slots or #slots == 0 then
+			continue
+		end
+		if not def.locks or #def.locks == 0 then
+			-- étage sans verrou : l'escalier est ouvert, on le signale tout de suite
+			floors[floor] = { lock = "none", solved = true, gates = {} }
+			ReplicatedStorage:SetAttribute(`StairPos_{floor}`, slots[1].Position)
+			ReplicatedStorage:SetAttribute(`StairOpen_{floor}`, true)
+			publish(floor, TEXT.open)
 			continue
 		end
 		local options = {}
@@ -413,7 +425,9 @@ function Objectives.setup()
 			end
 			publish(floor, TEXT[lock])
 			if lock == "key" then
-				local where = placeObject(floor, "key", stairPositions, nil, function(player)
+				-- 1er étage : le passe-partout est sur le comptoir de la réception s'il existe
+				local keyKinds = if floor == 1 then { Reception = true } else nil
+				local where = placeObject(floor, "key", stairPositions, keyKinds, function(player)
 					say(nil, `{player.DisplayName} a trouvé la clé de l'étage {floor}`, "good")
 					solve(floor, player)
 				end, floor == 1) -- étage 1 : clé près du chemin principal, toujours facile
@@ -435,6 +449,7 @@ function Objectives.setup()
 					boxPos = Vector3.new(s:GetAttribute("FuseX") :: number, s:GetAttribute("FuseY") :: number, s:GetAttribute("FuseZ") :: number)
 					face = Vector3.new(s:GetAttribute("FuseLookX") :: number, 0, s:GetAttribute("FuseLookZ") :: number)
 				end
+				local fuseWhere = (s:GetAttribute("FuseWhere") :: string?) or "près de l'escalier"
 				local box = Geo.part(folder, "FuseBox", Vector3.new(2.4, 3.2, 0.8), CFrame.lookAt(boxPos, boxPos + face), { Color = Color3.fromRGB(130, 135, 120), Material = Enum.Material.Metal })
 				local led = Geo.part(box, "Led", Vector3.new(0.4, 0.4, 0.1), CFrame.lookAt(boxPos + face * 0.45 + Vector3.new(0, 1.1, 0), boxPos + face * 2), { Color = Color3.fromRGB(255, 50, 40), Material = Enum.Material.Neon, CanCollide = false })
 				Geo.light(led, Color3.fromRGB(255, 60, 40), 1, 6)
@@ -466,7 +481,7 @@ function Objectives.setup()
 				local where = placeObject(floor, "fuse", stairPositions, nil, function(player)
 					fuseFound = true
 					ReplicatedStorage:SetAttribute(`StairHint_{floor}`, true) -- marqueur : le tableau est près de l'escalier
-					publish(floor, "Fusible trouvé : remets-le dans le tableau électrique près de l'escalier")
+					publish(floor, `Fusible trouvé : remets-le dans le tableau électrique {fuseWhere}`)
 					say(nil, `{player.DisplayName} a trouvé un fusible (étage {floor}) : direction le tableau électrique !`, "good")
 				end)
 				if where then
@@ -476,11 +491,12 @@ function Objectives.setup()
 		end
 	end
 
-	-- Toit : batterie de la radio, cachée dans une suite ou un cœur d'étage du 4e/5e.
+	-- Toit : batterie de la radio, cachée dans une suite, une salle des coffres ou la salle de
+	-- bal du 5e (03B : plus de tirage entre le 4e et le 5e).
 	local roof = #Floors
 	publish(roof, TEXT.battery)
-	local batteryFloor = rng:NextInteger(math.max(1, roof - 2), roof - 1)
-	local where = placeObject(batteryFloor, "battery", {}, { Suite = true, Center = true, Barricaded = true }, function(player)
+	local batteryFloor = math.max(1, roof - 1)
+	local where = placeObject(batteryFloor, "battery", {}, { Suite = true, Center = true, Barricaded = true, Vault = true }, function(player)
 		hasBattery = true
 		publish(roof, TEXT.batteryOk)
 		local bst = floors[batteryFloor]

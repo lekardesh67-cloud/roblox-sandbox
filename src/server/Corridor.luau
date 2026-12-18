@@ -35,7 +35,7 @@ local FABRIC = Enum.Material.Fabric
 local METAL = Enum.Material.Metal
 local SMOOTH = Enum.Material.SmoothPlastic
 
-export type Opts = { open: boolean?, variant: string? }
+export type Opts = { open: boolean?, variant: string?, band: number? }
 
 type Seg = {
 	axis: string, -- "X" : mur le long de x (z constant) ; "Z" : le long de z (x constant)
@@ -48,6 +48,9 @@ type Seg = {
 
 function Corridor.build(ctx: Modules.Ctx, opts: Opts?)
 	local o = opts or {}
+	-- bande praticable (8 par défaut ; 10 pour les couloirs du palace) : sous-cases 3 × 3
+	local band = o.band or 8
+	local B = if band == 8 then B else { 0, (CELL - band) / 2, CELL - (CELL - band) / 2, CELL }
 	local L = ctx.links
 	local corners = ctx.corners or {}
 	local x0, z0, y, top = ctx.x0, ctx.z0, ctx.y, ctx.top
@@ -319,7 +322,7 @@ function Corridor.build(ctx: Modules.Ctx, opts: Opts?)
 			continue -- la façade a déjà son doublage et ses fenêtres
 		end
 		local kind = L[side]
-		if kind == "wide" then
+		if kind == "wide" or kind == "merge" then
 			continue
 		end
 		-- portions praticables le long du bord
@@ -342,9 +345,14 @@ function Corridor.build(ctx: Modules.Ctx, opts: Opts?)
 		local cut: { number }? = nil -- ouverture pleine hauteur
 		local door: { number }? = nil -- ouverture de porte { a, b, haut }
 		if kind == "open" then
-			cut = { if corners[sd.c0] then sd.base - 1 else c - 4, if corners[sd.c1] then sd.base + CELL + 1 else c + 4 }
-		elseif kind == "door" or kind == "shortcut" then
+			local half = ((ctx.openW and ctx.openW[side]) or band) / 2
+			cut = { if corners[sd.c0] then sd.base - 1 else c - half, if corners[sd.c1] then sd.base + CELL + 1 else c + half }
+		elseif kind == "door" then
+			door = { c - 3, c + 3, y + DOOR_H }
+		elseif kind == "shortcut" then
 			door = { c - 2.5, c + 2.5, y + DOOR_H }
+		elseif kind == "double" then
+			door = { c - 6, c + 6, y + DOOR_H + 1 }
 		elseif kind == "landmark" then
 			door = { c - 3.6, c + 3.6, y + DOOR_H + 1 }
 		end
