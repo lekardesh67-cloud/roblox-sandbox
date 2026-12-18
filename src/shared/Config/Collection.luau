@@ -25,6 +25,15 @@ end
 -- Réserve : objets gardés sans être exposés
 Collection.ReserveSize = 20
 
+-- Révélation au nettoyage (sprint 02) : suspense proportionnel à la rareté (secondes),
+-- pour ne pas ralentir les objets ordinaires et garder l'exceptionnel exceptionnel.
+Collection.Reveal = {
+	Suspense = { Common = 0.25, Uncommon = 0.35, Rare = 0.6, Epic = 0.8, Legendary = 1.0, Mythic = 1.4 },
+	-- Raretés traitées par le nettoyage rapide (les nouveautés et variantes gardent leur révélation)
+	Quick = { Common = true, Uncommon = true },
+	QuickMin = 2, -- bouton « nettoyage rapide » à partir de ce nombre d'objets ordinaires
+}
+
 -- Stand : emplacements de base ; les agrandissements (6, 9, 12, 16 puis 20) sont vendus
 -- au Comptoir : amélioration « stand » de Config.Upgrades (champ steps).
 Collection.StandBase = 3

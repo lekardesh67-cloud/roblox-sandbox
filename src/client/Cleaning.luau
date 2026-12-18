@@ -157,6 +157,7 @@ local function build(onClosed: (() -> ())?)
 	end
 
 	local showItem: (number) -> ()
+	local quick: (number) -> ()
 
 	-- Choix après la révélation : Vendre, Exposer ou Réserve
 	local function choices(index: number, e: any, value: number, duplicate: boolean, rate: number)
@@ -206,7 +207,7 @@ local function build(onClosed: (() -> ())?)
 		sell.Activated:Connect(function()
 			pick("sell")
 		end)
-		local show = Kit.button(row, if free > 0 then `EXPOSER\n+{rateText(rate)} cr/min` else "STAND PLEIN", if free > 0 then Kit.ORANGE else Kit.GREY, { Name = "Exhibit", LayoutOrder = 2, Size = UDim2.fromOffset(249, 72), ZIndex = 55, Active = free > 0, AutoButtonColor = free > 0 })
+		local show = Kit.button(row, if free > 0 then `EXPOSER ({free} pl.)\n+{rateText(rate)} cr/min` else "STAND PLEIN", if free > 0 then Kit.ORANGE else Kit.GREY, { Name = "Exhibit", LayoutOrder = 2, Size = UDim2.fromOffset(249, 72), ZIndex = 55, Active = free > 0, AutoButtonColor = free > 0 })
 		show.Activated:Connect(function()
 			if free > 0 then
 				pick("stand")
@@ -230,10 +231,41 @@ local function build(onClosed: (() -> ())?)
 		for _, ch in view:GetChildren() do
 			ch:Destroy()
 		end
+		-- Palier de la révélation, proportionnel à l'importance de la trouvaille
+		local rank = if def then Items.rank(def.rarity) else 1
+		local mythic = def ~= nil and def.rarity == "Mythic"
+		local secret = def ~= nil and def.series == nil
+		local tier = if v == "rainbow" or mythic then 4 elseif v == "gold" or secret or rank >= 5 then 3 elseif rank >= 3 or res.isNew or res.newVariant then 2 else 1
 		if v == "gold" then
 			rays(card, { Color3.fromRGB(255, 210, 80), Color3.fromRGB(255, 240, 170) })
 		elseif v == "rainbow" then
 			rays(card, RAINBOW)
+		elseif mythic then
+			rays(card, { Color3.fromRGB(255, 60, 70), Color3.fromRGB(255, 200, 80) })
+		elseif secret then
+			rays(card, { Color3.fromRGB(170, 100, 255), Color3.fromRGB(230, 200, 255) })
+		elseif rank >= 4 then
+			rays(card, { style.color, Color3.new(1, 1, 1) })
+		end
+		-- Grands moments : éclair de couleur sur tout l'écran et panneau qui tremble
+		if tier >= 3 then
+			local flashColor = if v == "rainbow" then Color3.fromHSV(math.random(), 0.5, 1) elseif v == "gold" then Color3.fromRGB(255, 220, 120) elseif secret then Color3.fromRGB(200, 150, 255) else style.color
+			local burst = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = flashColor, BackgroundTransparency = 0.25, ZIndex = 70 }, o)
+			TweenService:Create(burst, TweenInfo.new(if tier >= 4 then 1.2 else 0.7), { BackgroundTransparency = 1 }):Play()
+			task.delay(1.3, function()
+				burst:Destroy()
+			end)
+			task.spawn(function()
+				local base = panel.Position
+				for k = 1, (if tier >= 4 then 14 else 7) do
+					panel.Position = base + UDim2.fromOffset(math.random(-6, 6), math.random(-5, 5))
+					task.wait(0.03)
+				end
+				panel.Position = base
+			end)
+			if tier >= 4 then
+				Audio.play("Stinger", 0.7, 1.2)
+			end
 		end
 		Ui.viewport(view, e.id, { variant = v, spin = true })
 		local pop = view:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", {}, view)
@@ -271,8 +303,20 @@ local function build(onClosed: (() -> ())?)
 			Audio.play("Pickup", 1, 1.1)
 		end
 		local name = if def then def.name else e.id
-		local headline = if v == "gold" then `DORÉE !  ×{variant.value}` elseif v == "rainbow" then `ARC-EN-CIEL !  ×{variant.value}` else "PROPRE !"
-		local big = Kit.label(body, { Position = UDim2.fromOffset(0, 300), Size = UDim2.new(1, 0, 0, 40), FontFace = Kit.FONT, TextSize = if v == "normal" then 28 else 36, TextColor3 = if v == "gold" then Color3.fromRGB(255, 214, 90) elseif v == "rainbow" then Color3.fromRGB(255, 255, 255) else Ui.TEXT, Text = headline, ZIndex = 56 })
+		local headline = if v == "gold" then `DORÉE !  ×{variant.value}`
+			elseif v == "rainbow" then `ARC-EN-CIEL !  ×{variant.value}`
+			elseif mythic then "MYTHIQUE !!!"
+			elseif secret then "OBJET SECRET !"
+			elseif rank >= 5 then "LÉGENDAIRE !"
+			elseif rank == 4 then "ÉPIQUE !"
+			elseif res.isNew then "NOUVELLE TROUVAILLE !"
+			else "PROPRE !"
+		local headColor = if v == "gold" then Color3.fromRGB(255, 214, 90)
+			elseif v == "rainbow" then Color3.new(1, 1, 1)
+			elseif secret then Color3.fromRGB(210, 170, 255)
+			elseif tier >= 2 then style.color:Lerp(Color3.new(1, 1, 1), 0.35)
+			else Ui.TEXT
+		local big = Kit.label(body, { Position = UDim2.fromOffset(0, 300), Size = UDim2.new(1, 0, 0, 40), FontFace = Kit.FONT, TextSize = if tier == 1 then 28 elseif tier == 2 then 32 else 38, TextColor3 = headColor, Text = headline, ZIndex = 56 })
 		if v == "rainbow" then
 			task.spawn(function()
 				while big.Parent do
@@ -317,7 +361,7 @@ local function build(onClosed: (() -> ())?)
 			end
 		end
 		if #lines == 0 then
-			table.insert(lines, if exhibited > 0 then "Vends pour financer ton équipement." else "Sur ton stand, il rapporte et reste à toi.")
+			table.insert(lines, if tier >= 3 then "Une pièce rare : sur ton stand, elle rapporte longtemps." elseif exhibited > 0 then "Vends pour financer ton équipement." else "Sur ton stand, il rapporte et reste à toi.")
 		end
 		Kit.label(body, { Position = UDim2.fromOffset(20, 350), Size = UDim2.new(1, -40, 0, 54), TextWrapped = true, TextSize = 18, TextColor3 = Kit.GOLD, FontFace = Kit.FONT, Text = table.concat(lines, "\n"), ZIndex = 56 })
 		if res.isNew or res.newVariant then
@@ -330,7 +374,209 @@ local function build(onClosed: (() -> ())?)
 			end)
 
 		end
+		-- Série complétée : la plus grande fierté du collectionneur, célébrée à part
+		if res.seriesDone then
+			local series, bonus = nil, nil
+			for _, s in Items.Series do
+				if s.id == res.seriesDone then
+					series, bonus = s, (Collection.SeriesBonus :: any)[s.id]
+				end
+			end
+			task.delay(0.9, function()
+				if not panel.Parent or not series then
+					return
+				end
+				local banner = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.new(1, 40, 0, 150), BackgroundColor3 = Kit.ORANGE, ZIndex = 80 }, panel)
+				Ui.corner(banner, 18)
+				Ui.stroke(banner, Kit.WOOD, 5, 0)
+				Kit.label(banner, { Position = UDim2.fromOffset(0, 12), Size = UDim2.new(1, 0, 0, 46), TextSize = 42, Text = "SÉRIE COMPLÈTE !", ZIndex = 81 })
+				Kit.label(banner, { Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 32), TextSize = 26, TextColor3 = Kit.GOLD, Text = `{series.icon}  {series.name}`, ZIndex = 81 })
+				Kit.label(banner, { Position = UDim2.fromOffset(10, 98), Size = UDim2.new(1, -20, 0, 40), TextSize = 20, TextWrapped = true, Text = `Bonus : {bonus and bonus.text or ""}`, ZIndex = 81 })
+				local bscale = Ui.new("UIScale", { Scale = 0.2 }, banner)
+				TweenService:Create(bscale, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+				for k = 0, 3 do
+					task.delay(k * 0.15, function()
+						Audio.play("Coins", 1, 1 + k * 0.25)
+					end)
+				end
+				-- Confettis
+				for _ = 1, 40 do
+					local c = Ui.new("Frame", { Position = UDim2.new(math.random(), 0, 0, -20), Size = UDim2.fromOffset(math.random(8, 14), math.random(10, 18)), Rotation = math.random(0, 360), BackgroundColor3 = RAINBOW[math.random(1, #RAINBOW)], ZIndex = 82 }, panel)
+					TweenService:Create(c, TweenInfo.new(1.6 + math.random() * 1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(c.Position.X.Scale, math.random(-40, 40), 1, 20), Rotation = c.Rotation + math.random(-360, 360) }):Play()
+					task.delay(3, function()
+						c:Destroy()
+					end)
+				end
+				task.delay(2.6, function()
+					if banner.Parent then
+						TweenService:Create(bscale, TweenInfo.new(0.25), { Scale = 0 }):Play()
+						task.wait(0.3)
+						banner:Destroy()
+					end
+				end)
+			end)
+		end
 		choices(index, e, res.value, res.duplicate == true, rate)
+	end
+
+	-- Nettoyage rapide : tous les objets ordinaires restants d'un coup. Les nouveautés,
+	-- variantes, doublons protégés et séries complétées gardent leur révélation ; les
+	-- doublons sont vendus par le serveur ; le reste se vend en un geste ou se trie un par un.
+	quick = function(index: number)
+		clear()
+		header.Text = "NETTOYAGE RAPIDE"
+		sub.Text = "La vase part toute seule…"
+		local batch = {}
+		for k = index, #queue do
+			local q = queue[k]
+			local d = Items.get(q.id)
+			if not q.c and d and Collection.Reveal.Quick[d.rarity] then
+				results[q.u] = nil
+				action:FireServer({ op = "clean", u = q.u })
+				table.insert(batch, q)
+			end
+		end
+		Audio.play("Pickup", 0.6, 0.8)
+		local t0 = os.clock()
+		while os.clock() - t0 < 5 do
+			local all = true
+			for _, q in batch do
+				if not results[q.u] then
+					all = false
+				end
+			end
+			if all then
+				break
+			end
+			task.wait()
+		end
+		local special, plain, dupValue = {}, {}, 0
+		for _, q in batch do
+			local r = results[q.u]
+			q.c = true
+			if not r then
+				table.insert(special, q) -- pas de réponse : on le montrera un par un
+			elseif r.duplicate then
+				dupValue += r.value
+			elseif r.isNew or r.newVariant or r.v ~= "normal" or r.protectedDup or r.seriesDone then
+				q.v = r.v
+				table.insert(special, q)
+			else
+				q.v = r.v
+				table.insert(plain, q)
+			end
+		end
+		soldTotal += dupValue
+		-- File réorganisée : déjà vus, puis trouvailles spéciales, puis le reste
+		local inBatch = {}
+		for _, q in batch do
+			inBatch[q] = true
+		end
+		local newQueue = {}
+		for k = 1, index - 1 do
+			table.insert(newQueue, queue[k])
+		end
+		for _, q in special do
+			table.insert(newQueue, q)
+		end
+		local rest = {}
+		for k = index, #queue do
+			if not inBatch[queue[k]] then
+				table.insert(rest, queue[k])
+			end
+		end
+		local function continueWith(extra: { any })
+			for _, q in extra do
+				table.insert(newQueue, q)
+			end
+			for _, q in rest do
+				table.insert(newQueue, q)
+			end
+			table.clear(queue)
+			for _, q in newQueue do
+				table.insert(queue, q)
+			end
+			total = #queue
+			if index <= #queue then
+				showItem(index)
+			else
+				recap()
+			end
+		end
+		-- Liste des objets ordinaires propres
+		clear()
+		header.Text = "NETTOYAGE RAPIDE"
+		sub.Text = if #special > 0 then `{#special} trouvaille(s) spéciale(s) à révéler ensuite !` else "Tout est propre"
+		local value = 0
+		local listFrame = Ui.new("Frame", { Position = UDim2.fromOffset(30, 6), Size = UDim2.new(1, -60, 0, 300), BackgroundTransparency = 1, ZIndex = 54 }, body)
+		Ui.new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, listFrame)
+		for k, q in plain do
+			local r = results[q.u]
+			value += r.value
+			if k <= 8 then
+				local d = Items.get(q.id)
+				local st = Ui.rarity(q.id)
+				local row = Ui.new("Frame", { LayoutOrder = k, Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = Color3.fromRGB(18, 42, 62), ZIndex = 54 }, listFrame)
+				Ui.corner(row, 8)
+				Ui.stroke(row, st.color, 2, 0)
+				Kit.label(row, { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -110, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextSize = 17, TextTruncate = Enum.TextTruncate.AtEnd, Text = `{d and d.icon or ""} {d and d.name or q.id}`, ZIndex = 55 })
+				Kit.label(row, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0), Size = UDim2.fromOffset(90, 32), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 17, TextColor3 = Kit.GOLD, Text = `{Ui.fmt(r.value)} cr`, ZIndex = 55 })
+			end
+		end
+		if #plain > 8 then
+			Kit.label(listFrame, { LayoutOrder = 99, Size = UDim2.new(1, 0, 0, 24), TextSize = 16, Text = `… et {#plain - 8} autre(s)`, ZIndex = 55 })
+		end
+		if dupValue > 0 then
+			Kit.label(body, { Position = UDim2.fromOffset(0, 312), Size = UDim2.new(1, 0, 0, 24), TextSize = 17, TextColor3 = Kit.SOFT, Text = `Doublons vendus automatiquement : +{Ui.fmt(dupValue)} cr`, ZIndex = 55 })
+		end
+		Kit.label(body, { Position = UDim2.fromOffset(20, 338), Size = UDim2.new(1, -40, 0, 24), TextSize = 16, TextColor3 = Kit.SOFT, Text = "Vendus, ils restent dans ton catalogue.", ZIndex = 55 })
+		if #plain == 0 then
+			Kit.button(body, "SUIVANT", Kit.ORANGE, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(280, 62), ZIndex = 55 }).Activated:Connect(function()
+				continueWith({})
+			end)
+			return
+		end
+		local busy = false
+		local sellAll = Kit.button(body, `VENDRE TOUT  +{Ui.fmt(value)} cr`, Kit.GREEN, { Name = "SellAll", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -94), Size = UDim2.fromOffset(380, 62), ZIndex = 55 })
+		sellAll.Activated:Connect(function()
+			if busy then
+				return
+			end
+			busy = true
+			for _, q in plain do
+				decided[q.u] = nil
+				action:FireServer({ op = "decide", u = q.u, choice = "sell" })
+			end
+			local t1 = os.clock()
+			local sold = 0
+			while os.clock() - t1 < 4 do
+				sold = 0
+				for _, q in plain do
+					if decided[q.u] then
+						sold += 1
+					end
+				end
+				if sold == #plain then
+					break
+				end
+				task.wait()
+			end
+			local kept = {}
+			for _, q in plain do
+				if decided[q.u] then
+					soldTotal += results[q.u].value
+				else
+					table.insert(kept, q)
+				end
+			end
+			Audio.play("Coins")
+			continueWith(kept)
+		end)
+		Kit.button(body, "TRIER UN PAR UN", Kit.DEEP, { Name = "OneByOne", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(300, 58), ZIndex = 55 }).Activated:Connect(function()
+			if not busy then
+				continueWith(plain)
+			end
+		end)
 	end
 
 	showItem = function(index: number)
@@ -347,14 +593,31 @@ local function build(onClosed: (() -> ())?)
 		local view = Ui.new("Frame", { Position = UDim2.fromOffset(20, 40), Size = UDim2.new(1, -40, 1, -60), BackgroundTransparency = 1, ZIndex = 57 }, card)
 		local info = Kit.label(body, { Position = UDim2.fromOffset(0, 266), Size = UDim2.new(1, 0, 0, 24), TextSize = 18, FontFace = Kit.FONT, Text = "", ZIndex = 56 })
 		if e.c then
-			-- Déjà nettoyé (partie précédente interrompue) : directement au choix
+			-- Déjà nettoyé (nettoyage rapide, ou partie précédente interrompue) : au choix
 			local value = math.floor(e.b * Collection.variant(e.v or "normal").value + 0.5)
-			reveal(index, e, card, view, info, { v = e.v, value = value, isNew = false, newVariant = false, duplicate = false })
+			reveal(index, e, card, view, info, results[e.u] or { v = e.v, value = value, isNew = false, newVariant = false, duplicate = false })
 			return
 		end
 		info.Text = `??? · {style.label} · couvert de vase`
 		local _, model = Ui.viewport(view, e.id, { mud = true, spin = true })
 		local scrub = Kit.button(body, "🧽  FROTTER", Kit.ORANGE, { Name = "Scrub", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(280, 64), ZIndex = 55 })
+		-- Nettoyage rapide des objets ordinaires restants (s'il y en a assez)
+		local ordinary = 0
+		for k = index, #queue do
+			local q = queue[k]
+			local d = Items.get(q.id)
+			if not q.c and d and Collection.Reveal.Quick[d.rarity] then
+				ordinary += 1
+			end
+		end
+		local quickBtn: ImageButton? = nil
+		local thisDef = Items.get(e.id)
+		if ordinary >= Collection.Reveal.QuickMin and thisDef and Collection.Reveal.Quick[thisDef.rarity] then
+			quickBtn = Kit.button(body, `⚡ RAPIDE : {ordinary} objets ordinaires`, Kit.DEEP, { Name = "Quick", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -98), Size = UDim2.fromOffset(340, 48), ZIndex = 55 })
+			;(quickBtn :: ImageButton).Activated:Connect(function()
+				quick(index)
+			end)
+		end
 		local progress = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 356), Size = UDim2.fromOffset(280, 12), BackgroundColor3 = Kit.INK, ZIndex = 55 }, body)
 		Ui.corner(progress, 6)
 		local fill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(120, 210, 255), ZIndex = 56 }, progress)
@@ -369,6 +632,9 @@ local function build(onClosed: (() -> ())?)
 			taps += 1
 			if taps == 1 then
 				action:FireServer({ op = "clean", u = e.u })
+				if quickBtn then
+					quickBtn.Visible = false
+				end
 			end
 			TweenService:Create(fill, TweenInfo.new(0.2), { Size = UDim2.fromScale(taps / NEED, 1) }):Play()
 			Audio.play("Pickup", 0.5, 0.6 + taps * 0.15)
@@ -406,10 +672,11 @@ local function build(onClosed: (() -> ())?)
 				local flash = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, ZIndex = 59 }, card)
 				Ui.corner(flash, 14)
 				local s = Ui.new("UIScale", {}, card)
-				TweenService:Create(s, TweenInfo.new(0.7, Enum.EasingStyle.Sine), { Scale = 1.08 }):Play()
-				TweenService:Create(flash, TweenInfo.new(0.7), { BackgroundTransparency = 0.1 }):Play()
+				local wait = (Collection.Reveal.Suspense :: any)[thisDef and thisDef.rarity or "Common"] or 0.6
+				TweenService:Create(s, TweenInfo.new(wait, Enum.EasingStyle.Sine), { Scale = 1.08 }):Play()
+				TweenService:Create(flash, TweenInfo.new(wait), { BackgroundTransparency = 0.1 }):Play()
 				sub.Text = "…"
-				task.wait(0.75)
+				task.wait(wait + 0.05)
 				local t0 = os.clock()
 				while not results[e.u] and os.clock() - t0 < 5 do
 					task.wait()
