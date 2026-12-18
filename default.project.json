@@ -16,7 +16,8 @@
     "ServerStorage": {
       "$ignoreUnknownInstances": true,
       "StudioAssets": { "$path": "assets/server" },
-      "HubTools": { "$path": "tools/hub" }
+      "HubTools": { "$path": "tools/hub" },
+      "GroomTools": { "$path": "tools/groom" }
     },
 
     "ServerScriptService": {
