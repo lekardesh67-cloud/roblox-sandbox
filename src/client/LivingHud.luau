@@ -26,8 +26,10 @@ function LivingHud.start()
 	local gui, canvas = Kit.screen("LivingHud", 12)
 	local panel = Instance.new("Frame")
 	panel.Name = "Living"
-	panel.AnchorPoint = Vector2.new(1, 0.5)
-	panel.Position = UDim2.new(1, -16, 0.58, 0)
+	-- PC : à droite ; tactile : en haut à gauche, loin du joystick, du sprint et de la lampe
+	local touchLayout = Kit.touch()
+	panel.AnchorPoint = if touchLayout then Vector2.new(0, 0) else Vector2.new(1, 0.5)
+	panel.Position = if touchLayout then UDim2.fromOffset(96, 142) else UDim2.new(1, -16, 0.58, 0)
 	panel.Size = UDim2.fromOffset(300, 150)
 	panel.BackgroundColor3 = Color3.fromRGB(14, 22, 34)
 	panel.BackgroundTransparency = 0.1

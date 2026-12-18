@@ -159,6 +159,23 @@ local function build(onClosed: (() -> ())?)
 	local showItem: (number) -> ()
 	local quick: (number) -> ()
 
+	-- Départ en expédition (navette, lieu « partie ») : la fenêtre se ferme d'elle-même,
+	-- les objets non traités restent à nettoyer pour le prochain retour.
+	local statusConn: RBXScriptConnection? = nil
+	statusConn = player:GetAttributeChangedSignal("Status"):Connect(function()
+		if player:GetAttribute("Status") == "active" and gui.Parent then
+			if statusConn then
+				statusConn:Disconnect()
+			end
+			close()
+		end
+	end)
+	gui.Destroying:Connect(function()
+		if statusConn then
+			statusConn:Disconnect()
+		end
+	end)
+
 	-- Choix après la révélation : Vendre, Exposer ou Réserve
 	local function choices(index: number, e: any, value: number, duplicate: boolean, rate: number)
 		local row = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -82), Name = "Choices", Size = UDim2.new(1, -40, 0, 72), BackgroundTransparency = 1, ZIndex = 54 }, body)

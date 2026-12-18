@@ -34,7 +34,7 @@ function Team.start()
 	local panel = Instance.new("Frame")
 	panel.Name = "Team"
 	panel.AnchorPoint = Vector2.new(1, 0)
-	panel.Position = UDim2.new(1, -16, 0, 150)
+	panel.Position = if Kit.touch() then UDim2.new(1, -16, 0, 4) else UDim2.new(1, -16, 0, 150) -- tactile : au-dessus du bouton PING
 	panel.Size = UDim2.fromOffset(270, 0)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
 	panel.BackgroundColor3 = Color3.fromRGB(14, 22, 34)
