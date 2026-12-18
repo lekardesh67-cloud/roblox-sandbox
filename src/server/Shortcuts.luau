@@ -69,7 +69,7 @@ local function open(door: BasePart, player: Player)
 		Noise.emit(door.Position, SLAM_RANGE, player, "DoorSlam")
 	end
 	if say then
-		say(nil, `{player.DisplayName} a ouvert un raccourci`, "info")
+		say(nil, if door:GetAttribute("Secret") then `{player.DisplayName} a découvert un passage secret !` else `{player.DisplayName} a ouvert un raccourci`, "info")
 	end
 end
 
@@ -80,8 +80,9 @@ local function attach(inst: Instance)
 	local door = inst :: BasePart
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "ShortcutPrompt"
-	prompt.ActionText = "Pousser la barre"
-	prompt.ObjectText = "Porte de service"
+	local secret = door:GetAttribute("Secret") == true
+	prompt.ActionText = if secret then "Pousser la bibliothèque" else "Pousser la barre"
+	prompt.ObjectText = if secret then "Bibliothèque" else "Porte de service"
 	prompt.HoldDuration = 0.3
 	prompt.MaxActivationDistance = 7
 	prompt.RequiresLineOfSight = false

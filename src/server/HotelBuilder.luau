@@ -502,7 +502,7 @@ local function doorTrim(parent: Instance, axis: string, fixed: number, o, color:
 end
 
 -- Porte du raccourci : battant fermé, barre anti-panique du côté qui l'ouvre (zone B)
-local function oneWayDoor(parent: Instance, axis: string, fixed: number, along: number, y: number, openerSide: Vector3, floorIndex: number)
+local function oneWayDoor(parent: Instance, axis: string, fixed: number, along: number, y: number, openerSide: Vector3, floorIndex: number, secret: boolean?)
 	local width, height = 4.8, B.DoorHeight - 0.1
 	local alongV = if axis == "X" then Vector3.xAxis else Vector3.zAxis
 	local center = if axis == "X" then Vector3.new(along, y + height / 2, fixed) else Vector3.new(fixed, y + height / 2, along)
@@ -511,6 +511,9 @@ local function oneWayDoor(parent: Instance, axis: string, fixed: number, along: 
 		Color = Color3.fromRGB(92, 62, 44),
 		Material = Enum.Material.Wood,
 	})
+	if secret then
+		leaf:SetAttribute("Secret", true) -- avant l'étiquette : Shortcuts lit l'attribut à l'ajout
+	end
 	leaf:AddTag("OneWayDoor")
 	leaf:SetAttribute("OpenX", openerSide.X)
 	leaf:SetAttribute("OpenZ", openerSide.Z)
@@ -518,6 +521,30 @@ local function oneWayDoor(parent: Instance, axis: string, fixed: number, along: 
 	local hinge = center - alongV * width / 2
 	leaf:SetAttribute("HingeX", hinge.X)
 	leaf:SetAttribute("HingeZ", hinge.Z)
+	if secret then
+		-- Passage dérobé : côté ouverture, la porte est une bibliothèque garnie ; de l'autre
+		-- côté, un simple panneau de bois sombre
+		leaf.Color = Color3.fromRGB(58, 38, 28)
+		local wood = { Color = Color3.fromRGB(70, 46, 32), Material = Enum.Material.Wood, CanCollide = false, CanQuery = false }
+		local r = Random.new(math.floor(along * 13 + fixed * 7))
+		for _, sx in { -width / 2 + 0.12, width / 2 - 0.12 } do
+			Geo.part(leaf, "ShelfSide", Vector3.new(0.24, height, 0.7), cf * CFrame.new(sx, 0, -0.5), wood)
+		end
+		Geo.part(leaf, "ShelfTop", Vector3.new(width, 0.3, 0.8), cf * CFrame.new(0, height / 2 - 0.15, -0.55), wood)
+		for k = 0, 3 do
+			local sy = -height / 2 + 0.6 + k * 2.1
+			Geo.part(leaf, "Shelf", Vector3.new(width - 0.48, 0.16, 0.66), cf * CFrame.new(0, sy, -0.5), wood)
+			local x = -width / 2 + 0.4
+			while x < width / 2 - 0.5 do
+				local bw = r:NextNumber(0.18, 0.34)
+				local bh = r:NextNumber(1.1, 1.7)
+				local tone = ({ Color3.fromRGB(110, 30, 34), Color3.fromRGB(30, 70, 56), Color3.fromRGB(150, 116, 70), Color3.fromRGB(40, 44, 70) })[r:NextInteger(1, 4)]
+				Geo.part(leaf, "Book", Vector3.new(bw, bh, 0.5), cf * CFrame.new(x + bw / 2, sy + 0.08 + bh / 2, -0.5) * CFrame.Angles(0, 0, math.rad(if r:NextNumber() < 0.1 then 12 else 0)), { Color = tone, Material = Enum.Material.Fabric, CanCollide = false, CanQuery = false })
+				x += bw + 0.03
+			end
+		end
+		return
+	end
 	-- Barre anti-panique verte (bien visible à la lampe) côté ouverture
 	Geo.part(leaf, "PanicBar", Vector3.new(width - 1, 0.25, 0.25), cf * CFrame.new(0, -0.6, -0.4), {
 		Color = Color3.fromRGB(70, 200, 110),
@@ -638,7 +665,7 @@ end
 -- Toit
 ---------------------------------------------------------------------------
 
-local function buildRoof(level: Instance, pf: FloorPlan.Floor, i: number)
+local function buildRoof(level: Instance, pf: FloorPlan.Floor, i: number, isNew: boolean)
 	local y = floorY(i)
 	local arrival = pf.modules[pf.arrival]
 	local f = stairFrame(arrival)
@@ -689,9 +716,12 @@ local function buildRoof(level: Instance, pf: FloorPlan.Floor, i: number)
 	local beacon = Geo.ball(level, "Beacon", Vector3.new(O.X + rd.x + 3.2, y + 16.4, O.Z + rd.z + 2.2), 0.8, { Color = Color3.fromRGB(255, 60, 60), Material = Enum.Material.Neon })
 	Geo.light(beacon, Color3.fromRGB(255, 60, 60), 2, 16)
 	beacon:AddTag("Flicker")
-	-- Équipements de toit, sauf autour de la cage d'escalier
+	if isNew then
+		Interiors.roof(level, pf, i, y, Random.new(i * 7919))
+	end
+	-- Équipements de toit, sauf autour de la cage d'escalier (plan 03A)
 	local ar = w(modRect(arrival))
-	for k, pos in { Vector3.new(16, 0, 14), Vector3.new(56, 0, 88), Vector3.new(84, 0, 10), Vector3.new(118, 0, 16), Vector3.new(100, 0, 60) } do
+	for k, pos in (if isNew then {} else { Vector3.new(16, 0, 14), Vector3.new(56, 0, 88), Vector3.new(84, 0, 10), Vector3.new(118, 0, 16), Vector3.new(100, 0, 60) }) do
 		local px, pz = O.X + pos.X, O.Z + pos.Z
 		if px > ar[1] - 5 and px < ar[3] + 5 and pz > ar[2] - 5 and pz < ar[4] + 5 then
 			continue
@@ -732,6 +762,9 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 	if i > 1 then
 		table.insert(holes, w(modRect(pf.modules[pf.arrival])))
 	end
+	if pfx.skylight then
+		table.insert(holes, w(pfx.skylight)) -- toit : verrière au-dessus de la salle de bal
+	end
 	if isNew then
 		-- vides écrits dans le plan (nef du hall vue de la mezzanine)
 		for _, r in pfx.voids or {} do
@@ -758,7 +791,7 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 	end)
 
 	if pf.roof then
-		buildRoof(level, pf, i)
+		buildRoof(level, pf, i, pfx.skylight ~= nil)
 		return level
 	end
 
@@ -1103,7 +1136,7 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 							local fromCell = if l.oneWay == l.a then l.ca else l.cb
 							local toCell = if l.oneWay == l.a then l.cb else l.ca
 							local opener = Vector3.new(fromCell[1] - toCell[1], 0, fromCell[2] - toCell[2])
-							oneWayDoor(level, axis, fixed, c, y, opener, i)
+							oneWayDoor(level, axis, fixed, c, y, opener, i, (l :: any).secret)
 						end
 					end
 				end

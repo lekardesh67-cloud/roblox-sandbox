@@ -379,3 +379,53 @@ Mesures :
   néon VIP allumé ; → palier VIP 3,2 s ; → pied de l'escalier 2 s ; montée au 4e 3,7 s.
 - 8 graines : construction 3,2 s en moyenne, ~11 500 pièces, 259 points de butin, aucun
   point enfoui hors pianos provisoires des étages 4 et 5.
+
+### Lot D · Restaurant, salle de bal, bureau secret, toit (18 décembre)
+
+- `Interiors.restaurant` (4e, 5 × 2 cases le long de la façade Sud) : parquet, tenture de
+  soie dorée sur boiseries, tapis rouge de l'allée centrale ; cinq tables dressées le long
+  des fenêtres, deux paravents laqués ; estrade d'orchestre à l'Est (piano à queue,
+  pupitres, rideau de velours) ; banquettes de velours et tables de deux contre le mur des
+  cuisines ; chariot des desserts et éventail doré entre les deux portes de service ;
+  pupitre du maître d'hôtel près de la porte double ; trois lustres à pampilles.
+- `Interiors.ballroom` (5e, 4 × 3 cases) : parquet sombre, piste de danse en marqueterie
+  claire à filets de laiton et médaillon étoilé, scène au Nord (marches, rideau, piano à
+  queue, micro), tables rondes de part et d'autre, bar à champagne contre le mur Est,
+  pilastres dorés, quatre lustres. Au centre, **la salle s'ouvre sur le ciel** : une
+  trémie de 24 × 20 dans la dalle du toit (`HotelLayout.SKYLIGHT`), habillée d'une
+  corniche dorée, sous une verrière plate posée sur le toit.
+- **Bureau secret** (environ une graine sur trois, 34 % mesuré sur 200) : le passage
+  dérobé depuis la suite royale est une bibliothèque garnie (livres, rayonnages) côté
+  suite, un panneau de bois sombre côté bureau. Invite « Pousser la bibliothèque » ;
+  message « … a découvert un passage secret ! ». Elle ne s'ouvre que depuis la suite.
+- `Interiors.roof` : verrière de la salle de bal, deux châteaux d'eau sur pieds (angle
+  Sud-Est), cinq groupes de climatisation (bas : on voit par-dessus, on s'y cache),
+  quatre cheminées d'aération, six blocs de secours sur poteaux, panneau
+  « RADIO DE SECOURS → / ↑ HÉLISTATION » à la sortie de l'escalier. Hélistation et radio
+  inchangées. Les anciens équipements aléatoires du toit restent pour le plan 03A.
+- Les pianos provisoires (`kit.buildBallroom`) ne servent plus aux étages 4 et 5 ; la
+  fonction reste en secours pour un plan sans grand espace écrit.
+
+Écarts :
+- Pas de portes battantes aux cuisines : un battant qui ne bloque pas le joueur se lit
+  mal en low poly ; les deux portes de service restent ouvertes, encadrées de laiton.
+- La batterie peut tomber dans une suite, la salle de bal ou les coffres (règle
+  d'Objectives inchangée) ; l'indice dit alors « dans la salle de bal ».
+
+Mesures :
+- Accessibilité (pathfinding, graine 4242) : tous les espaces des étages 4 et 5 ; toit :
+  arrivée → hélistation 57 studs, arrivée → radio 120 studs (contournement des
+  climatiseurs et de la verrière).
+- Bureau secret (graine 4) : bibliothèque côté suite, ouverture dégagée des deux côtés ;
+  porte ouverte, les 13 points libres du bureau sont atteints depuis la suite.
+- Marche réelle en Play (graine 627164, arrivée au 4e par téléportation de diagnostic) :
+  palier → restaurant 98 studs, 6,7 s ; → estrade 2,2 s ; → cuisines 2,6 s ; → palier de
+  l'escalier 3,6 s ; montée au 5e 74 studs, 4,9 s ; → salle de bal 4,2 s ; → scène 1,9 s ;
+  batterie prise sur le banc du piano (« Batterie récupérée : monte jusqu'au toit ! ») ;
+  → palier S5 5,8 s ; montée au toit 75 studs, 5,0 s ; → radio 116 studs, 7,7 s, appel
+  lancé ; → hélistation 84 studs, 5,6 s.
+- Bibliothèque en Play : bloquée côté bureau, ouverte côté suite.
+- Points de butin des grands espaces 4e et 5e : tous à 0,8 au-dessus d'un meuble
+  (table, banquette, chariot, banc du piano, scène, comptoir), aucun enfoui.
+- 8 graines : construction 3,0 à 3,6 s, ~11 950 pièces, 252 à 266 points de butin.
+  Validateur : 150 graines valides, 150 bâtiments différents, 2,5 ms par plan.

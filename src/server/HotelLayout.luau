@@ -35,6 +35,8 @@ local OPP = FloorPlan.OPP
 HotelLayout.VERSION = "03B"
 HotelLayout.ROOM_DOOR = 6
 HotelLayout.DOUBLE_DOOR = 12
+-- Verrière de la salle de bal : trémie dans la dalle du toit (x0, z0, x1, z1 en studs)
+HotelLayout.SKYLIGHT = { 52, 62, 76, 82 }
 
 local function key(x: number, z: number): number
 	return x * 16 + z
@@ -545,6 +547,8 @@ local function buildFloor(i: number, ctx: Ctx): FloorPlan.Floor
 		end
 		f.arrival = 1
 		f.mainPath = { 1 }
+		local roof = f :: any
+		roof.skylight = HotelLayout.SKYLIGHT
 		return f
 	end
 	local p = parse(t, i)
