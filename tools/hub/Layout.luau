@@ -19,7 +19,7 @@
 
 local L = {}
 
-L.Version = 7 -- attribut Version du modèle Port (doit valoir PORT_VERSION dans src/lobby/Port.luau)
+L.Version = 8 -- attribut Version du modèle Port (doit valoir PORT_VERSION dans src/lobby/Port.luau)
 L.Deck = 6.5 -- dessus du quai et des pavés
 L.Water = 3 -- niveau de la mer au port (Building.Origin.Y + Tuning.Water.StartOffset)
 L.CX = 64 -- axe du village, aligné sur le centre de l'hôtel

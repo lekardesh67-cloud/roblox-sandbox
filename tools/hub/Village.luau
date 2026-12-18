@@ -7,13 +7,11 @@
 -- PortMood les retrouvent) : cloche, plongeoir, point photo, tableaux, phare, bateau de Récup.
 -- Dans Studio (copie fraîche, voir README) : require(HubTools.Village).build()
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Kit = require(script.Parent.Kit)
 local L = require(script.Parent.Layout)
 local Property = require(script.Parent.Property)
-local B = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Building"))
 
 local Village = {}
 
@@ -285,40 +283,51 @@ local function paving(port: Model)
 	local pave = Color3.fromRGB(246, 236, 214)
 	local street = Color3.fromRGB(234, 210, 168)
 	-- Ruelles et allée Sud : pavés sable
-	flat(z, "WestAlley", L.WestAlley, D + 0.08, street, Enum.Material.Cobblestone)
-	flat(z, "EastAlley", L.EastAlley, D + 0.08, street, Enum.Material.Cobblestone)
-	flat(z, "SouthWalk", L.SouthWalk, D + 0.08, street, Enum.Material.Cobblestone)
+	flat(z, "WestAlley", L.WestAlley, D + 0.12, street, Enum.Material.Cobblestone)
+	flat(z, "EastAlley", L.EastAlley, D + 0.12, street, Enum.Material.Cobblestone)
+	-- Coupée par la promenade (sinon deux dallages se superposent et scintillent)
+	local sw = L.SouthWalk
+	flat(z, "SouthWalk", { sw[1], sw[2], L.Promenade[1], sw[4] }, D + 0.12, street, Enum.Material.Cobblestone)
+	flat(z, "SouthWalk", { L.Promenade[2], sw[2], sw[3], sw[4] }, D + 0.12, street, Enum.Material.Cobblestone)
 	-- Allées extérieures : caillebotis en bois
-	flat(z, "WestWalk", L.WestWalk, D + 0.08, C.Wood, Enum.Material.WoodPlanks)
-	flat(z, "EastWalk", L.EastWalk, D + 0.08, C.Wood, Enum.Material.WoodPlanks)
+	flat(z, "WestWalk", { L.WestWalk[1], L.SouthWalk[4], L.WestWalk[3], L.WestWalk[4] }, D + 0.12, C.Wood, Enum.Material.WoodPlanks)
+	flat(z, "EastWalk", { L.EastWalk[1], L.SouthWalk[4], L.EastWalk[3], L.EastWalk[4] }, D + 0.12, C.Wood, Enum.Material.WoodPlanks)
 	-- Services : dallage clair
 	flat(z, "Services", L.Services, D + 0.06, Color3.fromRGB(240, 226, 196), Enum.Material.Pavement)
 	-- Promenade centrale : pavés crème bordés de carreaux corail (axe apparition → navettes)
 	local pr = L.Promenade
-	flat(z, "PromenadeN", { pr[1], L.Plaza[4], pr[2], L.Quay[2] }, D + 0.12, pave, Enum.Material.Limestone)
-	flat(z, "PromenadeS", { pr[1], L.Terrace[4], pr[2], L.Plaza[2] }, D + 0.12, pave, Enum.Material.Limestone)
+	flat(z, "PromenadeN", { pr[1], L.Plaza[4], pr[2], L.Quay[2] }, D + 0.16, pave, Enum.Material.Limestone)
+	flat(z, "PromenadeS", { pr[1], L.Terrace[4], pr[2], L.Plaza[2] }, D + 0.16, pave, Enum.Material.Limestone)
 	for _, x in { pr[1], pr[2] - 0.8 } do
-		flat(z, "PromenadeBorder", { x, L.Plaza[4], x + 0.8, L.Quay[2] }, D + 0.14, C.Coral, Enum.Material.Brick)
-		flat(z, "PromenadeBorder", { x, L.Terrace[4], x + 0.8, L.Plaza[2] }, D + 0.14, C.Coral, Enum.Material.Brick)
+		flat(z, "PromenadeBorder", { x, L.Plaza[4], x + 0.8, L.Quay[2] }, D + 0.22, C.Coral, Enum.Material.Brick)
+		flat(z, "PromenadeBorder", { x, L.Terrace[4], x + 0.8, L.Plaza[2] }, D + 0.22, C.Coral, Enum.Material.Brick)
 	end
 	-- Place 40 × 40
 	local pz = L.Plaza
 	flat(z, "Plaza", pz, D + 0.1, pave, Enum.Material.Limestone)
-	flat(z, "PlazaBorder", { pz[1], pz[2], pz[3], pz[2] + 0.8 }, D + 0.14, C.Lagoon, Enum.Material.Brick)
-	flat(z, "PlazaBorder", { pz[1], pz[4] - 0.8, pz[3], pz[4] }, D + 0.14, C.Lagoon, Enum.Material.Brick)
+	flat(z, "PlazaBorder", { pz[1], pz[2], pz[3], pz[2] + 0.8 }, D + 0.18, C.Lagoon, Enum.Material.Brick)
+	flat(z, "PlazaBorder", { pz[1], pz[4] - 0.8, pz[3], pz[4] }, D + 0.18, C.Lagoon, Enum.Material.Brick)
 	-- Rose des vents
 	local center = Vector3.new((pz[1] + pz[3]) / 2, D, (pz[2] + pz[4]) / 2)
 	local rose = Kit.folder(z, "CompassRose")
-	Kit.cyl(rose, "CompassRing", 0.06, 25, CFrame.new(center.X, D + 0.15, center.Z) * CFrame.Angles(0, 0, math.rad(90)), { Color = C.Ocean, Material = Enum.Material.Marble, CanCollide = false })
-	Kit.cyl(rose, "CompassDisc", 0.06, 23.6, CFrame.new(center.X, D + 0.17, center.Z) * CFrame.Angles(0, 0, math.rad(90)), { Color = CREAM, Material = Enum.Material.Marble, CanCollide = false })
-	Kit.cyl(rose, "CompassInner", 0.06, 12, CFrame.new(center.X, D + 0.19, center.Z) * CFrame.Angles(0, 0, math.rad(90)), { Color = Color3.fromRGB(236, 246, 244), Material = Enum.Material.Marble, CanCollide = false })
+	-- Sprint 03A.1 : couches franchement étagées (6 centièmes de stud au moins entre deux faces,
+	-- 2 centièmes avant : elles scintillaient en bougeant la caméra) et pointes Nord-Sud au-dessus
+	-- des pointes Est-Ouest (elles se chevauchaient au même niveau près du centre)
+	local function disc(name: string, top: number, diameter: number, color: Color3, mat: Enum.Material)
+		Kit.cyl(rose, name, 0.2, diameter, CFrame.new(center.X, top - 0.1, center.Z) * CFrame.Angles(0, 0, math.rad(90)), { Color = color, Material = mat, CanCollide = false })
+	end
+	disc("CompassRing", D + 0.16, 25, C.Ocean, Enum.Material.Marble)
+	disc("CompassDisc", D + 0.22, 23.6, CREAM, Enum.Material.Marble)
+	disc("CompassInner", D + 0.28, 12, Color3.fromRGB(236, 246, 244), Enum.Material.Marble)
 	for k = 0, 3 do
-		compassPoint(rose, center, math.rad(45 + k * 90), 7.2, 2.2, C.Coral, C.Buoy, D + 0.21)
+		compassPoint(rose, center, math.rad(45 + k * 90), 7.2, 2.2, C.Coral, C.Buoy, D + 0.32)
 	end
 	for k = 0, 3 do
-		compassPoint(rose, center, math.rad(k * 90), 11, 3, C.Ocean, C.Lagoon, D + 0.23)
+		compassPoint(rose, center, math.rad(k * 90), 11, 3, C.Ocean, C.Lagoon, if k % 2 == 0 then D + 0.46 else D + 0.39)
 	end
-	Kit.cyl(rose, "CompassHub", 0.1, 2.4, CFrame.new(center.X, D + 0.26, center.Z) * CFrame.Angles(0, 0, math.rad(90)), { Color = C.Brass, Material = Enum.Material.Metal, CanCollide = false })
+	-- Moyeu assez large pour couvrir le croisement des pointes
+	disc("CompassHub", D + 0.56, 4.6, C.Brass, Enum.Material.Metal)
+	disc("CompassHubCap", D + 0.64, 1.8, CREAM, Enum.Material.Marble)
 	local nPlate = Kit.part(rose, "CompassN", Vector3.new(2.4, 0.05, 2.4), CFrame.new(center.X, D + 0.2, center.Z + 13.6), { Color = CREAM, Material = Enum.Material.Marble, CanCollide = false, Transparency = 1 })
 	Kit.text(nPlate, "N", C.Ocean, { Face = Enum.NormalId.Top, PixelsPerStud = 40 })
 	-- Terrasse d'arrivée surélevée et ses marches
@@ -386,17 +395,27 @@ local function plaza(port: Model)
 	local post = Vector3.new(L.CX - 6, D + 0.1, pz[2] + 5)
 	Kit.post(f, "SignPost", post, 9.5, 0.5, { Color = C.Wood, Material = Enum.Material.Wood })
 	Kit.ball(f, "SignPostCap", post + Vector3.new(0, 9.7, 0), 0.8, { Color = C.Brass, Material = Enum.Material.Metal })
-	-- { texte vu du Sud, texte vu du Nord, couleur, hauteur, décalage en X }. Attention : vu du
-	-- Sud (regard vers le Nord), l'Est (+X, Perles) est à GAUCHE de l'écran.
+	-- { texte vu du Sud, texte vu du Nord, couleur, hauteur, décalage en X, hauteur du panneau }.
+	-- Attention : vu du Sud (regard vers le Nord), l'Est (+X, Perles) est à GAUCHE de l'écran.
+	-- Sprint 03A.1 : chaque rue affiche les numéros de ses stands (ceux de Layout.plots, peints
+	-- aussi sur le panneau de chaque propriété), pour que « Coquillages / Perles » parle enfin.
+	local numbers: { [string]: { string } } = { ["Rue des Coquillages"] = {}, ["Rue des Perles"] = {} }
+	for _, plot in L.plots() do
+		table.insert(numbers[plot.street], tostring(plot.index))
+	end
+	local west = "Stands n° " .. table.concat(numbers["Rue des Coquillages"], " · ")
+	local east = "Stands n° " .. table.concat(numbers["Rue des Perles"], " · ")
 	local arrows = {
-		{ "▲ NAVETTES", "▼ NAVETTES", C.Buoy, 8.6, -1 },
-		{ "COQUILLAGES ▶", "◀ COQUILLAGES", C.Coral, 7.4, -1 },
-		{ "◀ PERLES", "PERLES ▶", C.Lagoon, 6.2, 1 },
-		{ "▲ LAVERIE · COMPTOIR", "▼ LAVERIE · COMPTOIR", C.Ocean, 5, 1 },
+		{ "▲ NAVETTES", "▼ NAVETTES", C.Buoy, 9, -1, 1 },
+		{ `RUE DES COQUILLAGES ▶\n{west}`, `◀ RUE DES COQUILLAGES\n{west}`, C.Coral, 7.45, -1, 1.7 },
+		{ `◀ RUE DES PERLES\n{east}`, `RUE DES PERLES ▶\n{east}`, C.Lagoon, 5.55, 1, 1.7 },
+		{ "▲ LAVERIE · COMPTOIR", "▼ LAVERIE · COMPTOIR", C.Ocean, 4.1, 1, 1 },
 	}
 	for _, a in arrows do
-		local p = post + Vector3.new((a[5] :: number) * 2.55, a[4] :: number, 0)
-		local board = Kit.part(f, "Arrow", Vector3.new(4.6, 1, 0.25), CFrame.lookAt(p, p + Vector3.new(0, 0, -1)), { Color = a[3] :: Color3, Material = Enum.Material.Wood })
+		local h = a[6] :: number
+		local w = if h > 1 then 7 else 4.6
+		local p = post + Vector3.new((a[5] :: number) * (w / 2 + 0.25), a[4] :: number, 0)
+		local board = Kit.part(f, "Arrow", Vector3.new(w, h, 0.25), CFrame.lookAt(p, p + Vector3.new(0, 0, -1)), { Color = a[3] :: Color3, Material = Enum.Material.Wood })
 		Kit.text(board, a[1] :: string, CREAM, { PixelsPerStud = 50 })
 		Kit.text(board, a[2] :: string, CREAM, { Name = "LabelBack", Face = Enum.NormalId.Back, PixelsPerStud = 50 })
 	end
@@ -450,7 +469,7 @@ end
 local function cleaning(port: Model, f: Folder)
 	local r = L.Cleaning -- { 20, -160, 50, -136 }, ouvert à l'Est
 	local m = Kit.model(f, "Cleaning")
-	flat(m, "LaundryFloor", r, D + 0.1, Color3.fromRGB(214, 238, 236), Enum.Material.Marble)
+	flat(m, "LaundryFloor", r, D + 0.16, Color3.fromRGB(214, 238, 236), Enum.Material.Marble)
 	local h = 11
 	-- Mur du fond en carreaux lagon, murets latéraux bas
 	Kit.box(m, "BackWall", Vector3.new(r[1], D, r[2] + 1), Vector3.new(r[1] + 0.8, D + h, r[4] - 1), { Color = C.Lagoon, Material = Enum.Material.Brick })
@@ -503,11 +522,11 @@ local function shop(port: Model, f: Folder)
 	local h = 11
 	local mid = (r[2] + r[4]) / 2
 	local wall = Color3.fromRGB(255, 196, 160)
-	flat(m, "ShopFloor", r, D + 0.1, C.Wood, Enum.Material.WoodPlanks)
+	flat(m, "ShopFloor", r, D + 0.16, C.Wood, Enum.Material.WoodPlanks)
 	-- Murs Nord, Sud, Est en stuc abricot
 	Kit.box(m, "WallE", Vector3.new(r[3] - 0.8, D, r[2]), Vector3.new(r[3], D + h, r[4]), { Color = wall, Material = Enum.Material.Plaster })
 	for _, zz in { r[2], r[4] - 0.8 } do
-		Kit.box(m, "WallSide", Vector3.new(r[1], D, zz), Vector3.new(r[3], D + h, zz + 0.8), { Color = wall, Material = Enum.Material.Plaster })
+		Kit.box(m, "WallSide", Vector3.new(r[1] + 0.8, D, zz), Vector3.new(r[3] - 0.8, D + h, zz + 0.8), { Color = wall, Material = Enum.Material.Plaster })
 	end
 	-- Façade : piliers, grande baie ouverte au centre (12 studs), linteau et enseigne
 	local open0, open1 = mid - 6, mid + 6
@@ -619,28 +638,31 @@ local function quay(port: Model, f: Folder)
 		clone(lampSrc, q, Vector3.new(x, D + 0.1, qr[2] + 1.5), 0)
 	end
 
-	-- Arche RÉCUP & FILS (pied du ponton) : piliers Art déco, linteau à gradins, ampoules
+	-- Arche RÉCUP & FILS à l'entrée du ponton : piliers Art déco, linteau à gradins, ampoules.
+	-- Sprint 03A.1 : les piliers sont sortis du quai (ils coupaient la circulation le long de
+	-- l'eau, x = 54 et 74) ; ils se dressent dans l'eau de part et d'autre du ponton.
 	local a = Kit.model(f, "Arch")
-	for _, x in { 54, 74 } do
-		Kit.box(a, "ArchPillar", Vector3.new(x - 1.5, D, -132), Vector3.new(x + 1.5, D + 17, -129), { Color = C.Ocean, Material = Enum.Material.Plaster })
-		Kit.box(a, "ArchBase", Vector3.new(x - 2, D, -132.5), Vector3.new(x + 2, D + 2, -128.5), { Color = CREAM, Material = Enum.Material.Plaster })
+	local az0, az1 = -125.6, -122.4 -- profondeur des piliers (le quai s'arrête à z = -126)
+	for _, x in { 55.4, 72.6 } do
+		Kit.box(a, "ArchPillar", Vector3.new(x - 1.5, 0, az0), Vector3.new(x + 1.5, D + 17, az1), { Color = C.Ocean, Material = Enum.Material.Plaster })
+		Kit.box(a, "ArchBase", Vector3.new(x - 2, 0, az0 - 0.4), Vector3.new(x + 2, D + 2, az1 + 0.4), { Color = CREAM, Material = Enum.Material.Plaster })
 		for _, y in { 6, 10, 14 } do
-			Kit.box(a, "ArchBand", Vector3.new(x - 1.6, D + y, -132.1), Vector3.new(x + 1.6, D + y + 0.5, -128.9), { Color = C.Brass, Material = Enum.Material.Metal })
+			Kit.box(a, "ArchBand", Vector3.new(x - 1.6, D + y, az0 - 0.1), Vector3.new(x + 1.6, D + y + 0.5, az1 + 0.1), { Color = C.Brass, Material = Enum.Material.Metal })
 		end
-		lifebuoy(a, CFrame.new(x, D + 4, -132.3) * CFrame.Angles(0, math.rad(90), 0))
-		lifebuoy(a, CFrame.new(x, D + 4, -128.7) * CFrame.Angles(0, math.rad(90), 0))
+		lifebuoy(a, CFrame.new(x, D + 4, az0 - 0.3) * CFrame.Angles(0, math.rad(90), 0))
+		lifebuoy(a, CFrame.new(x, D + 4, az1 + 0.3) * CFrame.Angles(0, math.rad(90), 0))
 	end
-	local lintel = Kit.box(a, "ArchLintel", Vector3.new(52, D + 17, -132.4), Vector3.new(76, D + 21, -128.6), { Color = CREAM, Material = Enum.Material.Plaster })
-	Kit.box(a, "ArchCrest", Vector3.new(58, D + 21, -132), Vector3.new(70, D + 22.6, -129), { Color = C.Ocean, Material = Enum.Material.Plaster })
-	Kit.box(a, "ArchCrestTop", Vector3.new(61.5, D + 22.6, -131.6), Vector3.new(66.5, D + 23.8, -129.4), { Color = C.Brass, Material = Enum.Material.Metal })
+	local lintel = Kit.box(a, "ArchLintel", Vector3.new(53.4, D + 17, az0 - 0.4), Vector3.new(74.6, D + 21, az1 + 0.4), { Color = CREAM, Material = Enum.Material.Plaster })
+	Kit.box(a, "ArchCrest", Vector3.new(58, D + 21, az0), Vector3.new(70, D + 22.6, az1), { Color = C.Ocean, Material = Enum.Material.Plaster })
+	Kit.box(a, "ArchCrestTop", Vector3.new(61.5, D + 22.6, az0 + 0.4), Vector3.new(66.5, D + 23.8, az1 - 0.4), { Color = C.Brass, Material = Enum.Material.Metal })
 	Kit.text(lintel, "RÉCUP & FILS", C.Ocean, { Face = Enum.NormalId.Front, PixelsPerStud = 30 })
 	Kit.text(lintel, "RÉCUP & FILS", C.Ocean, { Name = "LabelBack", Face = Enum.NormalId.Back, PixelsPerStud = 30 })
-	for k = 0, 15 do
-		for _, zz in { -132.6, -128.4 } do
-			Kit.ball(a, "ArchBulb", Vector3.new(52.8 + k * 1.493, D + 16.7, zz), 0.36, { Color = Color3.fromRGB(255, 232, 170), Material = Enum.Material.Neon, CanCollide = false, Tags = { "Marquee" }, Attrs = { Phase = k % 2 } })
+	for k = 0, 13 do
+		for _, zz in { az0 - 0.6, az1 + 0.6 } do
+			Kit.ball(a, "ArchBulb", Vector3.new(54.2 + k * 1.507, D + 16.7, zz), 0.36, { Color = Color3.fromRGB(255, 232, 170), Material = Enum.Material.Neon, CanCollide = false, Tags = { "Marquee" }, Attrs = { Phase = k % 2 } })
 		end
 	end
-	local pierSign = sign(a, "PierSign", Vector3.new(9, 1.4, 0.25), Vector3.new(64, D + 15, -132.5), Vector3.new(0, 0, -1), C.Buoy, "NAVETTES POUR LE PALACE", CREAM)
+	local pierSign = sign(a, "PierSign", Vector3.new(9, 1.4, 0.25), Vector3.new(64, D + 15.2, az0 - 0.4), Vector3.new(0, 0, -1), C.Buoy, "NAVETTES POUR LE PALACE", CREAM)
 	_ = pierSign
 
 	-- Bouées et barques décoratives (hors des trajectoires des navettes)
@@ -697,11 +719,21 @@ local function portLife(f: Folder)
 		return
 	end
 	local life = Kit.model(f, "Fun")
-	-- Cloche : sur le quai, à l'Est de l'arche
+	-- Cloche : sur un duc-d'albe (îlot de pieux) dans l'eau, juste à l'Est de l'arche.
+	-- Sprint 03A.1 : elle était sur le quai derrière le mur Nord de la boutique (x = 96), invisible
+	-- depuis la place. Ici on la voit en remontant la promenade, la caméra a toute la mer pour
+	-- tourner, elle ne gêne pas la circulation du quai et le prompt (9 studs) se déclenche depuis
+	-- le garde-corps.
 	local bell = fun:FindFirstChild("PortBell")
 	if bell then
+		local bx, bz = 81, -122.6
+		local dolphin = Kit.model(life, "BellDolphin")
+		Kit.box(dolphin, "DolphinDeck", Vector3.new(bx - 3, D - 0.4, bz - 2.8), Vector3.new(bx + 3, D, bz + 2.8), { Color = C.Wood, Material = Enum.Material.WoodPlanks })
+		for _, c in { { -2.5, -2.3 }, { 2.5, -2.3 }, { -2.5, 2.3 }, { 2.5, 2.3 } } do
+			Kit.post(dolphin, "DolphinPile", Vector3.new(bx + c[1], -2, bz + c[2]), D + 2.6, 0.9, { Color = WOOD_DARK, Material = Enum.Material.Wood })
+		end
 		local m = bell:Clone()
-		m:PivotTo(m:GetPivot() + Vector3.new(96 - 118, 0, -130.5 + 122))
+		m:PivotTo(m:GetPivot() + Vector3.new(bx - 118, 0, bz + 122))
 		m.Parent = life
 	end
 	-- Point photo : quai Ouest, l'hôtel en fond ; la caméra se place au Sud du joueur
@@ -710,6 +742,11 @@ local function portLife(f: Folder)
 		local m = photo:Clone()
 		local delta = Vector3.new(-20 - 97, 0, -129 + 121.8)
 		m:PivotTo(m:GetPivot() + delta)
+		-- Marque au sol posée au-dessus du quai (elle était 4 centièmes dessous et scintillait)
+		local mark = m:FindFirstChild("PhotoMark", true)
+		if mark and mark:IsA("BasePart") then
+			mark.Position += Vector3.new(0, 0.12, 0)
+		end
 		local stand = m:FindFirstChild("PhotoStand", true) :: BasePart?
 		if stand then
 			stand:SetAttribute("CameraFrom", stand.Position + Vector3.new(0, 2.5, -12.2))
@@ -736,94 +773,198 @@ local function portLife(f: Folder)
 end
 
 ---------------------------------------------------------------------------
--- 7. Le palace : couronne Art déco et brume violette (port seulement)
+-- 7. Le palace vu du port (sprint 03A.1) : façade lointaine, port seulement
 ---------------------------------------------------------------------------
+-- Le vrai hôtel (place de test) et sa façade (lieu du port) sont trop proches et trop plats
+-- vus du quai : au port, chaque client les masque (PortMood) et montre ce palace Art déco
+-- trois fois plus loin, plus haut, à gradins, au pied noyé dans une brume sombre, sous un
+-- nuage d'orage localisé traversé d'éclairs. L'hôtel jouable ne bouge pas.
+-- Pièces taguées PortOnly (masquées en expédition), sans collision ni ombre.
+local PALACE_Z = 300 -- façade Sud du corps central (le quai est à z -126)
 local function palace(port: Model)
-	local f = Kit.model(port, "PalaceDressing")
-	local O, S = B.Origin, B.Size
-	local roofY = O.Y + 5 * B.FloorHeight
-	local x0, x1, z0 = O.X, O.X + S.X, O.Z
-	local cx = (x0 + x1) / 2
-	local gold, deep, plum = C.Brass, Color3.fromRGB(64, 40, 86), Color3.fromRGB(110, 70, 150)
-	local function part(name: string, a: Vector3, b: Vector3, color: Color3, mat: Enum.Material?)
-		local p = Kit.box(f, name, a, b, { Color = color, Material = mat or Enum.Material.Concrete, CanCollide = false, CanQuery = false, Tags = { "PortOnly" } })
-		return p
-	end
-	-- Couronne centrale à gradins, posée derrière l'enseigne de l'hôtel (y 79..85) et visible
-	-- au-dessus ; sur le bord Sud du toit, loin de l'héliport (Nord-Ouest)
-	local ivory = Color3.fromRGB(242, 230, 206)
-	local steps = { { 64, 10, 13 }, { 46, 8, 11 }, { 30, 7, 9 }, { 16, 6, 7 } } -- largeur, hauteur, profondeur
-	local y = roofY
-	for _, s in steps do
-		local w, sh, dz = s[1], s[2], s[3]
-		part("Crown", Vector3.new(cx - w / 2, y, z0 + 1.5), Vector3.new(cx + w / 2, y + sh, z0 + 1.5 + dz), ivory)
-		part("CrownBand", Vector3.new(cx - w / 2 - 0.15, y + sh - 0.9, z0 + 1.3), Vector3.new(cx + w / 2 + 0.15, y + sh - 0.3, z0 + 1.7 + dz), gold, Enum.Material.Metal)
-		-- Nervures verticales prune (rythme Art déco), sur la face Sud
-		for xx = cx - w / 2 + 2.5, cx + w / 2 - 2.5, 5 do
-			part("CrownFin", Vector3.new(xx - 0.5, y + 0.6, z0 + 1.1), Vector3.new(xx + 0.5, y + sh - 1.2, z0 + 1.55), deep)
+	local f = Kit.model(port, "DistantPalace")
+	f:SetAttribute("PortOnly", true)
+	local cx = L.CX
+	local base = W - 1
+	local ivory = Color3.fromRGB(214, 200, 206) -- ivoire passé, teinté de lilas
+	local shade = Color3.fromRGB(150, 128, 152)
+	local glass = Color3.fromRGB(26, 18, 40)
+	local gold = C.Brass
+	local storm = Color3.fromRGB(42, 34, 56)
+	local function opts(color: Color3, mat: Enum.Material?, tags: { string }?): Kit.Props
+		local t = { "PortOnly" }
+		for _, x in tags or {} do
+			table.insert(t, x)
 		end
-		y += sh
+		return { Color = color, Material = mat or Enum.Material.Concrete, CanCollide = false, CanQuery = false, CastShadow = false, Tags = t }
 	end
-	-- Flèche dorée et feu d'obstacle
-	part("SpireBase", Vector3.new(cx - 2, y, z0 + 4), Vector3.new(cx + 2, y + 3, z0 + 8), gold, Enum.Material.Metal)
-	part("Spire", Vector3.new(cx - 0.7, y + 3, z0 + 5.3), Vector3.new(cx + 0.7, y + 24, z0 + 6.7), gold, Enum.Material.Metal)
-	local beacon = part("SpireLight", Vector3.new(cx - 0.9, y + 24, z0 + 5.1), Vector3.new(cx + 0.9, y + 25.6, z0 + 6.9), Color3.fromRGB(255, 60, 90), Enum.Material.Neon)
-	local l = Instance.new("PointLight")
-	l.Color = Color3.fromRGB(255, 70, 110)
-	l.Range = 30
-	l.Brightness = 2
-	l.Parent = beacon
-	-- Soleil Art déco doré sur la face Sud du 2e gradin, au-dessus de l'enseigne
-	local sunC = Vector3.new(cx, roofY + 12, z0 + 1.0)
+	local function box(name: string, a: Vector3, b: Vector3, color: Color3, mat: Enum.Material?, tags: { string }?): Part
+		return Kit.box(f, name, a, b, opts(color, mat, tags))
+	end
+	local lit = Random.new(1931)
+	-- Façade Sud d'un volume : piliers saillants (relief Art déco), baies sombres, quelques
+	-- fenêtres allumées qui grésillent (tag Flicker, comme l'hôtel en expédition)
+	local function facade(x0: number, x1: number, y0: number, y1: number, zf: number, bay: number, floor: number)
+		local n = math.max(1, math.floor((x1 - x0) / bay))
+		local step = (x1 - x0) / n
+		for k = 0, n do
+			local x = x0 + k * step
+			box("Pier", Vector3.new(x - 0.9, y0, zf - 1.6), Vector3.new(x + 0.9, y1 + 1.5, zf + 0.5), ivory)
+		end
+		for k = 0, n - 1 do
+			local xa, xb = x0 + k * step + 0.9, x0 + (k + 1) * step - 0.9
+			box("Bay", Vector3.new(xa, y0 + 2, zf - 0.4), Vector3.new(xb, y1 - 1, zf + 0.3), glass, Enum.Material.Glass)
+			for y = y0 + 3, y1 - floor, floor do
+				if lit:NextNumber() < 0.28 then
+					local w = box("PalaceWindow", Vector3.new(xa + 0.6, y, zf - 0.6), Vector3.new(xb - 0.6, y + floor * 0.55, zf - 0.45), C.Buoy:Lerp(Color3.fromRGB(255, 210, 140), lit:NextNumber()), Enum.Material.Neon, { "Flicker" })
+					w:SetAttribute("FarFlicker", true)
+				end
+			end
+		end
+	end
+	-- Socle rocheux noyé et terrasse d'eau sombre
+	box("PalaceRock", Vector3.new(cx - 120, -8, PALACE_Z - 18), Vector3.new(cx + 120, base + 3, PALACE_Z + 70), Color3.fromRGB(58, 50, 66), Enum.Material.Slate)
+	box("PalaceQuay", Vector3.new(cx - 46, base + 3, PALACE_Z - 12), Vector3.new(cx + 46, base + 4, PALACE_Z), shade, Enum.Material.Concrete)
+	-- Ailes en retrait, puis corps central et gradins Art déco
+	local wingTop = base + 4 + 62
+	for _, side in { -1, 1 } do
+		local xa = cx + side * 42
+		local xb = cx + side * 104
+		local lo, hi = math.min(xa, xb), math.max(xa, xb)
+		box("Wing", Vector3.new(lo, base + 4, PALACE_Z + 8), Vector3.new(hi, wingTop, PALACE_Z + 44), shade)
+		facade(lo + 2, hi - 2, base + 6, wingTop - 4, PALACE_Z + 8, 8, 8)
+		box("WingCornice", Vector3.new(lo - 1, wingTop - 1, PALACE_Z + 6.5), Vector3.new(hi + 1, wingTop + 1.2, PALACE_Z + 45), gold, Enum.Material.Metal)
+		-- Tour d'angle à gradins au bout de l'aile
+		local tx = cx + side * 98
+		local ty = wingTop
+		for _, w in { 16, 12, 8 } do
+			box("CornerTower", Vector3.new(tx - w / 2, ty, PALACE_Z + 10), Vector3.new(tx + w / 2, ty + 12, PALACE_Z + 10 + w), ivory)
+			box("CornerBand", Vector3.new(tx - w / 2 - 0.3, ty + 10.6, PALACE_Z + 9.6), Vector3.new(tx + w / 2 + 0.3, ty + 11.6, PALACE_Z + 10.6 + w), gold, Enum.Material.Metal)
+			ty += 12
+		end
+		box("CornerFinial", Vector3.new(tx - 0.8, ty, PALACE_Z + 13), Vector3.new(tx + 0.8, ty + 16, PALACE_Z + 14.6), gold, Enum.Material.Metal)
+	end
+	local bodyTop = base + 4 + 86
+	box("Body", Vector3.new(cx - 42, base + 4, PALACE_Z), Vector3.new(cx + 42, bodyTop, PALACE_Z + 46), ivory)
+	facade(cx - 40, cx + 40, base + 14, bodyTop - 4, PALACE_Z, 8, 8)
+	-- Porche monumental et marches
+	box("Porch", Vector3.new(cx - 12, base + 4, PALACE_Z - 6), Vector3.new(cx + 12, base + 22, PALACE_Z), shade)
+	box("PorchDoor", Vector3.new(cx - 6, base + 4, PALACE_Z - 6.4), Vector3.new(cx + 6, base + 17, PALACE_Z - 5.8), Color3.fromRGB(18, 10, 22), Enum.Material.SmoothPlastic)
+	box("PorchCrest", Vector3.new(cx - 13, base + 22, PALACE_Z - 7), Vector3.new(cx + 13, base + 24, PALACE_Z), gold, Enum.Material.Metal)
+	-- Enseigne
+	local sign = box("PalaceSign", Vector3.new(cx - 30, bodyTop - 16, PALACE_Z - 2.2), Vector3.new(cx + 30, bodyTop - 8, PALACE_Z - 1.6), Color3.fromRGB(30, 20, 40), Enum.Material.SmoothPlastic)
+	local g = Kit.text(sign, "GRAND HÔTEL MARÉE", Color3.fromRGB(255, 90, 120), { PixelsPerStud = 8, MaxDistance = 2000 })
+	g.LightInfluence = 0
+	-- Gradins du sommet, de plus en plus en retrait
+	local y = bodyTop
+	for i, s in { { 66, 20, 4 }, { 46, 16, 8 }, { 28, 14, 12 }, { 14, 10, 15 } } do
+		local w, h, back = s[1], s[2], s[3]
+		box("Setback", Vector3.new(cx - w / 2, y, PALACE_Z + back), Vector3.new(cx + w / 2, y + h, PALACE_Z + 40 - back), if i % 2 == 0 then ivory else shade)
+		box("SetbackBand", Vector3.new(cx - w / 2 - 0.4, y + h - 1.2, PALACE_Z + back - 0.4), Vector3.new(cx + w / 2 + 0.4, y + h, PALACE_Z + 40.4 - back), gold, Enum.Material.Metal)
+		-- Nervures verticales sur la face Sud de chaque gradin
+		for xx = cx - w / 2 + 3, cx + w / 2 - 3, 6 do
+			box("SetbackFin", Vector3.new(xx - 0.6, y + 1, PALACE_Z + back - 1), Vector3.new(xx + 0.6, y + h - 1.5, PALACE_Z + back), Color3.fromRGB(80, 56, 100))
+		end
+		y += h
+	end
+	-- Soleil Art déco éteint sur le premier gradin, flèche et feu rouge
+	local sunC = Vector3.new(cx, bodyTop + 8, PALACE_Z + 3.4)
 	for k = 0, 12 do
 		local ang = math.rad(-90 + k * 15)
-		local len = if k % 2 == 0 then 13 else 9
+		local len = if k % 2 == 0 then 14 else 9
 		local dir = Vector3.new(math.sin(ang), math.cos(ang), 0)
-		local mid = sunC + dir * (len / 2 + 3)
-		Kit.part(f, "SunRay", Vector3.new(1, len, 0.3), CFrame.new(mid) * CFrame.Angles(0, 0, -ang), { Color = gold, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false, Tags = { "PortOnly" } })
+		Kit.part(f, "SunRay", Vector3.new(1.2, len, 0.4), CFrame.new(sunC + dir * (len / 2 + 3)) * CFrame.Angles(0, 0, -ang), opts(gold, Enum.Material.Metal))
 	end
-	-- Tourelles d'angle à gradins, coiffées d'un fleuron
-	for _, x in { x0 + 8, x1 - 8 } do
-		local yy = roofY
-		for _, w in { 12, 9, 6 } do
-			part("CornerTower", Vector3.new(x - w / 2, yy, z0 + 1), Vector3.new(x + w / 2, yy + 6, z0 + 1 + w), ivory)
-			part("CornerBand", Vector3.new(x - w / 2 - 0.15, yy + 5.2, z0 + 0.85), Vector3.new(x + w / 2 + 0.15, yy + 5.7, z0 + 1.15 + w), gold, Enum.Material.Metal)
-			yy += 6
-		end
-		part("CornerFinial", Vector3.new(x - 0.6, yy, z0 + 3.4), Vector3.new(x + 0.6, yy + 9, z0 + 4.6), gold, Enum.Material.Metal)
-	end
-	-- Brume violette au pied du palace : émetteurs larges et lents, lumières pourpres
+	box("Spire", Vector3.new(cx - 1.4, y, PALACE_Z + 18.6), Vector3.new(cx + 1.4, y + 34, PALACE_Z + 21.4), gold, Enum.Material.Metal)
+	local beacon = box("SpireLight", Vector3.new(cx - 1.8, y + 34, PALACE_Z + 18.2), Vector3.new(cx + 1.8, y + 37, PALACE_Z + 21.8), Color3.fromRGB(255, 50, 80), Enum.Material.Neon)
+	local bl = Instance.new("PointLight")
+	bl.Color = Color3.fromRGB(255, 60, 100)
+	bl.Range = 40
+	bl.Brightness = 2
+	bl.Parent = beacon
+	local top = y + 37
+
+	-- Brume sombre et violette au pied (émetteurs larges et lents)
 	local mist = Kit.folder(f, "Mist")
-	local spots = {
-		Vector3.new(x0 + 10, W + 3, z0 - 8), Vector3.new(cx - 24, W + 3, z0 - 10), Vector3.new(cx + 24, W + 3, z0 - 10), Vector3.new(x1 - 10, W + 3, z0 - 8),
-		Vector3.new(x0 - 10, W + 3, z0 + 30), Vector3.new(x1 + 10, W + 3, z0 + 30), Vector3.new(cx, W + 3, z0 - 18),
-	}
-	for k, p in spots do
-		local e = Kit.part(mist, "MistSource", Vector3.new(28, 2, 10), CFrame.new(p), { Transparency = 1, CanCollide = false, CanQuery = false, CastShadow = false, Tags = { "PortOnly" } })
+	for k = -3, 3 do
+		local p = Vector3.new(cx + k * 34, W + 4, PALACE_Z - 22 + math.abs(k) * 4)
+		local e = Kit.part(mist, "MistSource", Vector3.new(36, 2, 14), CFrame.new(p), { Transparency = 1, CanCollide = false, CanQuery = false, CastShadow = false, Tags = { "PortOnly" } })
 		local pe = Instance.new("ParticleEmitter")
 		pe.Name = "Mist"
-		pe.Rate = 1.6
-		pe.Lifetime = NumberRange.new(10, 16)
-		pe.Speed = NumberRange.new(0.6, 1.6)
-		pe.SpreadAngle = Vector2.new(70, 20)
+		pe.Rate = 1.4
+		pe.Lifetime = NumberRange.new(12, 18)
+		pe.Speed = NumberRange.new(0.5, 1.4)
+		pe.SpreadAngle = Vector2.new(70, 15)
 		pe.Rotation = NumberRange.new(0, 360)
-		pe.RotSpeed = NumberRange.new(-8, 8)
-		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 10), NumberSequenceKeypoint.new(1, 22) })
-		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.72), NumberSequenceKeypoint.new(0.75, 0.8), NumberSequenceKeypoint.new(1, 1) })
-		pe.Color = ColorSequence.new(Color3.fromRGB(170, 110, 225), Color3.fromRGB(96, 64, 150))
-		pe.LightEmission = 0.25
-		pe.LightInfluence = 0.6
-		pe.Acceleration = Vector3.new(0, 0.15, 0)
+		pe.RotSpeed = NumberRange.new(-6, 6)
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 22), NumberSequenceKeypoint.new(1, 44) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.55), NumberSequenceKeypoint.new(0.75, 0.65), NumberSequenceKeypoint.new(1, 1) })
+		pe.Color = ColorSequence.new(Color3.fromRGB(92, 52, 128), Color3.fromRGB(40, 24, 62))
+		pe.LightEmission = 0.1
+		pe.LightInfluence = 0.3
+		pe.Acceleration = Vector3.new(0, 0.12, 0)
 		pe.Parent = e
-		if k % 2 == 1 then
+		if k % 2 == 0 then
 			local pl = Instance.new("PointLight")
-			pl.Color = plum
-			pl.Range = 40
-			pl.Brightness = 1.4
+			pl.Color = Color3.fromRGB(130, 70, 190)
+			pl.Range = 50
+			pl.Brightness = 1.2
 			pl.Shadows = false
 			pl.Parent = e
 		end
 	end
+
+	-- Nuage d'orage localisé : masse de boules sombres (low poly) et fumée sur les bords
+	local cloud = Kit.folder(f, "StormCloud")
+	local cy = top + 26
+	local crng = Random.new(77)
+	for k = 1, 14 do
+		local a = (k / 14) * math.pi * 2
+		local r = crng:NextNumber(10, 70)
+		local d = crng:NextNumber(36, 64)
+		local p = Vector3.new(cx + math.cos(a) * r * 1.6, cy + crng:NextNumber(-8, 10), PALACE_Z + 30 + math.sin(a) * r * 0.6)
+		Kit.ball(cloud, "CloudPuff", p, d, opts(storm:Lerp(Color3.fromRGB(70, 56, 92), crng:NextNumber()), Enum.Material.SmoothPlastic))
+	end
+	Kit.ball(cloud, "CloudCore", Vector3.new(cx, cy - 6, PALACE_Z + 30), 80, opts(storm, Enum.Material.SmoothPlastic))
+	for _, dx in { -60, 0, 60 } do
+		local e = Kit.part(cloud, "CloudFringe", Vector3.new(60, 4, 40), CFrame.new(cx + dx, cy - 22, PALACE_Z + 30), { Transparency = 1, CanCollide = false, CanQuery = false, CastShadow = false, Tags = { "PortOnly" } })
+		local pe = Instance.new("ParticleEmitter")
+		pe.Name = "CloudFringe"
+		pe.Rate = 0.8
+		pe.Lifetime = NumberRange.new(14, 20)
+		pe.Speed = NumberRange.new(0.3, 1)
+		pe.Rotation = NumberRange.new(0, 360)
+		pe.RotSpeed = NumberRange.new(-4, 4)
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 30), NumberSequenceKeypoint.new(1, 50) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.45), NumberSequenceKeypoint.new(1, 1) })
+		pe.Color = ColorSequence.new(Color3.fromRGB(46, 36, 62))
+		pe.LightInfluence = 0.4
+		pe.Parent = e
+	end
+	-- Éclair (PortMood l'allume de temps en temps) : zigzag sous le nuage vers la flèche,
+	-- invisible au repos, et lumière d'orage dans le nuage
+	local bolt = Kit.model(f, "Lightning")
+	local from = Vector3.new(cx + 34, cy - 30, PALACE_Z + 10)
+	local brng = Random.new(5)
+	local pts = { from }
+	for k = 1, 6 do
+		local t = k / 6
+		local p = from:Lerp(Vector3.new(cx + 3, top - 2, PALACE_Z + 20), t)
+		table.insert(pts, if k < 6 then p + Vector3.new(brng:NextNumber(-6, 6), 0, brng:NextNumber(-2, 2)) else p)
+	end
+	for k = 1, #pts - 1 do
+		local a, b = pts[k], pts[k + 1]
+		local seg = Kit.part(bolt, "Bolt", Vector3.new(0.8, 0.8, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b), opts(Color3.fromRGB(230, 210, 255), Enum.Material.Neon, { "LightningBolt" }))
+		seg.Transparency = 1
+	end
+	local flash = Kit.part(cloud, "StormLight", Vector3.new(2, 2, 2), CFrame.new(cx, cy - 18, PALACE_Z), { Transparency = 1, CanCollide = false, CanQuery = false, CastShadow = false, Tags = { "PortOnly", "StormFlash" } })
+	local fl = Instance.new("PointLight")
+	fl.Name = "Flash"
+	fl.Color = Color3.fromRGB(200, 180, 255)
+	fl.Range = 160
+	fl.Brightness = 0
+	fl.Shadows = false
+	fl.Parent = flash
 end
 
 ---------------------------------------------------------------------------

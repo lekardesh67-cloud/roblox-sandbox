@@ -42,6 +42,11 @@ local PortMood = {
 	-- Mer vue du port (FloodWater, teintée sur ce client seulement) : lagon turquoise sur le haut-fond
 	Water = { Color = Color3.fromRGB(30, 172, 188), Transparency = 0.32, Reflectance = 0.18 },
 	HideCity = true, -- la ville engloutie (décor de l'expédition) ne se voit pas depuis le port
+	-- Sprint 03A.1 : hôtel jouable (place de test) et façade (lieu du port) masqués au port ; le
+	-- palace lointain du village (Village.luau, DistantPalace) les remplace
+	HideAtPort = { "Hotel", "HotelFacade" },
+	-- Éclairs dans le nuage d'orage du palace : intervalle (s) et volume du tonnerre
+	Lightning = { Every = { 7, 16 }, Volume = 0.35 },
 	Effects = { -- effets posés par World (rayons du soleil, halo) : doux, sinon les pavés clairs éblouissent
 		Rays = { Intensity = 0.06 },
 		Glow = { Intensity = 0.2 },

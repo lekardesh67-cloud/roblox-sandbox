@@ -179,6 +179,43 @@ function PortMood.start()
 	CollectionService:GetInstanceAddedSignal("PortOnly"):Connect(function(inst)
 		showPortOnly(inst, PortMood.atPort())
 	end)
+	-- Masquage local d'un grand modèle (hôtel) : pièces, décalques, textes et particules.
+	-- Les états d'origine des textes et particules sont gardés pour être rendus tels quels.
+	local farState: { [Instance]: boolean } = {}
+	local function hideOne(d: Instance, hide: boolean)
+		if d:IsA("BasePart") or d:IsA("Decal") then
+			(d :: any).LocalTransparencyModifier = if hide then 1 else 0
+		elseif d:IsA("SurfaceGui") or d:IsA("BillboardGui") or d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Light") then
+			if hide then
+				if farState[d] == nil then
+					farState[d] = (d :: any).Enabled
+				end
+				(d :: any).Enabled = false
+			elseif farState[d] ~= nil then
+				(d :: any).Enabled = farState[d]
+				farState[d] = nil
+			end
+		end
+	end
+	local watched: { [Instance]: boolean } = {}
+	local function hideFar(m: Instance, hide: boolean)
+		for _, d in m:GetDescendants() do
+			hideOne(d, hide)
+		end
+		if not watched[m] then
+			watched[m] = true
+			-- Pièces ajoutées plus tard (reconstruction, streaming) : même visibilité
+			m.DescendantAdded:Connect(function(d)
+				hideOne(d, PortMood.atPort())
+			end)
+		end
+	end
+	-- Modèles arrivés après le premier passage (l'hôtel se construit après le port)
+	workspace.ChildAdded:Connect(function(child)
+		if table.find(Mood.HideAtPort, child.Name) then
+			task.defer(hideFar, child, PortMood.atPort())
+		end
+	end)
 
 	local function apply()
 		local port = PortMood.atPort()
@@ -218,9 +255,17 @@ function PortMood.start()
 				end
 			end
 		end
-		-- Décor réservé au port (couronne et brume du palace, fond marin Nord) : masqué ailleurs
+		-- Décor réservé au port (palace lointain, brume, orage, fond marin Nord) : masqué ailleurs
 		for _, inst in CollectionService:GetTagged("PortOnly") do
 			showPortOnly(inst, port)
+		end
+		-- Hôtel jouable (place de test) et façade du lieu du port : masqués au port, où le palace
+		-- lointain les remplace (sprint 03A.1). Ils ne bougent pas : l'expédition les retrouve.
+		for _, name in Mood.HideAtPort do
+			local m = workspace:FindFirstChild(name)
+			if m then
+				hideFar(m, port)
+			end
 		end
 		-- Mer : turquoise au port, eau sombre de l'hôtel en expédition
 		local water = workspace:FindFirstChild("FloodWater")
@@ -290,6 +335,10 @@ function PortMood.start()
 	-- Dans le lieu du port, la façade (HotelFacade) a déjà les siennes.
 	local windows: { BasePart } = {}
 	task.spawn(function()
+		-- Sprint 03A.1 : le vrai hôtel est masqué au port (palace lointain), plus de lueurs ici
+		if table.find(Mood.HideAtPort, "Hotel") then
+			return
+		end
 		local hotel = workspace:WaitForChild("Hotel", 20)
 		if not hotel then
 			return
@@ -325,6 +374,60 @@ function PortMood.start()
 			consider(d)
 		end
 		hotel.DescendantAdded:Connect(consider)
+	end)
+
+	-- Orage sur le palace lointain (sprint 03A.1) : de temps en temps, le nuage s'illumine,
+	-- un éclair sur deux descend vers la flèche, puis le tonnerre roule, retardé par la distance
+	task.spawn(function()
+		local lrng = Random.new()
+		local every = Mood.Lightning.Every
+		while true do
+			task.wait(lrng:NextNumber(every[1], every[2]))
+			if not PortMood.atPort() then
+				continue
+			end
+			local flashes = {}
+			for _, p in CollectionService:GetTagged("StormFlash") do
+				local l = p:FindFirstChild("Flash")
+				if l and l:IsA("PointLight") and p:IsDescendantOf(workspace) then
+					table.insert(flashes, { part = p :: BasePart, light = l })
+				end
+			end
+			if #flashes == 0 then
+				continue
+			end
+			local bolts = {}
+			if lrng:NextNumber() < 0.5 then
+				for _, b in CollectionService:GetTagged("LightningBolt") do
+					if b:IsA("BasePart") and b:IsDescendantOf(workspace) then
+						table.insert(bolts, b)
+					end
+				end
+			end
+			for k = 1, lrng:NextInteger(1, 3) do
+				for _, f in flashes do
+					f.light.Brightness = if k == 1 then 7 else 4
+				end
+				for _, b in bolts do
+					b.Transparency = 0
+				end
+				task.wait(lrng:NextNumber(0.05, 0.09))
+				for _, f in flashes do
+					f.light.Brightness = 0
+				end
+				for _, b in bolts do
+					b.Transparency = 1
+				end
+				task.wait(lrng:NextNumber(0.06, 0.16))
+			end
+			local camera = workspace.CurrentCamera
+			local distance = (flashes[1].part.Position - camera.CFrame.Position).Magnitude
+			task.delay(math.clamp(distance / 340, 0.5, 2.5), function()
+				if PortMood.atPort() then
+					Audio.play("Thunder", Mood.Lightning.Volume)
+				end
+			end)
+		end
 	end)
 
 	-- Phare et ampoules
