@@ -114,3 +114,28 @@ Proposé par Claude, appliqué mais **à valider** :
 - Toit écrit : verrière, châteaux d'eau à l'angle Sud-Est, climatiseurs bas, blocs de secours, panneau « radio / hélistation » ; rien de haut entre l'escalier et l'hélistation (lot D).
 - La chambre barricadée reste une chambre d'hôtel : elle tombe donc toujours au 2e, sur l'un de 11 emplacements (lot E).
 - Contrôle qualité de l'hôtel : `HotelLayout.validate` (150 plans) et `HotelAudit` (100 hôtels construits) avant chaque livraison touchant l'hôtel ; procédure dans `docs/sprint03b/PROCEDURES.md` (lot E).
+
+## 18 décembre — sprint 04, le Groom
+
+Validé par Cyrille (brief du sprint 04) :
+- Rendre le Groom iconique : modèle proche de la référence, animations et personnalité, identité sonore, première
+  apparition mise en scène et vérifiée, présence dynamique, progression par étage, mesures.
+- Un seul Groom physique partagé par tous les joueurs ; repositionnement invisible uniquement.
+- Aucun danger au 1er étage. Après une capture, le joueur doit vraiment pouvoir fuir ; l'objet perdu est récupérable,
+  et revenir le chercher est un nouveau risque. Pas de boucle de capture.
+- Non gore, pour les 10-15 ans. Ressources autorisées uniquement. Un commit local par lot, sans push, sans publication,
+  sans dépense. Production directe sans attendre la validation de l'audit (message du 18 au soir).
+
+Proposé par Claude, appliqué mais **à valider** (détails : `docs/sprint04/README.md`) :
+- Modèle fait main (`tools/groom/BuildGroom.luau`, 203 pièces) plutôt que l'avatar généré par IA (gardé pour comparer).
+- Sons : sonnette de réception (signature, double coup à la détection), pas mouillés, inspiration, froissement, nappe de
+  poursuite APM ; étouffement derrière les murs et entre étages. À vérifier à l'oreille.
+- Première apparition : coupure de courant d'une demi-seconde, il est là au bout du regard et fixe le joueur ;
+  « remarqué » = visible 0,45 s et passé près du centre de l'écran ; 2 essais au 1er, puis une version douce au 2e.
+- Silences maximaux par étage : 80-110 s au 1er, 30-45 s au 2e, 26-38 s au 3e, 22-32 s au 4e, 18-28 s au 5e ; part des
+  apparitions 45 % au 2e, 50 %, 55 %, 60 % au 5e ; le reste en présence sonore.
+- Capture : l'objet tombe au sol (récupérable) au lieu d'être gardé ; le Groom le garde 6 à 9 s ; victime épargnée 12 s,
+  pas de nouvelle capture du même joueur avant 25 s, sauf s'il revient près de l'objet pendant la garde.
+- Toit refuge : le Groom n'y poursuit personne.
+- Mesures par joueur (présent, visible en théorie, à l'écran, remarqué ; vues, sons, plus long silence, poursuites,
+  captures, quasi-captures) envoyées en télémétrie en fin de partie (`Groom_Bilan`, `Groom_Premiere_Vue`).

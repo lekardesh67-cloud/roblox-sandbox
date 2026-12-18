@@ -154,10 +154,10 @@ Tuning.Groom = {
 	-- poursuite autorisée. L'étage 6 (toit) reste sans Groom.
 	Floors = {
 		[1] = { quiet = { 80, 110 }, sight = 0, speed = 1, hearing = 1, chase = false },
-		[2] = { quiet = { 50, 70 }, sight = 0.45, speed = 0.92, hearing = 0.85, chase = true, chaseTime = 0.8 },
-		[3] = { quiet = { 38, 55 }, sight = 0.5, speed = 1, hearing = 1, chase = true, chaseTime = 1 },
-		[4] = { quiet = { 30, 45 }, sight = 0.55, speed = 1.04, hearing = 1.08, chase = true, chaseTime = 1.1 },
-		[5] = { quiet = { 24, 38 }, sight = 0.6, speed = 1.08, hearing = 1.15, chase = true, chaseTime = 1.2 },
+		[2] = { quiet = { 30, 45 }, sight = 0.45, speed = 0.92, hearing = 0.85, chase = true, chaseTime = 0.8 },
+		[3] = { quiet = { 26, 38 }, sight = 0.5, speed = 1, hearing = 1, chase = true, chaseTime = 1 },
+		[4] = { quiet = { 22, 32 }, sight = 0.55, speed = 1.04, hearing = 1.08, chase = true, chaseTime = 1.1 },
+		[5] = { quiet = { 18, 28 }, sight = 0.6, speed = 1.08, hearing = 1.15, chase = true, chaseTime = 1.2 },
 		[6] = { quiet = { 1e9, 1e9 }, sight = 0, speed = 1, hearing = 0, chase = false }, -- toit : refuge, pas de Groom
 	},
 	-- Capture (lot F) : l'objet tombe, il le garde un moment, puis s'en va.

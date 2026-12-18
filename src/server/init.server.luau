@@ -80,6 +80,8 @@ if RunService:IsStudio() then
 			return Expedition.debugSound(player)
 		elseif command == "overdue" then
 			return Expedition.debugOverdue(player)
+		elseif command == "director" then
+			Expedition.debugDirector(args[2] ~= false)
 		elseif command == "pick" then
 			return Expedition.debugPickNearest(player)
 		elseif command == "wakeMonster" then

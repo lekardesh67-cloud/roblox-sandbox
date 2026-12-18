@@ -34,6 +34,7 @@ local LivingLoot = require(script.Parent:WaitForChild("LivingLoot"))
 local Rescue = require(script.Parent:WaitForChild("Rescue"))
 local Monster = require(script.Parent:WaitForChild("Monster"))
 local GroomDirector = require(script.Parent:WaitForChild("GroomDirector"))
+local GroomStats = require(script.Parent:WaitForChild("GroomStats"))
 local Pings = require(script.Parent:WaitForChild("Pings"))
 local Noise = require(script.Parent:WaitForChild("Noise"))
 local Objectives = require(script.Parent:WaitForChild("Objectives"))
@@ -237,6 +238,7 @@ local function sendSummary(player: Player, result: string, gained: number, lost:
 	local xp = grantXp(player, result == "extracted", result == "extracted" and where == "toit")
 	if xp then -- une seule fois par partie
 		Telemetry.runEnded(player, runIndex, result, gained, if s then s.maxFloor else 1, gained + lost, where)
+		GroomStats.finish(player, result)
 	end
 	summaryRemote:FireClient(player, {
 		result = result,
@@ -576,6 +578,7 @@ function Expedition.start(participants: { Player }): boolean
 			-- Le Groom se montre à l'étage 1 (première apparition, GroomDirector), mais ne chasse
 			-- qu'à partir de l'étage 2 : réveil quand le délai est passé ET qu'un joueur y est.
 			GroomDirector.begin()
+			GroomStats.begin()
 			monsterWakeAt = os.clock() + Tuning.Monster.WakeDelay
 		end
 	end)
@@ -1087,6 +1090,7 @@ function Expedition.init()
 	Survival.init()
 	Monster.init(layout :: any, onGrab)
 	GroomDirector.init()
+	GroomStats.init(GroomDirector.listen)
 	Objectives.init(say)
 	Shortcuts.init(say)
 	Pings.init()
@@ -1190,6 +1194,10 @@ function Expedition.debugOverdue(player: Player)
 	return GroomDirector.debugOverdue(player)
 end
 
+function Expedition.debugDirector(on: boolean)
+	GroomDirector.setEnabled(on)
+end
+
 -- Débogage : ramasse l'objet de butin le plus proche (tests de capture)
 function Expedition.debugPickNearest(player: Player)
 	local root = rootOf(player)
@@ -1215,7 +1223,7 @@ function Expedition.debugPickNearest(player: Player)
 end
 
 function Expedition.debugGroom(): { [string]: any }
-	return { director = GroomDirector.debugState(), monster = Monster.debugState() }
+	return { director = GroomDirector.debugState(), monster = Monster.debugState(), stats = GroomStats.debugAll() }
 end
 
 function Expedition.debugWakeMonster()

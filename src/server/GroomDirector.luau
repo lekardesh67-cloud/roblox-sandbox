@@ -71,6 +71,7 @@ local nextActionAt = math.huge
 local tickAt = 0
 local rng = Random.new()
 local listeners: { Listener } = {}
+local enabled = true -- désactivable pour mesurer le Groom « nu » (comparaison, DebugHook director)
 
 local function emit(signal: string, player: Player, value: any?)
 	for _, fn in listeners do
@@ -664,6 +665,13 @@ function Director.listen(fn: Listener)
 	table.insert(listeners, fn)
 end
 
+function Director.setEnabled(on: boolean)
+	enabled = on
+	if not on and scene then
+		endScene(scene :: Scene)
+	end
+end
+
 -- Montée des eaux : la partie commence.
 function Director.begin()
 	running = true
@@ -701,6 +709,9 @@ function Director.step(_dt: number)
 		end
 	end
 	senseTick(now)
+	if not enabled then
+		return
+	end
 
 	-- Scène en cours : la surveiller
 	local sc = scene
