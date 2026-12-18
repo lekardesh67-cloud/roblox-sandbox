@@ -66,3 +66,33 @@ seulement à moins de 220 studs de la caméra.
 lot 2) viennent surtout des palmiers et rochers générés et des nombreux matériaux ; piste :
 moins de palmiers visibles en même temps, `RenderFidelity` Performance au loin, regrouper les
 petites pièces décoratives.
+
+## Lot 4 — réintégration fonctionnelle
+
+Simulé dans Studio, un joueur de test, en déclenchant les vraies invites (ProximityPrompt) côté
+client ; aucun test avec de vrais joueurs.
+
+| Fonction | Résultat |
+|---|---|
+| Attribution de propriété | propriété n° 1 au joueur (attribut Display = 1), palier 1, 4 emplacements |
+| Comptoir « Ouvrir la boutique » | fenêtre du Comptoir ouverte, bouton FERMER fonctionne |
+| Lutrin « Consulter mes collections » | catalogue ouvert sur l'onglet Collection (0/22), croix de fermeture fonctionne |
+| Cloche du port | sonne (compteur BellRings = 1) |
+| Point photo | caméra cadrée sur le joueur, palace et couronne en fond, message « Souvenir… » |
+| Plongeoir | éclaboussure puis retour sur le ponton en 1,8 s (compteur Dives = 1) |
+| Embarquement navette 1 | Boat = 1, départ 6,3 s après, arrivée à l'hôtel (statut active) |
+| Sortie de secours de l'hôtel → port | retour en 6 s à 9,4 studs du bac de lavage, écran « Sorti vivant ! » |
+| Classement et tableau des contrats | textes affichés, tournés vers la place |
+| Phare, ampoules, bouées, palmiers | animés côté client (mesuré au lot 3) |
+| Caméra du menu principal | cadre l'axe apparition → place → arche → palace (capture lot3-menu) |
+| Façade de l'hôtel (place lobby) | même hauteur de toit (y 74) et même enseigne que l'hôtel : la couronne s'y pose pareil |
+| Places lobby et partie | `rojo build` des deux projets réussi (StudioAssets inclus dans les deux) |
+
+Non testé ici : le lavage avec des objets dans le sac (chemin de code inchangé, seule l'invite a
+été vérifiée), les navettes 2 et 3 (même code que la 1), le voyage réel entre deux places
+publiées (impossible sans publication, IDs de places à 0).
+
+Remarques : la barque décorative `RecupBoat` contient une pièce nommée `Board` (copie de l'ancien
+port, sans effet : les navettes ne lisent que leurs propres pièces). En sautant juste au bout du
+plongeoir, le personnage peut s'accrocher à son extrémité (état « grimper ») au lieu de tomber ;
+comportement de l'ancien plongeoir, à surveiller au lot 5.
