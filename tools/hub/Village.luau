@@ -585,6 +585,9 @@ local function quay(port: Model, f: Folder)
 	railing(q, Vector3.new(L.Pier[3] + 0.5, D, zr), Vector3.new(qr[3] - 0.5, D, zr))
 	-- Ponton principal : pilotis, rambardes, trouées des passerelles (navettes 1 à 3)
 	local p = L.Pier
+	-- Plancher du ponton (oublié au lot 3 : sans lui, on tombait à l'eau entre l'arche et les navettes)
+	Kit.slab(q, "PierDeck", p, D + 0.1, D - 0.9, { Color = C.Wood, Material = Enum.Material.WoodPlanks })
+	Kit.box(q, "PierEdge", Vector3.new(p[1] - 0.2, D - 1.2, p[4] - 0.4), Vector3.new(p[3] + 0.2, D + 0.15, p[4] + 0.2), { Color = WOOD_DARK, Material = Enum.Material.Wood })
 	for zz = p[2] + 3, p[4], 7 do
 		for _, xx in { p[1] + 0.4, p[3] - 0.4 } do
 			Kit.post(q, "PierPiling", Vector3.new(xx, 0, zz), D + 1.4, 1.1, { Color = WOOD_DARK, Material = Enum.Material.Wood })
@@ -917,6 +920,22 @@ local function markers(port: Model)
 	end
 end
 
+-- Budget d'ombres (mesuré au lot 5 : la passe d'ombres faisait 74 % des triangles et 60 % des
+-- appels de dessin à l'apparition). Les petites pièces ne projettent plus d'ombre, ni les
+-- palmiers et rochers générés des plages et des îlots ; ceux de la place gardent la leur.
+local SHADOW_MIN_VOLUME = 40
+local function shadowBudget(port: Model)
+	local nature = port:FindFirstChild("Nature")
+	for _, d in port:GetDescendants() do
+		if d:IsA("BasePart") and d.CastShadow then
+			local s = d.Size
+			if s.X * s.Y * s.Z < SHADOW_MIN_VOLUME or (nature and d:IsA("MeshPart") and d:IsDescendantOf(nature)) then
+				d.CastShadow = false
+			end
+		end
+	end
+end
+
 function Village.build(): Model
 	local assets = ServerStorage:FindFirstChild("StudioAssets")
 	meshes = assets and assets:FindFirstChild("HubMeshes") :: Folder?
@@ -943,6 +962,7 @@ function Village.build(): Model
 	nature(port)
 	market(port)
 	markers(port)
+	shadowBudget(port)
 	port.Parent = workspace
 	return port
 end

@@ -96,3 +96,47 @@ Remarques : la barque décorative `RecupBoat` contient une pièce nommée `Board
 port, sans effet : les navettes ne lisent que leurs propres pièces). En sautant juste au bout du
 plongeoir, le personnage peut s'accrocher à son extrémité (état « grimper ») au lieu de tomber ;
 comportement de l'ancien plongeoir, à surveiller au lot 5.
+
+## Lot 5 — tests et optimisation
+
+Simulé dans Studio sur PC (un joueur de test) ; pas d'appareil mobile réel ni de vrais joueurs.
+
+### Rendu
+
+La passe d'ombres représentait 74 % des triangles (398 000 sur 537 000) et 59 % des appels de
+dessin (562 sur 948) à l'apparition. Correction dans `Village.luau` (`shadowBudget`) : plus
+d'ombre pour les pièces de moins de 40 studs³ ni pour les palmiers et rochers générés des plages
+et îlots ; les palmiers de la place et de la terrasse gardent la leur. Pièces du port avec ombre :
+191 sur 2 703.
+
+| Vue | Lot 3 | Lot 5 |
+|---|---|---|
+| Apparition | 552 869 triangles, 952 appels | 125 932 triangles, 372 appels |
+| Place centrale | 423 105 triangles, 889 appels | 157 181 triangles, 457 appels |
+| Vue aérienne | 453 942 triangles, 522 appels | 186 229 triangles, 352 appels |
+| Quai | — | 74 405 triangles, 251 appels |
+| Images par seconde (PC) | 60, pire image 19 ms | 59, pire image 34 ms |
+
+Ces chiffres comprennent l'hôtel complet de la place de test ; dans la place lobby publiée, il
+est remplacé par la façade (`HotelFacade`), plus légère.
+
+### Circulation
+
+| Trajet (marche réelle du personnage, 16 studs/s) | Résultat |
+|---|---|
+| Apparition → navette 1 | 9,8 s, embarqué |
+| Apparition → navette 2 (bout du ponton) | 10,2 s, embarqué (objectif < 10 s dépassé de 0,2 s) |
+| Apparition → navette 3 | 9,8 s, embarqué |
+| Pathfinding apparition → comptoir, lavage, cloche, photo, plongeoir, phare, propriétés 1, 6, 11, 16, 20 | tous trouvés (63 à 205 studs) |
+
+**Régression trouvée et corrigée** : le plancher du ponton des navettes (entre l'arche et les
+trois navettes) manquait depuis le lot 3 ; on tombait à l'eau et on était repêché au lavage. Le
+test d'embarquement du lot 4 ne l'avait pas vu (personnage placé directement sur la navette).
+
+### Console et divers
+
+Aucune erreur nouvelle. Port : 26 lumières, 10 émetteurs de particules (hors objets exposés).
+
+Non fait : simulation mobile dans l'émulateur d'appareils de Studio (non pilotable depuis les
+outils) ; les budgets ci-dessus sont la mesure de substitution. À faire par Cyrille ou Codex :
+un essai sur téléphone réel après publication privée.
