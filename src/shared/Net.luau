@@ -27,6 +27,7 @@ Net.Names = {
 	UseTool = "UseTool", -- client -> serveur : outil d'expédition utilisé (id, direction du regard)
 	PortEvent = "PortEvent", -- serveur -> client : petits moments du port (photo, plongeon)
 	LivingAct = "LivingAct", -- client -> serveur : butin vivant { op = "shush" | "drop", id }
+	GroomSight = "GroomSight", -- client -> serveur : ce que le joueur voit du Groom (« screen », « noticed », « lost », « look »)
 }
 
 function Net.get(name: string): RemoteEvent

@@ -331,8 +331,9 @@ function SurvivalHud.start()
 		elseif data.type == "monster" then
 			showOmen("Quelque chose remonte des eaux…", "Il est aveugle. Ne fais pas de bruit.")
 		elseif data.type == "cameo" then
-			task.delay(2.5, function()
-				showOmen("Quelque chose a traversé le couloir…", "Le Groom. Plus haut, il te chassera.")
+			-- envoyé seulement quand le joueur l'a vraiment remarqué (GroomSight)
+			task.delay(1.4, function()
+				showOmen("Quelque chose te fixait au bout du couloir…", "Le Groom. Plus haut, il te chassera.")
 			end)
 		elseif data.type == "sniff" then
 			showAlert("IL RENIFLE… NE BOUGE PLUS", DANGER, 2.5, 22)

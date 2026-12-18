@@ -3,12 +3,15 @@
 --   Dormant -> Wander (errance) -> Investigate (va vers un bruit) -> Search (fouille)
 --                                -> Chase (poursuite d'un joueur) -> Grab (attaque)
 --   Repelled : bloqué par une fusée rouge.
---   Cameo : apparition mise en scène à l'étage 1 (il traverse un couloir au loin, puis disparaît).
+--   Mise en scène (GroomDirector) : Stare (immobile, il fixe un joueur), Listen (immobile, dos
+--   tourné, il écoute), Pass (marche calme vers un point). Guard : après une capture, il garde
+--   l'objet tombé quelques secondes puis s'en va (Tuning.Groom).
 --   Sniff : quasi-capture, il a perdu un joueur caché tout près ; il renifle et hésite.
 -- Il ne chasse personne sous l'étage Tuning.Monster.ChaseFromFloor.
 -- Le serveur ne déplace qu'une pièce invisible (workspace.Monster) ; chaque client
 -- construit et anime le corps localement (fluide et léger pour le réseau).
--- Attributs de la pièce : State, Speed, Target (UserId poursuivi).
+-- Attributs de la pièce : State, Speed, Target (UserId poursuivi), Watch (UserId regardé),
+-- Ring et RingKind (sonnette : compteur et « single » ou « double »).
 
 local CollectionService = game:GetService("CollectionService")
 local PathfindingService = game:GetService("PathfindingService")
@@ -67,6 +70,34 @@ local heardNotice: { [Player]: number } = {}
 local localPicks = 0 -- après un chemin impossible, errer quelque temps sur son propre étage
 local calmUntil = 0 -- après une attaque, il s'éloigne sans chasser
 
+-- Sprint 04 : mise en scène et capture
+local G = Tuning.Groom
+type Directed = {
+	untilT: number?, -- fin de l'immobilité (Stare, Listen) ou délai maximal (Pass)
+	watch: Player?, -- joueur regardé
+	faceAway: boolean?, -- il tourne le dos au joueur
+	speed: number?,
+	after: (() -> ())?, -- suite de la mise en scène
+	fail: (() -> ())?,
+}
+local directed: Directed? = nil
+local harmless = false -- mise en scène du 1er étage : ni poursuite ni capture
+local awake = false -- la chasse a commencé (sinon, après une mise en scène, il replonge)
+local guard: { pos: Vector3, untilT: number }? = nil
+local guardPending: Vector3? = nil
+local immuneUntil: { [Player]: number } = {} -- victime qui s'enfuit : il la laisse tranquille
+local regrabAt: { [Player]: number } = {} -- pas de nouvelle capture du même joueur avant
+local chaseStarted = 0
+local chaseMinDist = math.huge
+export type Hooks = {
+	chaseStart: ((Player) -> ())?,
+	chaseEnd: ((Player, number, number, boolean) -> ())?, -- joueur, durée, distance mini, capturé
+	grab: ((Player) -> ())?,
+	sniff: ((Player) -> ())?,
+	ring: ((Vector3, string) -> ())?,
+}
+local hooks: Hooks = {}
+
 ---------------------------------------------------------------------------
 -- Utilitaires
 ---------------------------------------------------------------------------
@@ -88,6 +119,31 @@ end
 local function ring(kind: string)
 	root:SetAttribute("RingKind", kind)
 	root:SetAttribute("Ring", ((root:GetAttribute("Ring") :: number?) or 0) + 1)
+	if hooks.ring then
+		hooks.ring(feet(), kind)
+	end
+end
+
+-- Intensité de l'étage (Tuning.Groom.Floors) ; au-delà du dernier étage décrit, le dernier.
+local function floorDef(floor: number): any
+	return G.Floors[floor] or G.Floors[#G.Floors]
+end
+
+local function myFloor(): number
+	return layout.floorAt(feet().Y + 0.5)
+end
+
+local function setWatch(player: Player?)
+	root:SetAttribute("Watch", if player then player.UserId else 0)
+end
+
+-- Joueur protégé : victime qui s'enfuit (sauf si elle revient vers l'objet gardé).
+local function protected(player: Player, pos: Vector3): boolean
+	local now = os.clock()
+	if guard and (pos - guard.pos).Magnitude < G.GuardRadius then
+		return false
+	end
+	return (immuneUntil[player] or 0) > now
 end
 
 local function playerRoot(player: Player): BasePart?
@@ -103,7 +159,21 @@ local function insideHotel(p: Vector3): boolean
 	return p.X > layout.minX - 6 and p.X < layout.maxX + 6 and p.Z > layout.minZ - 6 and p.Z < layout.maxZ + 6
 end
 
--- Joueurs chassables : en expédition, vivants, dans l'hôtel.
+-- Joueurs en expédition, vivants, dans l'hôtel (tous étages).
+local function activePlayers(): { { player: Player, root: BasePart } }
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("Status") == "active" then
+			local r = playerRoot(player)
+			if r and insideHotel(r.Position) then
+				table.insert(list, { player = player, root = r })
+			end
+		end
+	end
+	return list
+end
+
+-- Joueurs chassables : en expédition, vivants, dans l'hôtel, à un étage où il chasse.
 local function prey(): { { player: Player, root: BasePart } }
 	local list = {}
 	for _, player in Players:GetPlayers() do
@@ -140,6 +210,67 @@ local function groundOf(spot: BasePart): Vector3
 	return spot.Position - Vector3.new(0, spot.Size.Y / 2, 0)
 end
 
+-- Points au sol dégagés de l'étage, pour apparaître, se montrer ou errer : emplacements de
+-- butin posés au sol, plus une grille sur le plan de l'étage (centre et coins de chaque case
+-- de 16 studs), gardée seulement si le Groom y tient debout. Calculé une fois par hôtel.
+local spotCache: { [number]: { Vector3 } } = {}
+local spotCachePlan: any = nil
+local overlap = OverlapParams.new()
+overlap.FilterType = Enum.RaycastFilterType.Include
+local downParams = RaycastParams.new()
+downParams.FilterType = Enum.RaycastFilterType.Include
+downParams.IgnoreWater = true
+local OFFSETS = { Vector2.zero, Vector2.new(4.5, 4.5), Vector2.new(-4.5, 4.5), Vector2.new(4.5, -4.5), Vector2.new(-4.5, -4.5) }
+
+local function groundSpots(floor: number): { Vector3 }
+	local plan = HotelBuilder.currentPlan()
+	if plan ~= spotCachePlan then
+		spotCachePlan = plan
+		table.clear(spotCache)
+	end
+	local cached = spotCache[floor]
+	if cached then
+		return cached
+	end
+	local out = {}
+	local base = layout.floorY(floor)
+	for _, s in spotsOnFloor(floor) do
+		local g = groundOf(s)
+		if math.abs(g.Y - base) < 1.5 then
+			table.insert(out, g)
+		end
+	end
+	local hotel = workspace:FindFirstChild("Hotel")
+	local pf = plan and plan.floors[floor]
+	if hotel and pf and pf.grid and not pf.roof then
+		overlap.FilterDescendantsInstances = { hotel }
+		downParams.FilterDescendantsInstances = { hotel }
+		for key in pf.grid do
+			local cx, cz = key // 16, key % 16
+			for _, o in OFFSETS do
+				local x = layout.minX + cx * 16 + 8 + o.X
+				local z = layout.minZ + cz * 16 + 8 + o.Y
+				local hit = workspace:Raycast(Vector3.new(x, base + 3, z), Vector3.new(0, -5, 0), downParams)
+				if hit and math.abs(hit.Position.Y - base) < 1.2 then
+					local p = hit.Position
+					local blocked = false
+					for _, part in workspace:GetPartBoundsInBox(CFrame.new(p + Vector3.new(0, 4.4, 0)), Vector3.new(3.6, 7.6, 3.6), overlap) do
+						if part.CanCollide then
+							blocked = true
+							break
+						end
+					end
+					if not blocked then
+						table.insert(out, p)
+					end
+				end
+			end
+		end
+	end
+	spotCache[floor] = out
+	return out
+end
+
 local function placeAt(pos: Vector3)
 	root.CFrame = CFrame.new(pos + Vector3.new(0, HEIGHT / 2, 0)) * CFrame.Angles(0, yaw, 0)
 	waypoints = {}
@@ -149,23 +280,65 @@ local function placeAt(pos: Vector3)
 	stuckCheckAt = os.clock() + 2
 end
 
--- Point de l'étage loin de tous les joueurs (pour apparaître ou refaire surface sans être vu).
-local function hiddenSpot(floor: number): Vector3?
-	local spots = spotsOnFloor(floor)
-	local players = prey()
-	local best, bestDist = nil, -1
-	for _ = 1, math.min(#spots, 25) do
-		local spot = spots[rng:NextInteger(1, #spots)]
-		local p = groundOf(spot)
+-- Ligne de vue serveur : un joueur de l'hôtel (vivant, à moins de 150 studs) voit-il ce point
+-- (pieds au sol, on teste la tête et le buste du Groom) ? Seuls les murs de l'hôtel cachent.
+local losParams = RaycastParams.new()
+losParams.FilterType = Enum.RaycastFilterType.Include
+losParams.IgnoreWater = true
+local function seenFrom(head: Vector3, feetPos: Vector3): boolean
+	for _, h in { 8.6, 5.5 } do
+		local target = feetPos + Vector3.new(0, h, 0)
+		local delta = target - head
+		if delta.Magnitude < 150 then
+			local hit = workspace:Raycast(head, delta, losParams)
+			if not hit or (hit.Position - target).Magnitude < 1.2 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function refreshLos()
+	local hotel = workspace:FindFirstChild("Hotel")
+	losParams.FilterDescendantsInstances = if hotel then { hotel } else {}
+end
+
+local function seenByAnyone(feetPos: Vector3): boolean
+	refreshLos()
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("Status") == "active" then
+			local char = player.Character
+			local head = char and char:FindFirstChild("Head") :: BasePart?
+			if head and seenFrom(head.Position, feetPos) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Point de l'étage loin de tous les joueurs et hors de leur vue (pour apparaître ou refaire
+-- surface sans être vu).
+local function hiddenSpot(floor: number, minDist: number?, maxDist: number?): Vector3?
+	local spots = groundSpots(floor)
+	local players = activePlayers()
+	local lo = minDist or T.SafeSpawnDistance
+	local best, bestScore = nil, -math.huge
+	for _ = 1, math.min(#spots, 30) do
+		local p = spots[rng:NextInteger(1, #spots)]
 		local nearest = math.huge
 		for _, pr in players do
 			nearest = math.min(nearest, (pr.root.Position - p).Magnitude)
 		end
-		if nearest >= T.SafeSpawnDistance then
-			return p
-		end
-		if nearest > bestDist then
-			best, bestDist = p, nearest
+		if not seenByAnyone(p) then
+			if nearest >= lo and (not maxDist or nearest <= maxDist) then
+				return p
+			end
+			local score = if maxDist and nearest > maxDist then -nearest else nearest
+			if nearest >= 18 and score > bestScore then
+				best, bestScore = p, score
+			end
 		end
 	end
 	return best
@@ -295,14 +468,23 @@ local function moveTo(target: Vector3, force: boolean?)
 			wpIndex = math.min(2, #waypoints)
 			goal = target
 			pathFailures = 0
+			stuckFrom = feet()
+			stuckCheckAt = os.clock() + 2
 		else
 			waypoints = {}
 			goal = nil
 			pathFailures += 1
-			if state == "Cameo" then
-				root:SetAttribute("CameoEnd", "path")
-				setState("Dormant") -- apparition ratée : il replonge sans bruit
-				root.Parent = nil
+			if state == "Pass" then
+				-- passage mis en scène impossible : la suite décide (repli ou errance)
+				local d = directed
+				directed = nil
+				if d and d.fail then
+					d.fail()
+				elseif d and d.after then
+					d.after()
+				else
+					setState("Wander")
+				end
 			elseif state == "Wander" then
 				localPicks = 3
 				if pathFailures >= 8 then
@@ -383,11 +565,11 @@ local function wanderTarget(): Vector3?
 		floor = rng:NextInteger(lo, hi)
 	end
 	floor = math.clamp(floor, T.ChaseFromFloor, layout.floorCount - 1)
-	local spots = spotsOnFloor(floor)
+	local spots = groundSpots(floor)
 	if #spots == 0 then
 		return nil
 	end
-	return groundOf(spots[rng:NextInteger(1, #spots)])
+	return spots[rng:NextInteger(1, #spots)]
 end
 
 -- Arrivé sur un canard leurre : il l'écrase (dernier couinement).
@@ -413,24 +595,44 @@ local function startInvestigate(pos: Vector3, priority: number)
 	if state == "Investigate" and priority < investigatePriority * 0.7 and os.clock() - stateSince < 3 then
 		return
 	end
+	if harmless or state == "Guard" then
+		return
+	end
 	investigatePriority = priority
+	directed = nil -- un vrai bruit passe avant la mise en scène
+	setWatch(nil)
 	setState("Investigate")
 	lastKnown = pos
 	moveTo(pos, true)
 end
 
 local function startChase(player: Player)
-	if os.clock() < grabReadyAt - 3 then
-		return -- vient d'attaquer : il s'éloigne
+	if os.clock() < grabReadyAt - 3 or harmless then
+		return -- vient d'attaquer (il s'éloigne) ou mise en scène sans danger
+	end
+	local pf = (player:GetAttribute("Floor") :: number?) or 1
+	if not floorDef(pf).chase then
+		return
 	end
 	local fresh = state ~= "Chase" or chaseTarget ~= player
+	if fresh and state == "Chase" and chaseTarget and hooks.chaseEnd then
+		hooks.chaseEnd(chaseTarget, os.clock() - chaseStarted, chaseMinDist, false)
+	end
 	chaseTarget = player
 	lastSignal = os.clock()
 	root:SetAttribute("Target", player.UserId)
 	if fresh then
+		directed = nil
+		guard = nil
+		setWatch(nil)
 		setState("Chase")
 		ring("double")
+		chaseStarted = os.clock()
+		chaseMinDist = math.huge
 		Sfx.event(player, { type = "chased" })
+		if hooks.chaseStart then
+			hooks.chaseStart(player)
+		end
 	end
 end
 
@@ -443,13 +645,14 @@ local function noticeHeard(player: Player)
 end
 
 local function hear(sig: Noise.Signal)
-	if state == "Dormant" or state == "Grab" or state == "Cameo" or not root.Parent then
+	if state == "Dormant" or state == "Grab" or state == "Guard" or harmless or not root.Parent then
 		return
 	end
 	local here = feet()
 	local d = (sig.position - here).Magnitude
-	local floorGap = math.abs(layout.floorAt(sig.position.Y + 0.5) - layout.floorAt(here.Y + 0.5))
-	local eff = sig.range * Difficulty.hearing() - d - floorGap * Tuning.Noise.FloorPenalty
+	local sigFloor = layout.floorAt(sig.position.Y + 0.5)
+	local floorGap = math.abs(sigFloor - layout.floorAt(here.Y + 0.5))
+	local eff = sig.range * Difficulty.hearing() * floorDef(sigFloor).hearing - d - floorGap * Tuning.Noise.FloorPenalty
 	if eff <= 0 then
 		return
 	end
@@ -463,7 +666,7 @@ local function hear(sig: Noise.Signal)
 			end
 			startInvestigate(sig.position, 1000)
 		end
-	elseif source and (os.clock() < calmUntil or ((source:GetAttribute("Floor") :: number?) or 1) < T.ChaseFromFloor) then
+	elseif source and (os.clock() < calmUntil or ((source:GetAttribute("Floor") :: number?) or 1) < T.ChaseFromFloor or protected(source, sig.position)) then
 		return
 	elseif source and source:GetAttribute("Status") == "active" then
 		if state == "Chase" and chaseTarget == source then
@@ -483,8 +686,19 @@ local function hear(sig: Noise.Signal)
 end
 
 local function grab(player: Player)
+	local now = os.clock()
+	if hooks.chaseEnd then
+		hooks.chaseEnd(player, now - chaseStarted, 0, true)
+	end
+	if hooks.grab then
+		hooks.grab(player)
+	end
 	setState("Grab")
-	grabReadyAt = os.clock() + T.GrabCooldown
+	grabReadyAt = now + T.GrabCooldown
+	-- Pas de boucle de capture : la victime a le temps de fuir, et ne peut pas être reprise tout de suite
+	immuneUntil[player] = now + T.GrabHold + G.VictimImmunity
+	regrabAt[player] = now + G.RegrabCooldown
+	guardPending = nil
 	waypoints = {}
 	local r = playerRoot(player)
 	if r then
@@ -500,6 +714,13 @@ local function grab(player: Player)
 		if state == "Grab" then
 			chaseTarget = nil
 			root:SetAttribute("Target", 0)
+			if guardPending then
+				-- Il garde l'objet tombé quelques secondes, puis s'en va
+				guard = { pos = guardPending, untilT = os.clock() + rng:NextNumber(G.GuardTime[1], G.GuardTime[2]) }
+				guardPending = nil
+				setState("Guard")
+				return
+			end
 			setState("Wander")
 			calmUntil = os.clock() + T.CalmAfterGrab
 			-- Retraite : le point de son étage le plus éloigné de sa victime
@@ -552,78 +773,166 @@ function Monster.reset()
 	waypoints = {}
 	goal = nil
 	pathFailures = 0
+	directed = nil
+	harmless = false
+	awake = false
+	guard = nil
+	guardPending = nil
+	table.clear(immuneUntil)
+	table.clear(regrabAt)
 	setState("Dormant")
 	root:SetAttribute("Target", 0)
+	setWatch(nil)
 	root.Parent = nil
 end
 
--- Apparition mise en scène à l'étage 1 : il traverse un couloir au loin, devant le joueur
--- si possible, sans chasser, puis replonge. De quoi faire peur sans danger.
-function Monster.cameo(player: Player)
-	if state ~= "Dormant" then
-		return
-	end
-	local pr = playerRoot(player)
-	if not pr then
-		return
-	end
-	local head = pr.Position + Vector3.new(0, 1.5, 0)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { player.Character :: Instance }
-	local corridor = {}
-	for _, spot in spotsOnFloor(1) do
-		if spot:GetAttribute("RoomKind") == "Corridor" then
-			table.insert(corridor, groundOf(spot))
-		end
-	end
-	local function visible(p: Vector3): boolean
-		local eye = p + Vector3.new(0, 5, 0)
-		local hit = workspace:Raycast(head, eye - head, params)
-		return hit == nil or (hit.Position - eye).Magnitude < 2
-	end
-	local vis = {}
-	for i, p in corridor do
-		vis[i] = visible(p)
-	end
-	local start, finish = nil, nil
-	local bestScore = -math.huge
-	for i, a in corridor do
-		local d = (a - pr.Position).Magnitude
-		if d >= 26 and d <= 70 then
-			for j, b in corridor do
-				local ab = (b - a).Magnitude
-				-- au loin : tout le segment reste à distance du joueur
-				local ap, abv = pr.Position - a, b - a
-				local t = math.clamp(ap:Dot(abv) / math.max(abv:Dot(abv), 1e-3), 0, 1)
-				local closest = ((a + abv * t) - pr.Position).Magnitude
-				if ab >= 30 and ab <= 64 and closest >= 24 then
-					local score = (if vis[i] then 2 else 0) + (if vis[j] then 2 else 0) - math.abs(d - 40) / 20
-					if score > bestScore then
-						start, finish, bestScore = a, b, score
-					end
-				end
-			end
-		end
-	end
-	if not start or not finish then
-		return
-	end
-	yaw = rng:NextNumber() * math.pi * 2
-	root.Parent = workspace
-	placeAt(start)
-	setState("Cameo")
-	ring("single")
-	Sfx.event(player, { type = "cameo" })
-	moveTo(finish, true)
+function Monster.setHooks(h: Hooks)
+	hooks = h
 end
 
-function Monster.wake(currentWaterFloor: number)
-	if state == "Cameo" then
+---------------------------------------------------------------------------
+-- Mise en scène (utilisée par GroomDirector)
+---------------------------------------------------------------------------
+
+function Monster.isActive(): boolean
+	return root.Parent ~= nil and state ~= "Dormant"
+end
+
+function Monster.isAwake(): boolean
+	return awake
+end
+
+function Monster.getState(): string
+	return state
+end
+
+function Monster.isDirected(): boolean
+	return directed ~= nil
+end
+
+function Monster.feetPosition(): Vector3?
+	return if root.Parent then feet() else nil
+end
+
+function Monster.floor(): number?
+	return if root.Parent then myFloor() else nil
+end
+
+-- Libre pour une mise en scène : errance ordinaire (ni poursuite, ni enquête, ni garde).
+function Monster.isCalm(): boolean
+	return state == "Dormant" or (state == "Wander" and directed == nil and os.clock() >= calmUntil)
+end
+
+function Monster.seenByAnyone(feetPos: Vector3?): boolean
+	local p = feetPos or (if root.Parent then feet() else nil)
+	return p ~= nil and seenByAnyone(p :: Vector3)
+end
+
+function Monster.hiddenSpot(floor: number, minDist: number?, maxDist: number?): Vector3?
+	return hiddenSpot(floor, minDist, maxDist)
+end
+
+-- Ce joueur voit-il ce point (Groom debout, pieds à feetPos) ?
+function Monster.seenBy(player: Player, feetPos: Vector3): boolean
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head") :: BasePart?
+	if not head then
+		return false
+	end
+	refreshLos()
+	return seenFrom(head.Position, feetPos)
+end
+
+-- Points au sol de l'étage (emplacements de butin) : candidats pour la mise en scène.
+function Monster.groundSpots(floor: number): { Vector3 }
+	return groundSpots(floor)
+end
+
+function Monster.spotsOnFloor(floor: number): { BasePart }
+	return spotsOnFloor(floor)
+end
+
+function Monster.setHarmless(on: boolean)
+	harmless = on
+end
+
+function Monster.ring(kind: string)
+	if root.Parent then
+		ring(kind)
+	end
+end
+
+-- Apparaît (ou se déplace) instantanément. À n'utiliser que hors de la vue de tous.
+function Monster.placeAt(pos: Vector3, faceYaw: number?)
+	if faceYaw then
+		yaw = faceYaw
+	end
+	root.Parent = workspace
+	placeAt(pos)
+	if state == "Dormant" then
+		grabReadyAt = 0
+		setState("Wander")
+	end
+end
+
+-- Immobile : il regarde un joueur (ou lui tourne le dos), puis la suite de la scène.
+function Monster.hold(kind: "Stare" | "Listen", duration: number, opts: { watch: Player?, faceAway: boolean?, after: (() -> ())? }?)
+	local o = opts or {}
+	waypoints = {}
+	goal = nil
+	pathToken += 1
+	computing = false
+	directed = { untilT = os.clock() + duration, watch = o.watch, faceAway = o.faceAway, after = o.after }
+	setWatch(if o.faceAway then nil else o.watch)
+	setState(kind)
+end
+
+-- Marche calme vers un point (traversée d'un champ de vision, présence qui s'approche).
+function Monster.pass(to: Vector3, opts: { speed: number?, timeout: number?, after: (() -> ())?, fail: (() -> ())? }?)
+	local o = opts or {}
+	directed = { untilT = os.clock() + (o.timeout or 20), speed = o.speed, after = o.after, fail = o.fail }
+	setWatch(nil)
+	setState("Pass")
+	-- il était immobile : le détecteur de blocage ne doit pas croire qu'il est coincé
+	stuckFrom = feet()
+	stuckCheckAt = os.clock() + 2.5
+	moveTo(to, true)
+end
+
+-- Fin d'une mise en scène : il replonge (avant le réveil) ou retourne errer.
+function Monster.release()
+	directed = nil
+	setWatch(nil)
+	if not awake then
+		setState("Dormant")
+		root.Parent = nil
+	elseif state ~= "Chase" and state ~= "Grab" then
+		setState("Wander")
+	end
+end
+
+-- Disparaît sans bruit (hors de la vue de tous) ; réveillé, il reste dans l'hôtel ailleurs.
+function Monster.vanish()
+	directed = nil
+	setWatch(nil)
+	waypoints = {}
+	goal = nil
+	if not awake then
 		setState("Dormant")
 		root.Parent = nil
 	end
+end
+
+-- Capture : l'objet du joueur est tombé là ; il le gardera après l'avoir lâché.
+function Monster.guardItem(pos: Vector3)
+	guardPending = pos
+end
+
+function Monster.wake(currentWaterFloor: number)
+	awake = true
 	if state ~= "Dormant" then
+		-- déjà dans l'hôtel (mise en scène) : il y reste
+		Sfx.event(nil, { type = "monster", floor = myFloor() })
 		return
 	end
 	waterFloor = currentWaterFloor
@@ -659,33 +968,35 @@ function Monster.step(dt: number, currentWaterFloor: number)
 	local here = feet()
 	local players = prey()
 
-	-- Apparition de l'étage 1 : il traverse, ignore tout, puis replonge.
-	if state == "Cameo" then
-		stepMovement(dt, T.WanderSpeed * 1.1) -- pas lent et lourd : on a le temps de le voir
-		if (arrived() and now - lastPathAt > 0.4) or now - stateSince > 14 then
-			root:SetAttribute("CameoEnd", string.format("%.1f s", now - stateSince))
-			setState("Dormant")
-			root.Parent = nil
-		end
-		return
-	end
+	local fdef = floorDef(layout.floorAt(here.Y + 0.5))
+	local speedK = Difficulty.monsterSpeed() * fdef.speed
 
 	-- Sens « vibrations » : un joueur tout proche est repéré même s'il ne fait pas de bruit.
-	if state ~= "Grab" and state ~= "Repelled" and now >= calmUntil then
+	-- Pas pendant une mise en scène sans danger ; la victime qui s'enfuit est épargnée.
+	if state ~= "Grab" and state ~= "Repelled" and now >= calmUntil and not harmless then
 		for _, pr in players do
 			local p = pr.root.Position - Vector3.new(0, 3, 0)
 			local dy = math.abs(p.Y - here.Y)
 			local flat = Vector3.new(p.X - here.X, 0, p.Z - here.Z).Magnitude
 			if dy < 6 then
+				if state == "Chase" and chaseTarget == pr.player then
+					chaseMinDist = math.min(chaseMinDist, flat)
+				end
 				local moving = pr.root.AssemblyLinearVelocity.Magnitude > 2
 				local radius = if state == "Chase" and chaseTarget == pr.player
 					then T.SenseChase
 					elseif moving then T.SenseMoving
 					else T.SenseStill
-				if flat < radius and not nearFlare(p) then
+				-- Garde : revenir près de l'objet tombé, c'est se faire repérer
+				if state == "Guard" and guard and (p - guard.pos).Magnitude < G.GuardRadius then
+					radius = math.max(radius, G.GuardRadius + 2)
+				end
+				if flat < radius and not nearFlare(p) and not protected(pr.player, p) then
 					startChase(pr.player)
 				end
-				if flat < T.GrabRange and dy < 5 and now >= grabReadyAt and state == "Chase" and chaseTarget == pr.player then
+				if flat < T.GrabRange and dy < 5 and now >= grabReadyAt and now >= (regrabAt[pr.player] or 0)
+					and state == "Chase" and chaseTarget == pr.player
+				then
 					grab(pr.player)
 					return
 				end
@@ -701,7 +1012,69 @@ function Monster.step(dt: number, currentWaterFloor: number)
 				moveTo(t, true)
 			end
 		end
-		stepMovement(dt, T.WanderSpeed * Difficulty.monsterSpeed())
+		stepMovement(dt, T.WanderSpeed * speedK)
+	elseif state == "Pass" then
+		-- Marche mise en scène : lente et calme
+		local d = directed
+		if (arrived() and now - lastPathAt > 0.4) or (d and d.untilT and now > d.untilT) then
+			directed = nil
+			if d and d.after then
+				d.after()
+			else
+				setState("Wander")
+			end
+		else
+			stepMovement(dt, (d and d.speed) or T.WanderSpeed * 0.8)
+		end
+	elseif state == "Stare" or state == "Listen" then
+		-- Immobile : il fait face au joueur observé (ou lui tourne le dos), la tête se penche (client)
+		speedNow = 0
+		root:SetAttribute("Speed", 0)
+		local d = directed
+		local who = d and d.watch
+		local wr = who and playerRoot(who)
+		if wr then
+			local flat = Vector3.new(wr.Position.X - root.Position.X, 0, wr.Position.Z - root.Position.Z)
+			if flat.Magnitude > 0.5 then
+				local want = math.atan2(-flat.X, -flat.Z) + (if d and d.faceAway then math.pi else 0)
+				local diff = (want - yaw + math.pi) % (2 * math.pi) - math.pi
+				yaw += diff * math.min(1, dt * 2.5)
+				root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+			end
+		end
+		if not d or (d.untilT and now >= d.untilT) then
+			directed = nil
+			setWatch(nil)
+			if d and d.after then
+				d.after()
+			else
+				setState("Wander")
+			end
+		end
+	elseif state == "Guard" then
+		-- Il garde l'objet tombé : immobile, la tête qui balaie, puis il s'en va
+		speedNow = 0
+		root:SetAttribute("Speed", 0)
+		yaw += math.sin(now * 1.3) * dt * 0.9
+		root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+		if not guard or now >= guard.untilT then
+			local from = if guard then guard.pos else here
+			guard = nil
+			setState("Wander")
+			calmUntil = now + 3
+			local t, bestD = nil, -1
+			local spots = spotsOnFloor(layout.floorAt(here.Y + 0.5))
+			for _ = 1, math.min(12, #spots) do
+				local g = groundOf(spots[rng:NextInteger(1, #spots)])
+				local dd = (g - from).Magnitude
+				if dd > bestD then
+					t, bestD = g, dd
+				end
+			end
+			if t then
+				moveTo(t, true)
+			end
+		end
 	elseif state == "Investigate" then
 		if arrived() and now - lastPathAt > 0.3 then
 			if lastKnown and (here - lastKnown).Magnitude < 6 or now - stateSince > 20 then
@@ -711,7 +1084,7 @@ function Monster.step(dt: number, currentWaterFloor: number)
 				moveTo(lastKnown)
 			end
 		end
-		stepMovement(dt, T.InvestigateSpeed * Difficulty.monsterSpeed())
+		stepMovement(dt, T.InvestigateSpeed * speedK)
 	elseif state == "Search" then
 		speedNow = 0
 		root:SetAttribute("Speed", 0)
@@ -724,17 +1097,26 @@ function Monster.step(dt: number, currentWaterFloor: number)
 	elseif state == "Chase" then
 		local target = chaseTarget
 		local r = target and playerRoot(target)
-		local safeBelow = target ~= nil and ((target:GetAttribute("Floor") :: number?) or 1) < T.ChaseFromFloor
-		if not target or not r or target:GetAttribute("Status") ~= "active" or safeBelow or now - lastSignal > T.LoseAfter then
+		local tFloor = if target then ((target:GetAttribute("Floor") :: number?) or 1) else 1
+		local safeBelow = target ~= nil and tFloor < T.ChaseFromFloor
+		local loseAfter = T.LoseAfter * (floorDef(tFloor).chaseTime or 1)
+		if not target or not r or target:GetAttribute("Status") ~= "active" or safeBelow or now - lastSignal > loseAfter then
 			chaseTarget = nil
 			root:SetAttribute("Target", 0)
 			investigatePriority = 0
-			if target and r and target:GetAttribute("Status") == "active" and (r.Position - root.Position).Magnitude < T.SniffRadius then
+			local close = target and r and target:GetAttribute("Status") == "active" and (r.Position - root.Position).Magnitude < T.SniffRadius
+			if target and hooks.chaseEnd then
+				hooks.chaseEnd(target, now - chaseStarted, chaseMinDist, false)
+			end
+			if close and target then
 				-- Quasi-capture : le joueur s'est caché tout près. Il renifle et hésite.
 				setState("Sniff")
 				waypoints = {}
 				goal = nil
 				Sfx.event(target, { type = "sniff" })
+				if hooks.sniff then
+					hooks.sniff(target)
+				end
 			else
 				setState("Investigate")
 				if lastKnown then
@@ -748,7 +1130,7 @@ function Monster.step(dt: number, currentWaterFloor: number)
 			if not computing and now - lastPathAt > 0.5 and (not goal or (goal - p).Magnitude > 3 or arrived()) then
 				moveTo(p, true)
 			end
-			stepMovement(dt, T.ChaseSpeed * Difficulty.monsterSpeed())
+			stepMovement(dt, T.ChaseSpeed * speedK)
 		end
 	elseif state == "Sniff" then
 		-- Immobile, la tête qui balaie lentement ; puis il repart ailleurs
@@ -777,9 +1159,9 @@ function Monster.step(dt: number, currentWaterFloor: number)
 		end
 	end
 
-	-- Trop loin derrière l'eau (sous deux étages d'eau) : il refait surface plus haut.
-	if layout.floorAt(here.Y + 0.5) < waterFloor - 1 and state ~= "Chase" then
-		resurface(math.clamp(waterFloor, 1, layout.floorCount - 1))
+	-- Trop loin derrière l'eau (sous deux étages d'eau) : il refait surface plus haut, sans être vu.
+	if layout.floorAt(here.Y + 0.5) < waterFloor - 1 and state ~= "Chase" and directed == nil and not seenByAnyone(here) then
+		resurface(math.clamp(waterFloor, T.ChaseFromFloor, layout.floorCount - 1))
 	end
 end
 

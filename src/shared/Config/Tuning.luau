@@ -119,12 +119,52 @@ Tuning.Monster = {
 	FlareRadius = 18, -- ne s'approche pas d'une fusée allumée
 	SafeSpawnDistance = 45,
 	ChaseFromFloor = 2, -- étage 1 : il se montre (apparition mise en scène) mais ne chasse pas
-	CameoDelay = 14, -- secondes après le début de la montée des eaux : il traverse un couloir au loin
+	CameoDelay = 14, -- (ancienne apparition, remplacée par Tuning.Groom.IntroDelay)
 	KillFromFloor = 3, -- capture mortelle seulement pour un blessé repris, à partir de cet étage
 	GrabHold = 1.4, -- il secoue le joueur avant de le relâcher
 	CalmAfterGrab = 7, -- il s'éloigne sans chasser
 	SniffRadius = 16, -- quasi-capture : perd un joueur caché à cette distance -> il renifle
 	SniffTime = 3.5,
+}
+
+-- Présence et mise en scène du Groom (sprint 04, lots D à F). Tout le rythme est réglé ici.
+Tuning.Groom = {
+	-- Première apparition (lot D) : au 1er étage, sans danger, rejouée si elle n'a pas été vue.
+	IntroDelay = 9, -- secondes après le début de la montée des eaux
+	IntroRetry = { 18, 30 }, -- délai avant une nouvelle tentative
+	IntroTriesF1 = 2, -- tentatives au 1er étage, puis une version douce au 2e
+	IntroDistance = { 16, 40 }, -- studs entre le joueur et le Groom
+	IntroStare = 3.4, -- il reste immobile à le regarder une fois remarqué
+	IntroNoticeWait = 8, -- au-delà, tentative ratée : il repart et on réessaiera
+	-- « Remarqué » : visible (à l'écran et sans obstacle) au moins SeenTime secondes, et au moins
+	-- une fois dans la zone centrale de l'écran (fraction de la demi-largeur).
+	SeenTime = 0.45,
+	SeenCenter = 0.6,
+	SeenMaxDistance = 90,
+	DistinctSighting = 12, -- secondes sans le voir avant de compter une nouvelle vue
+	-- Metteur en scène (lot E)
+	DirectorTick = 0.5,
+	ActionGap = { 10, 18 }, -- secondes entre deux mises en scène (un seul Groom pour tous)
+	RepositionMin = 26, -- jamais réapparu à moins de cette distance d'un joueur
+	RepositionMax = 55,
+	SoundHeard = 45, -- studs : pas audibles (même étage) = manifestation sonore
+	BellHeard = 80,
+	-- Par étage : silence maximal avant une manifestation (min, max), part des apparitions
+	-- visuelles (le reste : présence sonore qui s'approche), multiplicateurs de vitesse et d'ouïe,
+	-- poursuite autorisée. L'étage 6 (toit) reste sans Groom.
+	Floors = {
+		[1] = { quiet = { 80, 110 }, sight = 0, speed = 1, hearing = 1, chase = false },
+		[2] = { quiet = { 50, 70 }, sight = 0.45, speed = 0.92, hearing = 0.85, chase = true, chaseTime = 0.8 },
+		[3] = { quiet = { 38, 55 }, sight = 0.5, speed = 1, hearing = 1, chase = true, chaseTime = 1 },
+		[4] = { quiet = { 30, 45 }, sight = 0.55, speed = 1.04, hearing = 1.08, chase = true, chaseTime = 1.1 },
+		[5] = { quiet = { 24, 38 }, sight = 0.6, speed = 1.08, hearing = 1.15, chase = true, chaseTime = 1.2 },
+	},
+	-- Capture (lot F) : l'objet tombe, il le garde un moment, puis s'en va.
+	GuardTime = { 6, 9 },
+	GuardRadius = 11, -- revenir à cette distance de l'objet pendant la garde = il fonce
+	VictimImmunity = 12, -- secondes : il ne s'en prend plus à la victime qui s'enfuit
+	RegrabCooldown = 25, -- secondes avant de pouvoir reprendre le même joueur
+	NearCapture = 7, -- studs : poursuite finie à cette distance sans capture = quasi-capture
 }
 
 Tuning.Survival = {

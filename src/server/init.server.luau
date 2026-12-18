@@ -70,8 +70,12 @@ if RunService:IsStudio() then
 			Expedition.debugSolveAll()
 		elseif command == "skipWater" then
 			Expedition.debugSkipWater(args[2] or 10)
-		elseif command == "cameo" then
-			Expedition.debugCameo(player)
+		elseif command == "cameo" or command == "intro" then
+			return Expedition.debugCameo(player)
+		elseif command == "sight" then
+			return Expedition.debugSight(player)
+		elseif command == "groom" then
+			return Expedition.debugGroom()
 		elseif command == "wakeMonster" then
 			Expedition.debugWakeMonster()
 		elseif command == "monsterTo" then

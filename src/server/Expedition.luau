@@ -33,6 +33,7 @@ local Loot = require(script.Parent:WaitForChild("Loot"))
 local LivingLoot = require(script.Parent:WaitForChild("LivingLoot"))
 local Rescue = require(script.Parent:WaitForChild("Rescue"))
 local Monster = require(script.Parent:WaitForChild("Monster"))
+local GroomDirector = require(script.Parent:WaitForChild("GroomDirector"))
 local Pings = require(script.Parent:WaitForChild("Pings"))
 local Noise = require(script.Parent:WaitForChild("Noise"))
 local Objectives = require(script.Parent:WaitForChild("Objectives"))
@@ -81,7 +82,6 @@ local runSize = 0 -- joueurs au départ de la partie en cours
 local pendingReplace: { [Player]: BasePart } = {}
 local waterLevel = 0 -- hauteur de l'eau (monte au rythme de l'étage qu'elle traverse)
 local monsterWakeAt = math.huge -- réveil du Groom (chasse) : après ce délai et quand un joueur atteint l'étage 2
-local cameoAt = math.huge -- apparition mise en scène à l'étage 1
 local runStart = 0
 local roofState = "Idle" -- Idle | Calling | Open | Closed
 local roofTimer = 0
@@ -467,7 +467,7 @@ local function resetWorld()
 	ReplicatedStorage:SetAttribute("WaterY", WATER_BASE)
 	waterLevel = WATER_BASE
 	monsterWakeAt = math.huge
-	cameoAt = math.huge
+	GroomDirector.stop()
 	placeRescueBoat(WATER_BASE)
 end
 
@@ -573,9 +573,9 @@ function Expedition.start(participants: { Player }): boolean
 			setPhase("Rising")
 			Sfx.all("StructureCrack", 0.8)
 			Sfx.event(nil, { type = "rising" })
-			-- Le Groom se montre à l'étage 1 (il traverse un couloir au loin), mais ne chasse
+			-- Le Groom se montre à l'étage 1 (première apparition, GroomDirector), mais ne chasse
 			-- qu'à partir de l'étage 2 : réveil quand le délai est passé ET qu'un joueur y est.
-			cameoAt = os.clock() + Tuning.Monster.CameoDelay
+			GroomDirector.begin()
 			monsterWakeAt = os.clock() + Tuning.Monster.WakeDelay
 		end
 	end)
@@ -782,18 +782,10 @@ local function step(dt: number)
 		end
 	end
 
-	-- Groom : apparition mise en scène à l'étage 1, puis réveil (chasse) dès qu'un joueur
-	-- est à l'étage 2 ou plus, une fois le délai passé.
+	-- Groom : mises en scène (GroomDirector), puis réveil (chasse) dès qu'un joueur est à
+	-- l'étage 2 ou plus, une fois le délai passé.
 	local now = os.clock()
-	if now >= cameoAt then
-		cameoAt = math.huge
-		for player, s in states do
-			if s.status == "active" and player:GetAttribute("Floor") == 1 then
-				Monster.cameo(player)
-				break
-			end
-		end
-	end
+	GroomDirector.step(dt)
 	if now >= monsterWakeAt then
 		local higher = waterFloor >= Tuning.Monster.ChaseFromFloor
 		for player, s in states do
@@ -1078,6 +1070,7 @@ function Expedition.init()
 	})
 	Survival.init()
 	Monster.init(layout :: any, onGrab)
+	GroomDirector.init()
 	Objectives.init(say)
 	Shortcuts.init(say)
 	Pings.init()
@@ -1166,7 +1159,15 @@ function Expedition.debugSolveAll()
 end
 
 function Expedition.debugCameo(player: Player)
-	Monster.cameo(player)
+	return GroomDirector.debugIntro(player)
+end
+
+function Expedition.debugSight(player: Player)
+	return GroomDirector.debugSight(player)
+end
+
+function Expedition.debugGroom(): { [string]: any }
+	return { director = GroomDirector.debugState(), monster = Monster.debugState() }
 end
 
 function Expedition.debugWakeMonster()

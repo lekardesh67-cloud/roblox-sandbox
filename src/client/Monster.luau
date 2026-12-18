@@ -13,6 +13,10 @@ local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Flashlight = require(script.Parent:WaitForChild("Flashlight"))
 local GroomRig = require(script.Parent:WaitForChild("GroomRig"))
 local GroomAudio = require(script.Parent:WaitForChild("GroomAudio"))
+local GroomSight = require(script.Parent:WaitForChild("GroomSight"))
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
+local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 
 local Monster = {}
 
@@ -69,7 +73,33 @@ local function characters(): { Instance }
 	return list
 end
 
+-- Coupure de courant (première apparition) : la lampe meurt, l'image s'assombrit une demi-
+-- seconde. C'est pendant ce noir que le Groom apparaît au bout du couloir.
+local function blackout(duration: number)
+	Flashlight.glitch(duration + 0.4)
+	local cc = Lighting:FindFirstChild("GroomBlackout") :: ColorCorrectionEffect?
+	if not cc then
+		local c = Instance.new("ColorCorrectionEffect")
+		c.Name = "GroomBlackout"
+		c.Parent = Lighting
+		cc = c
+	end
+	local e = cc :: ColorCorrectionEffect
+	e.Brightness = -0.55
+	e.Contrast = 0.2
+	task.delay(duration, function()
+		TweenService:Create(e, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Brightness = 0, Contrast = 0 }):Play()
+	end)
+end
+
 function Monster.start()
+	task.spawn(function()
+		Net.get(Net.Names.Event).OnClientEvent:Connect(function(data)
+			if type(data) == "table" and data.type == "groomBlackout" then
+				blackout(tonumber(data.duration) or 0.5)
+			end
+		end)
+	end)
 	local body: Body? = nil
 	local glitchAt = 0
 	local lastShake = 0
@@ -85,6 +115,7 @@ function Monster.start()
 				body = nil
 			end
 			cam:SetAttribute("MonsterNear", 0)
+			GroomSight.update(dt, nil, nil, nil)
 			return
 		end
 		if not body then
@@ -141,6 +172,8 @@ function Monster.start()
 			near = math.max(near, 0.75)
 		end
 		cam:SetAttribute("MonsterNear", math.floor(near * 20) / 20)
+		local headPos = b.rig:headPosition()
+		GroomSight.update(dt, headPos, headPos - Vector3.new(0, 3.2, 0), b.rig.model)
 		local targeted = root:GetAttribute("Target") == player.UserId
 		GroomAudio.update(dt, { state = state, speed = speed, headPos = b.rig:headPosition(), breath = b.breath, targetedMe = targeted })
 		if b.breath then
