@@ -158,6 +158,7 @@ Tuning.Groom = {
 		[3] = { quiet = { 38, 55 }, sight = 0.5, speed = 1, hearing = 1, chase = true, chaseTime = 1 },
 		[4] = { quiet = { 30, 45 }, sight = 0.55, speed = 1.04, hearing = 1.08, chase = true, chaseTime = 1.1 },
 		[5] = { quiet = { 24, 38 }, sight = 0.6, speed = 1.08, hearing = 1.15, chase = true, chaseTime = 1.2 },
+		[6] = { quiet = { 1e9, 1e9 }, sight = 0, speed = 1, hearing = 0, chase = false }, -- toit : refuge, pas de Groom
 	},
 	-- Capture (lot F) : l'objet tombe, il le garde un moment, puis s'en va.
 	GuardTime = { 6, 9 },

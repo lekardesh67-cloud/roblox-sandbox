@@ -950,8 +950,10 @@ end
 -- Initialisation
 ---------------------------------------------------------------------------
 
--- Le Groom attrape un joueur : première fois, blessure et objet le plus précieux lâché
--- (récupérable) ; blessé et rattrapé, il est emporté et perd tout son butin.
+-- Le Groom attrape un joueur : première fois, blessure, et l'objet le plus précieux tombe au
+-- sol là où il l'a attrapé (récupérable : le Groom le garde quelques secondes, puis s'en va ;
+-- revenir pendant la garde, c'est se faire repérer). Blessé et rattrapé à partir de l'étage
+-- Tuning.Monster.KillFromFloor, il est emporté et perd tout son butin.
 local function onGrab(player: Player)
 	local s = states[player]
 	if not s or s.status ~= "active" then
@@ -986,6 +988,20 @@ local function onGrab(player: Player)
 	if taken then
 		table.remove(s.bag, bestIndex)
 		syncPlayer(player)
+		local root = rootOf(player)
+		if root then
+			-- L'objet tombe aux pieds du joueur, côté Groom : il le garde (Monster.guardItem)
+			local at = root.Position - Vector3.new(0, 2, 0)
+			local m = Monster.feetPosition()
+			if m then
+				local toward = Vector3.new(m.X - at.X, 0, m.Z - at.Z)
+				if toward.Magnitude > 0.5 then
+					at += toward.Unit * math.min(1.5, toward.Magnitude / 2)
+				end
+			end
+			Loot.spawnAt(taken, at)
+			Monster.guardItem(at - Vector3.new(0, 1, 0))
+		end
 	end
 	if hum then
 		hum.Health = math.max(25, hum.Health - 30)
@@ -1172,6 +1188,30 @@ end
 
 function Expedition.debugOverdue(player: Player)
 	return GroomDirector.debugOverdue(player)
+end
+
+-- Débogage : ramasse l'objet de butin le plus proche (tests de capture)
+function Expedition.debugPickNearest(player: Player)
+	local root = rootOf(player)
+	if not root then
+		return nil
+	end
+	local best, bestD = nil, math.huge
+	for _, part in CollectionService:GetTagged("Loot") do
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and part:GetAttribute("Value") ~= nil then
+			local d = (part.Position - root.Position).Magnitude
+			if d < bestD then
+				best, bestD = part, d
+			end
+		end
+	end
+	if best then
+		root.CFrame = CFrame.new(best.Position + Vector3.new(0, 3, 0))
+		task.wait(0.2)
+		onPickup(player, best)
+		return best.Name
+	end
+	return nil
 end
 
 function Expedition.debugGroom(): { [string]: any }

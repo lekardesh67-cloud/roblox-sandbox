@@ -89,6 +89,7 @@ local guard: { pos: Vector3, untilT: number }? = nil
 local guardPending: Vector3? = nil
 local immuneUntil: { [Player]: number } = {} -- victime qui s'enfuit : il la laisse tranquille
 local regrabAt: { [Player]: number } = {} -- pas de nouvelle capture du même joueur avant
+local fled: { [Player]: boolean } = {} -- la victime s'est éloignée de l'objet gardé (revenir = risque)
 local chaseStarted = 0
 local chaseMinDist = math.huge
 export type Hooks = {
@@ -140,12 +141,15 @@ local function setWatch(player: Player?)
 end
 
 -- Joueur protégé : victime qui s'enfuit (sauf si elle revient vers l'objet gardé).
+local function nearGuard(pos: Vector3): boolean
+	return guard ~= nil and (pos - guard.pos).Magnitude < G.GuardRadius
+end
+
 local function protected(player: Player, pos: Vector3): boolean
-	local now = os.clock()
-	if guard and (pos - guard.pos).Magnitude < G.GuardRadius then
-		return false
+	if nearGuard(pos) and fled[player] ~= false then
+		return false -- revenu chercher l'objet pendant la garde
 	end
-	return (immuneUntil[player] or 0) > now
+	return (immuneUntil[player] or 0) > os.clock()
 end
 
 local function playerRoot(player: Player): BasePart?
@@ -624,6 +628,9 @@ local function startChase(player: Player)
 	lastSignal = os.clock()
 	root:SetAttribute("Target", player.UserId)
 	if fresh then
+		if guard and fled[player] == true then
+			regrabAt[player] = 0 -- revenu chercher l'objet pendant la garde : le risque est réel
+		end
 		directed = nil
 		guard = nil
 		setWatch(nil)
@@ -700,6 +707,7 @@ local function grab(player: Player)
 	-- Pas de boucle de capture : la victime a le temps de fuir, et ne peut pas être reprise tout de suite
 	immuneUntil[player] = now + T.GrabHold + G.VictimImmunity
 	regrabAt[player] = now + G.RegrabCooldown
+	fled[player] = false
 	guardPending = nil
 	waypoints = {}
 	local r = playerRoot(player)
@@ -782,6 +790,7 @@ function Monster.reset()
 	guardPending = nil
 	table.clear(immuneUntil)
 	table.clear(regrabAt)
+	table.clear(fled)
 	setState("Dormant")
 	root:SetAttribute("Target", 0)
 	setWatch(nil)
@@ -979,6 +988,10 @@ function Monster.step(dt: number, currentWaterFloor: number)
 		for _, pr in players do
 			local p = pr.root.Position - Vector3.new(0, 3, 0)
 			local dy = math.abs(p.Y - here.Y)
+			-- la victime qui s'est éloignée de l'objet gardé puis revient peut être reprise
+			if fled[pr.player] == false and guard and (p - guard.pos).Magnitude > G.GuardRadius + 2 then
+				fled[pr.player] = true
+			end
 			local flat = Vector3.new(p.X - here.X, 0, p.Z - here.Z).Magnitude
 			if dy < 6 then
 				if state == "Chase" and chaseTarget == pr.player then
@@ -996,7 +1009,8 @@ function Monster.step(dt: number, currentWaterFloor: number)
 				if flat < radius and not nearFlare(p) and not protected(pr.player, p) then
 					startChase(pr.player)
 				end
-				if flat < T.GrabRange and dy < 5 and now >= grabReadyAt and now >= (regrabAt[pr.player] or 0)
+				local mayGrab = now >= (regrabAt[pr.player] or 0) or (nearGuard(p) and fled[pr.player] == true)
+				if flat < T.GrabRange and dy < 5 and now >= grabReadyAt and mayGrab
 					and state == "Chase" and chaseTarget == pr.player
 				then
 					grab(pr.player)
@@ -1107,11 +1121,23 @@ function Monster.step(dt: number, currentWaterFloor: number)
 		local r = target and playerRoot(target)
 		local tFloor = if target then ((target:GetAttribute("Floor") :: number?) or 1) else 1
 		local safeBelow = target ~= nil and tFloor < T.ChaseFromFloor
+		local refuge = target ~= nil and not safeBelow and not floorDef(tFloor).chase -- le toit
 		local loseAfter = T.LoseAfter * (floorDef(tFloor).chaseTime or 1)
-		if not target or not r or target:GetAttribute("Status") ~= "active" or safeBelow or now - lastSignal > loseAfter then
+		if not target or not r or target:GetAttribute("Status") ~= "active" or safeBelow or refuge or now - lastSignal > loseAfter then
 			chaseTarget = nil
 			root:SetAttribute("Target", 0)
 			investigatePriority = 0
+			if refuge and target then
+				-- réfugié sur le toit : il abandonne et redescend errer
+				if hooks.chaseEnd then
+					hooks.chaseEnd(target, now - chaseStarted, chaseMinDist, false)
+				end
+				setState("Wander")
+				calmUntil = now + 4
+				waypoints = {}
+				goal = nil
+				return
+			end
 			local close = target and r and target:GetAttribute("Status") == "active" and (r.Position - root.Position).Magnitude < T.SniffRadius
 			if target and hooks.chaseEnd then
 				hooks.chaseEnd(target, now - chaseStarted, chaseMinDist, false)
