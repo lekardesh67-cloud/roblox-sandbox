@@ -340,7 +340,7 @@ local function open(tab: string)
 				c.ImageTransparency = 0.35
 			end
 			if slots < 20 then
-				local c = card(999, nil, { known = false, title = "🔒 Plus de places", value = "au Comptoir" })
+				local c = card(999, nil, { known = false, title = "🔒 Plus de places", value = "panneau des travaux" })
 				c.ImageTransparency = 0.5
 			end
 			win.Title.Text = `MON STAND · {#list}/{slots}`
@@ -535,25 +535,33 @@ function Catalog.start()
 			openShop()
 		end
 	end)
+	-- Objets en attente : ce bouton ne nettoie plus à distance, il montre le chemin du bac
+	-- (sprint 03A.1). Le nettoyage s'ouvre seulement à l'invite du bac.
 	local cleanBtn = hudButton(4, "", Color3.fromRGB(40, 150, 210), function()
-		Cleaning.open(nil)
+		local PortGuide = require(script.Parent:WaitForChild("PortGuide")) :: any
+		PortGuide.locate("clean")
 	end)
 	local pulse = Ui.new("UIScale", {}, cleanBtn)
 	local function refresh()
-		-- Masqués pendant une fenêtre (boutique, collection, nettoyage…) : pas de clic par-dessus
+		-- Toujours là au port, même sans expédition ni objet. Masqués seulement en expédition,
+		-- à bord d'une navette, au menu, sur le bilan de partie et quand une fenêtre est ouverte
+		-- (boutique, collection, nettoyage…) : pas de clic par-dessus.
 		local n = (player:GetAttribute("PendingCount") :: number?) or 0
-		-- Nouveau joueur sans rien à gérer : seule la navette compte (rien ne le détourne
-		-- de son premier départ). Les boutons arrivent au premier retour.
-		local firstTrip = ((player:GetAttribute("Runs") :: number?) or 0) == 0 and n == 0
-		local atPort = player:GetAttribute("Status") ~= "active" and player:GetAttribute("WindowOpen") ~= true and not firstTrip
+		local atPort = player:GetAttribute("Status") ~= "active"
+			and player:GetAttribute("WindowOpen") ~= true
+			and not player:GetAttribute("CleaningOpen")
+			and not player:GetAttribute("MenuLift")
+			and not player:GetAttribute("SummaryOpen")
+			and not player:GetAttribute("Boat")
+			and not player:GetAttribute("Party")
 		column.Visible = atPort
 		bookBtn.Visible = atPort
 		standBtn.Visible = atPort
 		shopBtn.Visible = atPort
 		cleanBtn.Visible = atPort and n > 0
-		cleanBtn.Label.Text = `🧽 NETTOYER ({n})`
+		cleanBtn.Label.Text = `📍 BAC ({n})`
 	end
-	for _, attr in { "Status", "PendingCount", "WindowOpen", "Runs" } do
+	for _, attr in { "Status", "PendingCount", "WindowOpen", "CleaningOpen", "MenuLift", "SummaryOpen", "Boat", "Party" } do
 		player:GetAttributeChangedSignal(attr):Connect(refresh)
 	end
 	refresh()

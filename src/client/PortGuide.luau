@@ -169,6 +169,45 @@ local function startRoute()
 	started = os.clock()
 end
 
+local function toast(text: string)
+	local Hud = require(script.Parent:WaitForChild("Hud")) :: any
+	if Hud.toast then
+		Hud.toast(text, "info")
+	end
+end
+
+local function pendingCount(): number
+	return (player:GetAttribute("PendingCount") :: number?) or 0
+end
+
+-- Bouton « 📍 BAC » de la colonne du port : relance le repère vers le bac (sprint 03A.1)
+function PortGuide.locate(what: string)
+	if what == "clean" and pendingCount() > 0 then
+		startRoute()
+		toast(`🧽 {pendingCount()} trouvaille{if pendingCount() > 1 then "s" else ""} à nettoyer : suis le repère bleu jusqu'au bac !`)
+	end
+end
+
+-- Près de sa propriété ou de la zone de test, le joueur gère ses affaires : le grand repère
+-- « EMBARQUE » s'efface pour ne rien masquer (sprint 03A.1).
+local BUSY_RADIUS = 30
+local function busyNear(pos: Vector3): boolean
+	local idx = player:GetAttribute("Display")
+	if idx then
+		for _, m in CollectionService:GetTagged("Stand") do
+			if m:IsA("Model") and m:GetAttribute("Index") == idx and m:IsDescendantOf(workspace) then
+				if (m:GetPivot().Position - pos).Magnitude < BUSY_RADIUS then
+					return true
+				end
+				break
+			end
+		end
+	end
+	local zone = workspace:FindFirstChild("DevTestZone")
+	local pad = zone and zone:FindFirstChild("Pad")
+	return pad ~= nil and pad:IsA("BasePart") and (pad.Position - pos).Magnitude < BUSY_RADIUS
+end
+
 local function nearestDock(pos: Vector3): Vector3?
 	local lobby = workspace:FindFirstChild("Lobby")
 	local docks = lobby and lobby:FindFirstChild("Shuttles", true)
@@ -188,7 +227,9 @@ local function nearestDock(pos: Vector3): Vector3?
 end
 
 function PortGuide.start()
-	local dock = ScreenMarker.new(Color3.fromRGB(105, 235, 255), "EMBARQUE", 21)
+	local dock = ScreenMarker.new(Color3.fromRGB(105, 235, 255), "EMBARQUE", 18)
+	local busy = false
+	local nextBusy = 0
 	local nextScan = 0
 	local destination: Vector3? = nil
 	for i, s in STEPS do
@@ -211,12 +252,51 @@ function PortGuide.start()
 	-- Parcours à la première arrivée (menu fermé) et à chaque retour d'expédition
 	local menuSeen = false
 	local lastStatus = player:GetAttribute("Status")
+	-- Retour d'expédition avec des objets sales : une annonce courte, une fois le bilan fermé
+	-- (la fenêtre de nettoyage ne s'ouvre plus d'elle-même, sprint 03A.1)
+	local announce = false
+	local function tryAnnounce()
+		if not announce or inRun() or player:GetAttribute("SummaryOpen") or player:GetAttribute("MenuLift") then
+			return
+		end
+		announce = false
+		local n = pendingCount()
+		if n > 0 then
+			toast(`🧽 {n} trouvaille{if n > 1 then "s" else ""} à nettoyer ! Suis le repère jusqu'au bac.`)
+		end
+	end
 	player:GetAttributeChangedSignal("Status"):Connect(function()
 		local now = player:GetAttribute("Status")
 		if lastStatus == "active" and now ~= "active" then
 			startRoute()
+			announce = true
+			task.delay(1.5, tryAnnounce)
 		end
 		lastStatus = now
+	end)
+	player:GetAttributeChangedSignal("SummaryOpen"):Connect(function()
+		task.delay(0.5, tryAnnounce)
+	end)
+	-- Le repère du bac donne le nombre d'objets en attente
+	local function bacTitle()
+		local n = pendingCount()
+		markers[1].title.Text = if n > 0 then `🧽 BAC · {n} À NETTOYER` else STEPS[1].title
+	end
+	player:GetAttributeChangedSignal("PendingCount"):Connect(bacTitle)
+	bacTitle()
+	-- Arrivée au port avec des objets déjà en attente (lieu « port » après une partie, ou
+	-- reconnexion) : même annonce, quand le menu d'accueil est fermé
+	task.delay(4, function()
+		if pendingCount() > 0 and not inRun() then
+			if step == 0 then
+				startRoute()
+			end
+			announce = true
+			tryAnnounce()
+		end
+	end)
+	player:GetAttributeChangedSignal("MenuLift"):Connect(function()
+		task.delay(0.8, tryAnnounce)
 	end)
 	player:GetAttributeChangedSignal("MenuLift"):Connect(function()
 		if player:GetAttribute("MenuLift") then
@@ -231,14 +311,19 @@ function PortGuide.start()
 			m:hide()
 		end
 		dock:hide()
-		local first = player:GetAttribute("Runs") == 0 and (player:GetAttribute("PendingCount") or 0) == 0
+		local first = player:GetAttribute("Runs") == 0 and pendingCount() == 0
 		local hidden = inRun() or player:GetAttribute("MenuLift") or player:GetAttribute("Boat")
 			or player:GetAttribute("Party") or player:GetAttribute("SummaryOpen") or player:GetAttribute("CleaningOpen")
-		if tagGui then tagGui.Enabled = not hidden and not first end
-		if outline then outline.Enabled = not hidden and not first end
+			or player:GetAttribute("WindowOpen")
+		local pos = if player.Character then player.Character:GetPivot().Position else nil
+		if pos and os.clock() >= nextBusy then
+			busy = busyNear(pos)
+			nextBusy = os.clock() + 0.3
+		end
+		if tagGui then tagGui.Enabled = not hidden and (not first or busy) end
+		if outline then outline.Enabled = not hidden and (not first or busy) end
 		if first or hidden then
-			if first and not hidden and player.Character then
-				local pos = player.Character:GetPivot().Position
+			if first and not hidden and not busy and pos then
 				if os.clock() >= nextScan then
 					destination = nearestDock(pos)
 					nextScan = os.clock() + 0.3

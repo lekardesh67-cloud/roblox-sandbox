@@ -16,7 +16,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = Shared:WaitForChild("Config")
 local Items = require(Config:WaitForChild("Items"))
 local Collection = require(Config:WaitForChild("Collection"))
-local Places = require(Config:WaitForChild("Places"))
 local Net = require(Shared:WaitForChild("Net"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -755,35 +754,9 @@ function Cleaning.start()
 			build(nil)
 		end
 	end)
-	if Places.role() == "game" then
-		return
-	end
-	-- Ouverture automatique au retour au port (fin de partie, ou arrivée du lieu « partie »)
-	local function tryAuto()
-		task.delay(1.5, function()
-			if isOpen or player:GetAttribute("MenuLift") or player:GetAttribute("SummaryOpen") or player:GetAttribute("Status") == "active" then
-				return
-			end
-			if ((player:GetAttribute("PendingCount") :: number?) or 0) > 0 then
-				build(nil)
-			end
-		end)
-	end
-	player:GetAttributeChangedSignal("Status"):Connect(function()
-		if player:GetAttribute("Status") == "lobby" then
-			tryAuto()
-		end
-	end)
-	player:GetAttributeChangedSignal("MenuLift"):Connect(function()
-		if not player:GetAttribute("MenuLift") then
-			tryAuto()
-		end
-	end)
-	player:GetAttributeChangedSignal("SummaryOpen"):Connect(function()
-		if not player:GetAttribute("SummaryOpen") then
-			tryAuto()
-		end
-	end)
+	-- Sprint 03A.1 (décision de Cyrille) : plus d'ouverture automatique au retour au port.
+	-- Le joueur revient avec ses objets sales ; un repère le guide au bac (PortGuide), et
+	-- l'écran ne s'ouvre qu'à l'invite du bac (serveur : CollEvent open clean).
 end
 
 return Cleaning
