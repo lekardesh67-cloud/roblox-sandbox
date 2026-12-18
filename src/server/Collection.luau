@@ -19,6 +19,7 @@ local Collection = require(Config:WaitForChild("Collection"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
 local Net = require(Shared:WaitForChild("Net"))
 local Profile = require(script.Parent:WaitForChild("Profile"))
+local Telemetry = require(script.Parent:WaitForChild("Telemetry"))
 
 type Entry = Profile.Entry
 
@@ -315,6 +316,10 @@ local function clean(player: Player, c: Profile.Coll, u: any)
 		result.protectedDup = true
 	end
 	changed(player, true)
+	Telemetry.milestone(player, "clean")
+	if result.duplicate then
+		Telemetry.event(player, "Vente_Auto_Doublon", result.value, e.id)
+	end
 	local after = Coll.seriesDone(player)
 	for _, s in Items.Series do
 		if after[s.id] and not before[s.id] then
@@ -353,6 +358,10 @@ local function decide(player: Player, c: Profile.Coll, u: any, choice: any)
 		return
 	end
 	changed(player, true)
+	if choice == "sell" or choice == "stand" then
+		Telemetry.milestone(player, "decide")
+	end
+	Telemetry.event(player, "Decision_Nettoyage", Coll.value(e), choice, e.v, e.id)
 	event:FireClient(player, { type = "decided", u = u, choice = choice })
 end
 
@@ -386,6 +395,8 @@ local function manage(player: Player, c: Profile.Coll, op: string, where: any, i
 		table.remove(list, k)
 		credit(player, Coll.value(e))
 		say(player, `Vendu : +{Coll.value(e)} cr`, "good")
+		Telemetry.milestone(player, "decide")
+		Telemetry.event(player, "Vente_Stand_Reserve", Coll.value(e), where, e.v, e.id)
 	elseif op == "stand" and where == "reserve" then
 		local slot = freeSlot(player, c)
 		if not slot then

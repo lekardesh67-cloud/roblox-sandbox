@@ -231,7 +231,7 @@ local function sendSummary(player: Player, result: string, gained: number, lost:
 	local runIndex = ((player:GetAttribute("Runs") :: number?) or 0) + 1
 	local xp = grantXp(player, result == "extracted")
 	if xp then -- une seule fois par partie
-		Telemetry.runEnded(player, runIndex, result, gained, if s then s.maxFloor else 1)
+		Telemetry.runEnded(player, runIndex, result, gained, if s then s.maxFloor else 1, gained + lost, where)
 	end
 	summaryRemote:FireClient(player, {
 		result = result,
@@ -260,6 +260,9 @@ function Expedition.extract(player: Player, where: string)
 	-- Le sac part au port, couvert de vase : nettoyage, puis vendre ou garder (Collection).
 	-- Variantes tirées et profil sauvegardé tout de suite.
 	Collection.addMuddy(player, haul)
+	if #haul > 0 then
+		Telemetry.milestone(player, "extract")
+	end
 	setWalkSpeed(player, Tuning.Water.NormalWalkSpeed)
 	syncPlayer(player)
 	teleport(player, boatPosition())
@@ -361,6 +364,7 @@ local function onPickup(player: Player, part: BasePart)
 		part:Destroy()
 		table.insert(s.bag, item)
 		countPickup(player, s.seenLoot, item)
+		Telemetry.milestone(player, "treasure", os.clock() - s.startedAt)
 		syncPlayer(player)
 		Noise.emit(part.Position, Tuning.Noise.Pickup, player, "pickup")
 		Sfx.event(player, { type = "pickup", id = item.id, name = item.name, value = item.value, rarity = item.rarity })
@@ -868,6 +872,8 @@ local function onPlayerRemoving(player: Player)
 	connected[player] = nil
 	local s = states[player]
 	if s and s.status == "active" then
+		local runIndex = ((player:GetAttribute("Runs") :: number?) or 0) + 1
+		Telemetry.runEnded(player, runIndex, "left", 0, s.maxFloor, bagValue(s))
 		grantXp(player, false) -- la progression n'est jamais perdue, même en quittant
 		s.status = "left" -- butin non sécurisé perdu, sans effet sur les autres
 	elseif s then

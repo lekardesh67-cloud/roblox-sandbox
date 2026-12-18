@@ -36,6 +36,7 @@ function Waypoints.start()
 		stair = ScreenMarker.new(Color3.fromRGB(120, 235, 255), "ESCALIER ↑"),
 	}
 	local ORDER = { "heli", "exit", "stair", "loot" } -- priorité quand il faut choisir
+	local AIR_ORDER = { "stair", "heli", "exit", "loot" } -- sous l'eau : l'air d'abord
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
@@ -68,6 +69,10 @@ function Waypoints.start()
 			return
 		end
 		local floor = (player:GetAttribute("Floor") :: number?) or floorOf(root.Position.Y - 3)
+		-- Tête sous l'eau : l'escalier (seule sortie vers l'air) reste toujours signalé,
+		-- même tout près ou en vue, car on ne voit presque rien sous l'eau.
+		local head = char and char:FindFirstChild("Head") :: BasePart?
+		local submerged = head ~= nil and head.Position.Y < ((ReplicatedStorage:GetAttribute("WaterY") :: number?) or -math.huge)
 
 		-- Cibles voulues
 		local targets: { [string]: Vector3? } = {}
@@ -113,7 +118,7 @@ function Waypoints.start()
 			-- au rez-de-chaussée l'eau est là dès le départ : seule la serrure compte
 			local flooded = floor >= 2 and waterY > base + (floor - 1) * h + 0.3
 			-- clé ramassée (ouvre l'escalier), verrou résolu, fusible trouvé, ou eau à l'étage
-			if ReplicatedStorage:GetAttribute(`StairOpen_{floor}`) or ReplicatedStorage:GetAttribute(`StairHint_{floor}`) or flooded then
+			if ReplicatedStorage:GetAttribute(`StairOpen_{floor}`) or ReplicatedStorage:GetAttribute(`StairHint_{floor}`) or flooded or submerged then
 				targets.stair = stairPos
 			end
 		end
@@ -122,14 +127,15 @@ function Waypoints.start()
 		local cam = workspace.CurrentCamera
 		params.FilterDescendantsInstances = { char, cam }
 		local shown = 0
-		for _, key in ORDER do
+		for _, key in (if submerged then AIR_ORDER else ORDER) do
 			local m = markers[key]
 			local pos = targets[key]
 			local show = false
 			if pos and shown < MAX_SHOWN then
 				local d = (pos - root.Position).Magnitude
-				show = d > (if key == "loot" then 7 else NEAR)
-				if show and key ~= "loot" and d < SEEN then
+				local air = submerged and key == "stair"
+				show = d > (if key == "loot" then 7 elseif air then 4 else NEAR)
+				if show and key ~= "loot" and not air and d < SEEN then
 					local from = cam.CFrame.Position
 					local hit = workspace:Raycast(from, pos - from, params)
 					if not hit or (hit.Position - pos).Magnitude < 3 then
@@ -137,7 +143,7 @@ function Waypoints.start()
 					end
 				end
 				if show then
-					placed[key] = { pos = pos, text = `{math.floor(d * STUD_M + 0.5)} m` }
+					placed[key] = { pos = pos, text = `{if air then "AIR · " else ""}{math.floor(d * STUD_M + 0.5)} m` }
 					shown += 1
 				end
 			end

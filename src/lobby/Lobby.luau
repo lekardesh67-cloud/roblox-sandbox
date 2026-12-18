@@ -82,6 +82,7 @@ function Lobby.init(opts: Options)
 		World.buildWater(waterY)
 		require(script.Parent:WaitForChild("HotelFacade")).build()
 		Profile.start()
+		require(script.Parent:WaitForChild("Telemetry")).init("lobby")
 		require(script.Parent:WaitForChild("Collection")).init({ actions = true })
 		Gear.init()
 		Travel.init(function(player, reason)
@@ -105,6 +106,11 @@ function Lobby.init(opts: Options)
 		end
 		local ok, message = Profile.buy(player, id)
 		say(player, message, if ok then "good" else "bad")
+		if ok then
+			local Telemetry = require(script.Parent:WaitForChild("Telemetry")) :: any
+			Telemetry.milestone(player, "purchase")
+			Telemetry.event(player, "Achat", Profile.level(player, id), id)
+		end
 	end)
 	bindPrompt("ShopCounter", { ActionText = "Ouvrir la boutique", ObjectText = "Comptoir de Récup", HoldDuration = 0, MaxActivationDistance = 10 }, function(player)
 		openShop:FireClient(player)

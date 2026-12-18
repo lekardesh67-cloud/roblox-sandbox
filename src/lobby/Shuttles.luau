@@ -21,6 +21,7 @@ local Boats = require(script.Parent:WaitForChild("Boats"))
 local Geo = require(script.Parent:WaitForChild("Geo"))
 local Port = require(script.Parent:WaitForChild("Port"))
 local Travel = require(script.Parent:WaitForChild("Travel"))
+local Telemetry = require(script.Parent:WaitForChild("Telemetry"))
 
 export type Hooks = {
 	launch: (({ Player }) -> (boolean, string?))?,
@@ -173,6 +174,7 @@ local function depart(boat: Boat)
 	end
 	-- Téléportation en cours (ou partie lancée sur place) : le bateau se libère ensuite
 	for _, player in group do
+		Telemetry.departed(player)
 		clearRider(player)
 		if not Places.canTeleport() then
 			freeze(player, false)

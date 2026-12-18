@@ -59,6 +59,9 @@ local dirty: { [Player]: boolean } = {}
 local lostLock: { [Player]: boolean } = {}
 local colls: { [Player]: Coll } = {}
 local offlineGap: { [Player]: number } = {}
+-- Étapes déjà franchies par le joueur (télémétrie « première fois », aides vues) :
+-- sauvegardées pour ne jamais compter deux fois la même étape.
+local firsts: { [Player]: { [string]: boolean } } = {}
 local loadedCallbacks: { (Player, number) -> () } = {}
 
 local function getStore(): DataStore?
@@ -174,6 +177,7 @@ local function snapshot(player: Player): { [string]: any }
 		runs = player:GetAttribute("Runs") or 0,
 		deathStreak = player:GetAttribute("DeathStreak") or 0,
 		brightness = player:GetAttribute("OptBrightness") or 0,
+		firsts = firsts[player] or {},
 		coll = {
 			catalog = c.catalog,
 			reserve = c.reserve,
@@ -223,6 +227,7 @@ function Profile.load(player: Player)
 	local data: Data = { credits = 0, bestFloor = 1, upgrades = {}, xp = 0, runs = 0, deathStreak = 0, brightness = 0 }
 	local c = emptyColl()
 	local gap = 0
+	local loadedFirsts: { [string]: boolean } = {}
 	local ds = getStore()
 	if ds then
 		local result, ok, err = readLocked(ds, player)
@@ -238,6 +243,13 @@ function Profile.load(player: Player)
 			data.runs = tonumber(result.runs) or 0
 			data.deathStreak = tonumber(result.deathStreak) or 0
 			data.brightness = math.clamp(tonumber(result.brightness) or 0, -2, 2)
+			if type(result.firsts) == "table" then
+				for key, on in result.firsts do
+					if type(key) == "string" and on == true and #key <= 40 then
+						loadedFirsts[key] = true
+					end
+				end
+			end
 			if result.coll then
 				c = readColl(result.coll)
 				gap = math.max(0, os.time() - c.lastSeen)
@@ -250,6 +262,11 @@ function Profile.load(player: Player)
 	if player.Parent then
 		colls[player] = c
 		offlineGap[player] = gap
+		-- Étapes franchies avant la fin du chargement (rare) : conservées
+		for key in firsts[player] or {} do
+			loadedFirsts[key] = true
+		end
+		firsts[player] = loadedFirsts
 		apply(player, data)
 		loaded[player] = true
 		for _, cb in loadedCallbacks do
@@ -363,6 +380,28 @@ function Profile.buy(player: Player, id: any): (boolean, string)
 	return true, `{def.name} niveau {lvl + 1} !`
 end
 
+-- Première fois que le joueur franchit cette étape ? Marque l'étape et renvoie true une
+-- seule fois dans toute la vie du profil.
+function Profile.first(player: Player, key: string): boolean
+	local set = firsts[player]
+	if not set then
+		set = {}
+		firsts[player] = set
+	end
+	if set[key] then
+		return false
+	end
+	set[key] = true
+	Profile.markDirty(player)
+	return true
+end
+
+-- L'étape a-t-elle déjà été franchie ? (sans la marquer)
+function Profile.hasFirst(player: Player, key: string): boolean
+	local set = firsts[player]
+	return set ~= nil and set[key] == true
+end
+
 -- Fin de partie d'un joueur : XP gagnée (même en cas d'échec), nombre de parties et
 -- série de morts (difficulté douce cachée). Renvoie le niveau avant et après.
 function Profile.addRun(player: Player, xpGained: number, died: boolean): (number, number)
@@ -395,6 +434,7 @@ function Profile.init()
 			lostLock[player] = nil
 			colls[player] = nil
 			offlineGap[player] = nil
+			firsts[player] = nil
 		end)
 	end)
 	game:BindToClose(function()

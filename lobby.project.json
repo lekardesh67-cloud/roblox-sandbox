@@ -29,6 +29,7 @@
         "Hub": { "$path": "src/server/Hub.luau" },
         "ItemModels": { "$path": "src/server/ItemModels.luau" },
         "Profile": { "$path": "src/server/Profile.luau" },
+        "Telemetry": { "$path": "src/server/Telemetry.luau" },
         "Travel": { "$path": "src/server/Travel.luau" },
         "World": { "$path": "src/server/World.luau" }
       }
