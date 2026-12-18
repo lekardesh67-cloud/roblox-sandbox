@@ -76,6 +76,9 @@ if RunService:IsStudio() then
 			require(script:WaitForChild("Collection")).debugAdd(player, args[2] or {}, args[3], args[4], args[5])
 		elseif command == "living" then
 			require(script:WaitForChild("LivingLoot")).debugSpawn(player, args[2] or "fish")
+		elseif command == "showcase" then
+			-- Propriétés libres habillées : palier, nombre d'objets, index (sinon toutes)
+			require(script:WaitForChild("Displays")).debugShowcase(args[2] or 5, args[3] or 20, args[4])
 		elseif command == "noise" then
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root then

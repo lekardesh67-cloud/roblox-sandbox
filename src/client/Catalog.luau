@@ -509,8 +509,9 @@ function Catalog.start()
 	end
 	bindStandPrompts()
 	Net.get(Net.Names.CollEvent).OnClientEvent:Connect(function(data)
-		if typeof(data) == "table" and data.type == "open" and data.screen == "stand" then
-			open("stand")
+		-- Ouverture demandée par le serveur : comptoir du stand ou lutrin des collections
+		if typeof(data) == "table" and data.type == "open" and (data.screen == "stand" or data.screen == "catalog") then
+			open(data.screen)
 		end
 	end)
 	-- Gros boutons du port, à gauche (codes Roblox familiers)

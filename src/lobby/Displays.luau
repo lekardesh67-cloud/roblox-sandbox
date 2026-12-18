@@ -9,6 +9,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = Shared:WaitForChild("Config")
@@ -31,6 +32,8 @@ type Stand = {
 	owner: Player?,
 	likes: { [number]: boolean }, -- UserId des visiteurs qui ont aimé
 	shown: Folder?,
+	units: { Model }, -- meubles Display1..5 (4 emplacements chacun)
+	hidden: Folder, -- meubles pas encore débloqués, hors du monde
 }
 
 local stands: { Stand } = {}
@@ -194,25 +197,36 @@ local function refreshGlow()
 	end
 end
 
+-- Meubles d'exposition (Display1..5, 4 emplacements chacun) : un meuble n'apparaît que
+-- lorsqu'au moins un de ses emplacements est débloqué. Les autres attendent hors du monde.
+local function refreshUnits(s: Stand, slots: number)
+	for k, unit in s.units do
+		local needed = slots > (k - 1) * 4 or k == 1
+		unit.Parent = if needed then s.model else s.hidden
+	end
+end
+
 -- Objets exposés : un modèle par emplacement occupé, à la bonne variante
-local function refreshItems(s: Stand)
+local function refreshItems(s: Stand, demo: { entries: { any }, slots: number }?)
 	if s.shown then
 		s.shown:Destroy()
 		s.shown = nil
 	end
 	local owner = s.owner
 	local c = owner and Profile.coll(owner)
-	local slots = if owner then Collection.slots(owner) else 0
+	local slots = if demo then demo.slots elseif owner then Collection.slots(owner) else 0
+	refreshUnits(s, if demo or owner then slots else 4)
 	for slot, pad in s.slots do
 		pad.Color = if slot <= slots then SLOT_FREE else SLOT_LOCKED
 		pad.Transparency = if slot <= slots then 0 else 0.4
 	end
-	if not owner or not c then
+	local entries = if demo then demo.entries elseif owner and c then c.stand else nil
+	if not entries then
 		return
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = "Shown"
-	for _, e in c.stand do
+	for _, e in entries do
 		local pad = e.s and s.slots[e.s]
 		local def = Items.get(e.id)
 		if pad and def and (e.s :: number) <= slots then
@@ -220,7 +234,14 @@ local function refreshItems(s: Stand)
 			local m = ItemModels.build(e.id, style.color)
 			m.Name = e.id
 			ItemStyle.variant(m, e.v)
-			ItemStyle.fit(m, 1.15)
+			ItemStyle.fit(m, (pad:GetAttribute("Fit") :: number?) or 1.15)
+			-- Objets exposés : pas d'ombre portée (invisible à cette taille, et la moitié du coût
+			-- de rendu quand 20 propriétés exposent 20 objets)
+			for _, d in m:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.CastShadow = false
+				end
+			end
 			m:PivotTo(CFrame.new(pad.Position + Vector3.new(0, pad.Size.Y / 2, 0)) * pad.CFrame.Rotation)
 			-- Liseré de rareté sous l'objet
 			local strip = Instance.new("Part")
@@ -256,120 +277,69 @@ local function refreshItems(s: Stand)
 	s.shown = folder
 end
 
--- Décor du palier (cumulatif), posé relativement au comptoir : le stand peut être tourné.
--- Repère du comptoir : x le long du stand, +z vers les visiteurs, sol à y = -1,25.
-local WOOD_DARK = Color3.fromRGB(92, 62, 38)
-local GOLD = Color3.fromRGB(232, 186, 72)
-local VELVET = Color3.fromRGB(150, 28, 40)
+-- Décor du palier (cumulatif) : calques construits dans Studio (assets/server/StandTiers.rbxm,
+-- Tier2..Tier5), posés sur le repère TierOrigin de la propriété et recolorés à son accent.
+-- Sans calques (ancien port), le stand garde son décor de base.
+local CREAM = Color3.fromRGB(255, 244, 220)
+local tierTemplates: Folder? = nil
 
-local function deco(folder: Folder, base: CFrame, name: string, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = false
-	p.Size = size
-	p.Color = color
-	p.Material = material or Enum.Material.SmoothPlastic
-	if shape then
-		p.Shape = shape
+local function templates(): Folder?
+	if not tierTemplates then
+		local assets = ServerStorage:FindFirstChild("StudioAssets")
+		tierTemplates = assets and assets:FindFirstChild("StandTiers") :: Folder?
 	end
-	p.CFrame = base * offset
-	p.Parent = folder
-	return p
+	return tierTemplates
 end
 
-local function refreshDecor(s: Stand)
+local function paint(root: Instance, accent: Color3)
+	for _, d in root:GetDescendants() do
+		if d:IsA("BasePart") then
+			if d:HasTag("Accent") then
+				d.Color = accent
+			elseif d:HasTag("AccentSoft") then
+				d.Color = accent:Lerp(CREAM, 0.6)
+			end
+			-- Petits ornements sans ombre portée (coût de rendu, mobile)
+			if d.Size.X * d.Size.Y * d.Size.Z < 6 then
+				d.CastShadow = false
+			end
+		end
+	end
+end
+
+local function refreshDecor(s: Stand, forced: number?)
 	local old = s.model:FindFirstChild("TierDecor")
 	local owner = s.owner
-	local tier = if owner then (owner:GetAttribute("StandTier") :: number?) or 1 else 0
+	local tier = forced or (if owner then (owner:GetAttribute("StandTier") :: number?) or 1 else 1)
 	if old and old:GetAttribute("Tier") == tier then
 		return
 	end
 	if old then
 		old:Destroy()
 	end
-	local counter = s.model:FindFirstChild("Counter") :: BasePart?
-	if tier < 2 or not counter then
+	-- Enseigne flottante plus haute quand le portique Art déco apparaît (palier 4 et plus)
+	local anchor = s.model:FindFirstChild("SignAnchor")
+	local signGui = anchor and anchor:FindFirstChild("Sign") :: BillboardGui?
+	if signGui then
+		signGui.StudsOffset = if tier >= 4 then Vector3.new(0, 7.2, 0) else Vector3.zero
+	end
+	local origin = s.model:FindFirstChild("TierOrigin") :: BasePart?
+	local source = templates()
+	if tier < 2 or not origin or not source then
 		return
 	end
-	local base = counter.CFrame * CFrame.Angles(0, math.pi, 0) -- +z local vers les visiteurs (LookVector du comptoir)
+	local accent = (s.model:GetAttribute("Accent") :: Color3?) or Color3.fromRGB(244, 119, 104)
 	local folder = Instance.new("Folder")
 	folder.Name = "TierDecor"
 	folder:SetAttribute("Tier", tier)
-	local ground = -1.25
-	-- 2. Stand organisé : guirlande lumineuse sous l'auvent, deux plantes en pot
-	for i = 0, 10 do
-		local x = -4.4 + i * 0.88
-		local bulb = deco(folder, base, "Bulb", Vector3.new(0.22, 0.22, 0.22), CFrame.new(x, 4.95 - math.sin(i / 10 * math.pi) * 0.35, 1.55), Color3.fromHSV((i * 0.13) % 1, 0.45, 1), Enum.Material.Neon, Enum.PartType.Ball)
-		if i % 3 == 0 then
-			local light = Instance.new("PointLight")
-			light.Range = 6
-			light.Brightness = 0.6
-			light.Color = bulb.Color
-			light.Parent = bulb
+	for n = 2, tier do
+		local t = source:FindFirstChild(`Tier{n}`) :: Model?
+		if t then
+			local layer = t:Clone()
+			layer:PivotTo(origin.CFrame)
+			paint(layer, accent)
+			layer.Parent = folder
 		end
-	end
-	for _, side in { -1, 1 } do
-		deco(folder, base, "Pot", Vector3.new(0.9, 0.8, 0.9), CFrame.new(side * 5.3, ground + 0.4, 0.9) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(196, 104, 62), Enum.Material.Slate, Enum.PartType.Cylinder)
-		deco(folder, base, "Leaves", Vector3.new(1.3, 1.3, 1.3), CFrame.new(side * 5.3, ground + 1.35, 0.9), Color3.fromRGB(70, 150, 70), Enum.Material.Grass, Enum.PartType.Ball)
-	end
-	-- 3. Boutique de collection : tapis devant le comptoir, lanternes sur les poteaux
-	if tier >= 3 then
-		deco(folder, base, "Carpet", Vector3.new(8.6, 0.04, 3), CFrame.new(0, ground + 0.02, 2.4), VELVET, Enum.Material.Fabric)
-		deco(folder, base, "CarpetEdge", Vector3.new(8.9, 0.03, 3.3), CFrame.new(0, ground + 0.01, 2.4), GOLD, Enum.Material.Fabric)
-		for _, side in { -1, 1 } do
-			local lantern = deco(folder, base, "Lantern", Vector3.new(0.45, 0.6, 0.45), CFrame.new(side * 4.4, 3.6, 1.15), Color3.fromRGB(255, 214, 120), Enum.Material.Neon)
-			deco(folder, base, "LanternCap", Vector3.new(0.6, 0.12, 0.6), CFrame.new(side * 4.4, 3.96, 1.15), WOOD_DARK, Enum.Material.Metal)
-			local light = Instance.new("PointLight")
-			light.Range = 10
-			light.Brightness = 1.2
-			light.Color = lantern.Color
-			light.Parent = lantern
-		end
-	end
-	-- 4. Galerie : cordons de velours, cadre doré du fond, projecteurs sur l'étalage
-	if tier >= 4 then
-		for _, side in { -1, 1 } do
-			deco(folder, base, "Bollard", Vector3.new(0.25, 2.1, 0.25), CFrame.new(side * 4.6, ground + 1.05, 3.9), GOLD, Enum.Material.Foil)
-			deco(folder, base, "BollardTop", Vector3.new(0.4, 0.4, 0.4), CFrame.new(side * 4.6, ground + 2.15, 3.9), GOLD, Enum.Material.Foil, Enum.PartType.Ball)
-			deco(folder, base, "Rope", Vector3.new(0.12, 0.12, 2.3), CFrame.new(side * 4.6, ground + 1.75, 2.8), VELVET, Enum.Material.Fabric)
-		end
-		deco(folder, base, "FrameTop", Vector3.new(9.2, 0.25, 0.15), CFrame.new(0, 5.35, -2.45), GOLD, Enum.Material.Foil)
-		deco(folder, base, "FrameLeft", Vector3.new(0.25, 6.4, 0.15), CFrame.new(-4.5, 2.2, -2.45), GOLD, Enum.Material.Foil)
-		deco(folder, base, "FrameRight", Vector3.new(0.25, 6.4, 0.15), CFrame.new(4.5, 2.2, -2.45), GOLD, Enum.Material.Foil)
-		for _, x in { -2.6, 2.6 } do
-			local spot = deco(folder, base, "Spot", Vector3.new(0.35, 0.35, 0.5), CFrame.new(x, 5.4, 0.9) * CFrame.Angles(math.rad(-60), 0, 0), Color3.fromRGB(40, 40, 46), Enum.Material.Metal, Enum.PartType.Cylinder)
-			local light = Instance.new("SpotLight")
-			light.Face = Enum.NormalId.Front
-			light.Range = 12
-			light.Angle = 70
-			light.Brightness = 3
-			light.Color = Color3.fromRGB(255, 240, 210)
-			light.Parent = spot
-			spot.CFrame = CFrame.lookAt(spot.Position, (base * CFrame.new(x * 0.6, 1.5, -1.5)).Position)
-		end
-	end
-	-- 5. Exposition : oriflammes, étoile au sommet, paillettes
-	if tier >= 5 then
-		for _, side in { -1, 1 } do
-			deco(folder, base, "FlagPole", Vector3.new(0.18, 9, 0.18), CFrame.new(side * 6.3, ground + 4.5, 1.6), GOLD, Enum.Material.Foil)
-			local flag = deco(folder, base, "Flag", Vector3.new(0.06, 2.4, 1.3), CFrame.new(side * 6.3, ground + 7.6, 0.9), if side < 0 then VELVET else Color3.fromRGB(40, 120, 200), Enum.Material.Fabric)
-			flag.CFrame = flag.CFrame * CFrame.Angles(0, math.rad(90), 0)
-		end
-		local star = deco(folder, base, "Star", Vector3.new(0.9, 0.9, 0.2), CFrame.new(0, 6.6, -0.6) * CFrame.Angles(0, 0, math.rad(45)), GOLD, Enum.Material.Neon)
-		deco(folder, base, "Star2", Vector3.new(0.9, 0.9, 0.2), CFrame.new(0, 6.6, -0.6), GOLD, Enum.Material.Neon)
-		local sparkle = Instance.new("ParticleEmitter")
-		sparkle.Rate = 6
-		sparkle.Lifetime = NumberRange.new(1, 2)
-		sparkle.Speed = NumberRange.new(0.5, 1.5)
-		sparkle.SpreadAngle = Vector2.new(180, 180)
-		sparkle.Size = NumberSequence.new(0.25, 0)
-		sparkle.LightEmission = 1
-		sparkle.Color = ColorSequence.new(GOLD)
-		sparkle.Parent = star
 	end
 	folder.Parent = s.model
 end
@@ -429,9 +399,22 @@ local function prompt(part: BasePart, name: string, action: string, object: stri
 end
 
 function Displays.init(port: Model)
+	-- Meubles pas encore débloqués : rangés ici (serveur seulement), remis en place au besoin
+	local hiddenRoot = Instance.new("Folder")
+	hiddenRoot.Name = "StandUnitsHidden"
+	hiddenRoot.Parent = ServerStorage
 	for _, model in CollectionService:GetTagged("Stand") do
 		if model:IsA("Model") and model:IsDescendantOf(port) then
-			local s: Stand = { index = model:GetAttribute("Index") :: number, model = model, slots = {}, till = nil, owner = nil, likes = {}, shown = nil }
+			local hidden = Instance.new("Folder")
+			hidden.Name = `Stand{model:GetAttribute("Index")}`
+			hidden.Parent = hiddenRoot
+			local s: Stand = { index = model:GetAttribute("Index") :: number, model = model, slots = {}, till = nil, owner = nil, likes = {}, shown = nil, units = {}, hidden = hidden }
+			for k = 1, 5 do
+				local unit = model:FindFirstChild(`Display{k}`)
+				if unit and unit:IsA("Model") then
+					table.insert(s.units, unit)
+				end
+			end
 			for _, pad in model:GetDescendants() do
 				if pad:IsA("BasePart") and pad:HasTag("StandSlot") then
 					s.slots[pad:GetAttribute("Slot") :: number] = pad
@@ -457,6 +440,15 @@ function Displays.init(port: Model)
 				if amount > 0 then
 					say(player, `+{amount} cr récupérés à la caisse de ton stand`, "good")
 					Net.get(Net.Names.Sfx):FireClient(player, "Coins")
+				end
+			end)
+		end
+		-- Lutrin des collections (village v6) : le propriétaire consulte son catalogue sur place
+		local book = s.model:FindFirstChild("LecternDesk", true) :: BasePart?
+		if book then
+			prompt(book, "CatalogPrompt", "Consulter mes collections", "Lutrin", "OwnerPrompt", function(player)
+				if s.owner == player then
+					collEvent:FireClient(player, { type = "open", screen = "catalog" })
 				end
 			end)
 		end
@@ -527,6 +519,36 @@ function Displays.init(port: Model)
 			end
 		end
 	end)
+end
+
+
+-- Studio seulement (DebugHook « showcase ») : habille les stands libres comme une vraie
+-- propriété, au palier voulu et avec count objets exposés, pour juger le rendu et mesurer
+-- le cas maximal (20 propriétés × 20 objets). index = un seul stand, sinon tous les stands libres.
+function Displays.debugShowcase(tier: number, count: number, index: number?)
+	local pool = {}
+	for _, def in Items.List do
+		table.insert(pool, def.id)
+	end
+	local variants = { "normal", "normal", "normal", "gold", "normal", "rainbow" }
+	local n = 0
+	for _, s in stands do
+		if s.owner or (index and s.index ~= index) then
+			continue
+		end
+		local entries = {}
+		for k = 1, math.clamp(count, 0, 20) do
+			table.insert(entries, { id = pool[(s.index * 7 + k) % #pool + 1], v = variants[(s.index + k) % #variants + 1], s = k })
+		end
+		local old = s.model:FindFirstChild("TierDecor")
+		if old then
+			old:Destroy()
+		end
+		refreshDecor(s, math.clamp(tier, 1, 5))
+		refreshItems(s, { entries = entries, slots = math.clamp(count, 4, 20) })
+		n += 1
+	end
+	return n
 end
 
 return Displays
