@@ -107,3 +107,10 @@ Proposé par Claude, appliqué mais **à valider** :
 - Escalier d'honneur au centre du hall (1er → 2e), puis escaliers de service alternés.
 - Portes simples de 6 studs (5 avant), portes doubles de 12 pour les grandes salles.
 - Passerelle Sud de la mezzanine profonde de 8 studs.
+- Salle de bal du 5e ouverte sur le ciel : trémie de 24 × 20 dans la dalle du toit, sous une verrière plate visible depuis le toit (lot D).
+- Bureau secret (environ une partie sur trois) derrière une bibliothèque qui pivote ; elle ne s'ouvre que depuis la suite royale (lot D).
+- La batterie de la radio peut tomber dans une suite, la salle de bal ou les coffres du 5e ; l'indice nomme l'endroit (lot D).
+- Pas de portes battantes aux cuisines : les deux portes de service restent ouvertes (lot D).
+- Toit écrit : verrière, châteaux d'eau à l'angle Sud-Est, climatiseurs bas, blocs de secours, panneau « radio / hélistation » ; rien de haut entre l'escalier et l'hélistation (lot D).
+- La chambre barricadée reste une chambre d'hôtel : elle tombe donc toujours au 2e, sur l'un de 11 emplacements (lot E).
+- Contrôle qualité de l'hôtel : `HotelLayout.validate` (150 plans) et `HotelAudit` (100 hôtels construits) avant chaque livraison touchant l'hôtel ; procédure dans `docs/sprint03b/PROCEDURES.md` (lot E).

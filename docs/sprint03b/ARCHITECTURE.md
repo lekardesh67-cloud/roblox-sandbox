@@ -471,3 +471,9 @@ reproductibles, 7,2 ms par plan (double tirage compris).
 
 Limite connue : le contrôle « enfoui » regarde un rayon de 0,3 autour du point ; un
 objet de butin volumineux peut encore frôler un meuble voisin.
+
+### Lot F · Validation intégrée (18 décembre)
+
+Marche intégrale en Play sans téléportation (du hall à l'extraction en hélicoptère),
+captures, validation logique séparée de la validation du plaisir : voir le rapport de
+passation `docs/sprint03b/README.md`.

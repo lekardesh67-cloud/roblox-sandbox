@@ -84,19 +84,20 @@ Le « Grand Hôtel Marée » a 6 niveaux et se remplit d'eau. On fouille, on rem
 
 À l'arrivée au port, un menu d'accueil présente le jeu : choix de la carte (seul le Grand Hôtel Marée est jouable, une 2e carte est annoncée « bientôt ») et bouton « Commencer ». Au port, un encart « Ton but » résume la partie en trois étapes. Dans le lieu « partie », pas de menu : on vient du port.
 
-### Level design
+### Level design (sprint 03B : palace Art déco, plans écrits)
 
-- **Plan** : un couloir en anneau, des suites d'angle à deux entrées et des chambres communicantes. Des portes sont condamnées au hasard à chaque partie ; on peut les forcer en maintenant 3,5 s.
-- **Cœur d'étage** (zone centrale) : chaque étage a le sien.
-  - 1er : hall de réception, en double hauteur avec mezzanine au 2e.
-  - 3e : spa.
-  - 4e : zone effondrée.
-  - 5e : salle de bal.
-- **Verrous d'étage** : tirés à chaque partie parmi `Floors[i].locks`.
-  - Clé de l'étage cachée dans une pièce. L'objectif indique le type de pièce, et un repère « CLÉ » se voit à travers les murs de près, puis de partout sur l'étage après 40 s de recherche.
-  - Coupure de courant : trouver un fusible et le remettre dans le tableau électrique. Même aide que pour la clé.
-  - Escalier effondré : trouver l'autre escalier.
-- **Toit** : la radio a besoin d'une batterie, cachée au 4e ou au 5e.
+Détails : `docs/sprint03b/ARCHITECTURE.md` (plans étage par étage, langage des portes, variations), procédures de génération et de test : `docs/sprint03b/PROCEDURES.md`, rapport de passation : `docs/sprint03b/README.md`.
+
+- **Plans écrits à ~70 %, variations tirées à ~30 %** (graine reproductible) : chaque étage a un grand espace repère et un chemin principal lisible jusqu'à l'escalier suivant.
+  - 1er : Grand Hall, réception, escalier d'honneur vers la mezzanine.
+  - 2e : mezzanine au-dessus du hall, chambres.
+  - 3e : piscine couverte et spa, sortie de secours du balcon, accès VIP.
+  - 4e : restaurant gastronomique et cuisines.
+  - 5e : salle de bal ouverte sur le ciel par une verrière, suites présidentielles, bureau secret (environ une partie sur trois, derrière une bibliothèque qui pivote).
+  - Toit : radio, hélistation, verrière, châteaux d'eau, climatiseurs.
+- **Tiré à chaque partie** : attribution de certaines pièces, portes communicantes, porte de service à sens unique, bureau secret, chambre barricadée (au 2e), portes condamnées (on les force en maintenant 3,5 s), état des couloirs, butin.
+- **Objectifs** : clé sur le comptoir de la réception (1er), fusible à remettre dans le tableau du local technique (3e, l'étage est sans courant d'ici là), batterie de la radio au 5e. Pas de verrou aux 2e et 4e. Un repère « CLÉ » / « FUSIBLE » se voit à travers les murs de près, puis de partout sur l'étage après 40 s de recherche.
+- **Toit** : la radio a besoin de la batterie du 5e.
 - **Butin noyé** : l'eau est trouble mais laisse passer la lueur de rareté des objets submergés. On sait qu'il y a quelque chose à repêcher, au risque de manquer d'air.
 
 ### Modifier le jeu sans toucher au code
@@ -120,7 +121,10 @@ Le « Grand Hôtel Marée » a 6 niveaux et se remplit d'eau. On fouille, on rem
 - `src/server/Travel.luau` : téléportations port ⇄ partie (serveur réservé, données du groupe, nouvel essai automatique). `src/server/Difficulty.luau` : réglage selon la taille du groupe.
 - `src/lobby/` : le port. `Lobby.luau` (assemblage, boutique, filet de sécurité), `Port.luau` (décor), `Shuttles.luau` (navettes), `Displays.luau` (présentoirs), `HotelFacade.luau` (l'hôtel vu du quai). `src/server/Boats.luau` construit les navettes et le bateau de Récup.
 - Génération du décor :
+  - `HotelLayout.luau` : plans écrits du sprint 03B, tirage des variations, validateur (`check`, `validate`) ;
   - `HotelBuilder.luau` : structure de l'hôtel ;
+  - `Interiors.luau`, `Furniture.luau`, `Landmarks.luau` : grands espaces (hall, mezzanine, piscine, restaurant, salle de bal, toit), styles de pièces, mobilier Art déco ;
+  - `HotelAudit.luau` : outil Studio qui construit des centaines d'hôtels et les contrôle (jamais appelé en partie) ;
   - `Decor.luau` : mobilier ;
   - `CenterRooms.luau` : cœurs d'étage ;
   - `Hub.luau` : ancien camp (sa boutique `Hub.shop` sert au port) ;
@@ -132,6 +136,8 @@ Le « Grand Hôtel Marée » a 6 niveaux et se remplit d'eau. On fouille, on rem
 ⚠️ Si `Workspace.Hotel` ou le port (`Workspace.Lobby`) existe déjà dans la place, il est réutilisé tel quel (l'ancien camp, lui, est remplacé automatiquement par le port). Après une modification de la configuration, supprime `Hotel`, `Lobby`, `SunkenCity`, `RescueBoat` et `FloodWater` dans Studio pour que le générateur les reconstruise.
 
 ### Tester dans Studio
+
+Hôtel : validateur des plans, audit des hôtels construits et marche réelle sont décrits dans `docs/sprint03b/PROCEDURES.md`. ⚠️ En mode Édition, Studio garde en cache le premier `require` d'un module : tester sur une copie fraîche (procédure, § 1).
 
 La téléportation ne marche pas dans Studio. Deux replis :
 - **Place de test** (`default.project.json`, `Place1.rbxl`) : lance Play, monte dans une navette au quai (passerelle ou « Embarquer ») ; au bout du compte à rebours, la partie démarre sur le même serveur, puis tout le monde revient sur le quai. La boutique est au Comptoir de Récup, côté Ouest du port.
