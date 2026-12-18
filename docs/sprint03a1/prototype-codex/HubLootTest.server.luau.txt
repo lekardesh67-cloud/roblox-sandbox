@@ -1,0 +1,67 @@
+-- Archive (sprint 03A.1) : prototype de Codex, ServerScriptService.HubLootTest, construit
+-- directement dans Studio (place de test), jamais dans Git. Remplacé par src/server/DevTools.luau
+-- et src/client/DevMenu.luau. Gardé ici pour la traçabilité ; fichier .txt : Rojo ne le lit pas.
+-- Limites relevées : ne s'active que si le journal contient « Lecture impossible … 403 »
+-- (sauvegarde inaccessible), écrit dans le profil normal via DebugHook « coll », objets non
+-- réapparaissables sans relancer Play.
+if not game:GetService("RunService"):IsStudio() then return end
+local players=game:GetService("Players")
+local rs=game:GetService("ReplicatedStorage")
+local hook=game.ServerStorage:WaitForChild("DebugHook",30)
+if not hook then return end
+local function setup(p)
+ local deadline=os.clock()+35
+ repeat task.wait(.3) until p:GetAttribute("Status")=="lobby" and p:GetAttribute("PendingCount")~=nil or os.clock()>deadline
+ if not p.Parent or p:GetAttribute("Status")~="lobby" or #players:GetPlayers()~=1 then return end
+ local offline=false
+ for _,log in game:GetService("LogService"):GetLogHistory() do
+ if log.message:find("Lecture impossible") and log.message:find("403") then offline=true end
+ end
+ if not offline then return end
+ local templates=rs:WaitForChild("ItemTemplates",30)
+ if not templates or workspace:FindFirstChild("HubLootTest") then return end
+ local folder=Instance.new("Folder")
+ folder.Name="HubLootTest"
+ folder.Parent=workspace
+ script.HubTestUI:Clone().Parent=p:WaitForChild("PlayerGui")
+ local list={{id="mini_bottle",b=25},{id="watch",b=75,v="gold"},{id="caviar",b=160}}
+ local names={"Mignonnette","Montre","Caviar"}
+ local colors={Color3.fromRGB(86,235,191),Color3.fromRGB(254,194,71),Color3.fromRGB(98,182,255)}
+ local function place(i)
+ local item=list[i]
+ local template=templates:WaitForChild(item.id,30)
+ if not template or not p.Parent then return end
+ local m=template:Clone()
+ for _,obj in m:GetDescendants() do if obj:IsA("BasePart") then obj.Anchored=true obj.CanCollide=false obj.CanTouch=false end end
+ local sz=m:GetExtentsSize()
+ m:ScaleTo(m:GetScale()*2.5/math.max(sz.X,sz.Y,sz.Z))
+ local cf,size=m:GetBoundingBox()
+ local pos=Vector3.new(64+(i-2)*6,6.65,-221)
+ m:PivotTo(m:GetPivot()+(pos+Vector3.new(0,size.Y/2,0)-cf.Position))
+ local base=Instance.new("Part")
+ base.Name="Pickup"
+ base.Shape=Enum.PartType.Cylinder
+ base.Size=Vector3.new(.1,3.3,3.3)
+ base.CFrame=CFrame.new(pos)*CFrame.Angles(0,0,math.pi/2)
+ base.Material=Enum.Material.Neon base.Color=colors[i] base.Transparency=.4
+ base.Anchored=true base.CanCollide=false base.Parent=m
+ local label=Instance.new("BillboardGui")
+ label.Size=UDim2.fromOffset(132,28) label.StudsOffsetWorldSpace=Vector3.new(0,3.4,0) label.MaxDistance=46 label.AlwaysOnTop=true label.Parent=base
+ local t=Instance.new("TextLabel") t.Size=UDim2.fromScale(1,1) t.BackgroundTransparency=.22 t.BackgroundColor3=Color3.fromRGB(12,30,39) t.TextColor3=colors[i] t.TextSize=16 t.Font=Enum.Font.GothamBold t.Text=names[i] t.Parent=label
+ local prompt=Instance.new("ProximityPrompt")
+ prompt.ActionText="Ramasser" prompt.ObjectText=names[i] prompt.MaxActivationDistance=6 prompt.RequiresLineOfSight=false prompt.Parent=base
+ local busy=false
+ prompt.Triggered:Connect(function(who)
+ if busy or who~=p or #players:GetPlayers()~=1 or p:GetAttribute("Status")~="lobby" or not p.Character or (p.Character:GetPivot().Position-pos).Magnitude>9 then return end
+ busy=true
+ local n=p:GetAttribute("PendingCount")
+ local ok=pcall(function() hook:Invoke("coll",p.Name,{item}) end)
+ if not ok or p:GetAttribute("PendingCount")~=n+1 then busy=false return end
+ m:Destroy()
+ end)
+ m.Parent=folder
+ end
+ for i=1,3 do task.spawn(place,i) end
+end
+players.PlayerAdded:Connect(setup)
+for _,p in players:GetPlayers() do task.spawn(setup,p) end

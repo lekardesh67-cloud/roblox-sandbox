@@ -67,3 +67,29 @@ Proposé par Claude, appliqué mais **à valider** (cotes dans `tools/hub/Layout
 - Décor réservé au port (couronne du palace, brume, fond marin Nord) masqué côté client en expédition. Bouées et palmiers animés côté client.
 - Budget d'ombres : pas d'ombre pour les pièces de moins de 40 studs³ ni pour la végétation des plages. Les objets exposés et les petits ornements des paliers sont aussi sans ombre.
 - Atelier de chaque propriété présent mais fermé (« ATELIER · BIENTÔT »), réservé pour plus tard.
+
+## 18 décembre — sprint 03A.1, corrections du hub et progression des propriétés
+
+Validé par Cyrille (brief du sprint 03A.1) :
+- Un seul système pour l'apparence et la capacité : le prestige débloque, les crédits paient, le joueur déclenche la construction au panneau devant sa propriété. Plus de transformation automatique, plus de condition de niveau de compte. Niveau définitif, jamais perdu.
+- Niveaux (`Config/Collection.Property`) : 1 Table de récupération, 4 places, gratuite ; 2 Stand de marché, 8 places, prestige 5, 500 cr ; 3 Boutique de collection, 12 places, prestige 12, 3 000 cr ; 4 Galerie, 16 places, prestige 22, 10 000 cr ; 5 Musée des trésors, 20 places, prestige 35, 25 000 cr.
+- Formule de prestige inchangée (+1 découverte, +2 or, +2 arc-en-ciel, +5 série, +1 par 3 « j'aime » avec le plafond existant).
+- L'amélioration du stand quitte la boutique générale ; l'équipement du joueur y reste.
+- Pas d'ouverture automatique du nettoyage au retour : message « N trouvailles à nettoyer ! » et repère jusqu'au bac ; la fenêtre ne s'ouvre qu'au bac. Le bouton de nettoyage à distance du catalogue devient « 📍 BAC (N) », qui guide jusqu'au bac.
+- Boutons Collection, Stand et Boutique toujours présents au port, masqués seulement en expédition ou derrière une fenêtre qui les couvrirait. Comportement « premier voyage » retiré.
+- Outils de test réservés à Studio, impossibles en production, sur des données de test temporaires.
+
+Proposé par Claude, appliqué mais **à valider** :
+- Ancien bonus de la série « suite » (+1 place) remplacé par : « la caisse du stand se remplit 6 h hors connexion au lieu de 3 h » (`SeriesBonus.suite.offlineHours`).
+- Migration des profils sans niveau : on garde le plus favorable entre la capacité achetée (anciennes places, bonus de série compris, arrondi au niveau supérieur) et le palier de décor déjà atteint au prestige. Personne ne perd de place ni d'objet exposé. Journal `[Profile] migration`.
+- Panneau des travaux à côté de l'entrée de chaque propriété, côté rue, tourné vers le passant.
+- Repère « EMBARQUE » plus petit et masqué quand le joueur gère sa propriété (près de son stand ou d'une fenêtre ouverte).
+- Zone de test au Sud-Est de la terrasse d'arrivée (x = 98, z = −244) ; menu sur F6 (aucun raccourci du jeu ne l'utilise ; vérifié en Play : Studio ne l'intercepte pas). Le profil de test est en mémoire seule : la vraie sauvegarde est écrite une dernière fois au passage en test, puis plus du tout.
+- Palace : l'hôtel jouable n'est pas déplacé. Au port, chaque client le masque (ainsi que la façade du lieu du port) et montre à la place un palace Art déco plus grand, trois fois plus loin (façade Sud à z = 300 au lieu de 0), à gradins et ailes en retrait, pied noyé dans une brume prune sombre, sous un nuage d'orage localisé avec éclairs et tonnerre de temps en temps.
+- Cloche du port déplacée sur un îlot de pieux dans l'eau, juste à l'Est de l'arche (x = 81, z = −122,6) : visible en remontant la promenade, sonnable depuis le garde-corps.
+- Piliers de l'arche sortis du quai (dans l'eau, de part et d'autre du ponton) pour libérer la circulation le long de l'eau.
+- Panneau directionnel : « Rue des Coquillages » et « Rue des Perles » gardées, chacune avec les numéros de ses stands (ceux peints sur chaque propriété).
+- Anti-scintillement : jamais deux faces de pièces différentes dans le même plan ; sols étagés d'au moins 4 centièmes de stud (6 pour la rose des vents).
+- « Récupérer la caisse » passe sur la touche R (manette : Y) et s'affiche toujours : posée sur le comptoir à côté de « Gérer mon stand » (E), elle était souvent masquée par cette invite voisine et ne se déclenchait pas. R ne sert en expédition qu'à la fusée, jamais au port.
+- Grand libellé « ⬇ TON STAND ⬇ » masqué quand on est devant sa propriété (il cachait les objets exposés) ; le contour doré reste.
+- Panneau des travaux avancé au bord de la rue (−12,7 au lieu de −10,8 dans le repère de la propriété) : aux niveaux 2 à 5, les pots et les urnes de l'entrée le masquaient.
