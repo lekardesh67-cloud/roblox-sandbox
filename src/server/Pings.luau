@@ -45,7 +45,7 @@ function Pings.init()
 		if typeof(kind) ~= "string" or typeof(position) ~= "Vector3" or position.Magnitude ~= position.Magnitude then
 			return
 		end
-		if kind ~= "item" and kind ~= "groom" and kind ~= "place" then
+		if kind ~= "item" and kind ~= "groom" and kind ~= "place" and kind ~= "exit" then
 			return
 		end
 		local now = os.clock()

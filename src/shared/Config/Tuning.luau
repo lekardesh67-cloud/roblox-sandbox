@@ -157,4 +157,12 @@ Tuning.Ease = {
 	StreakWater = 1.08,
 }
 
+-- Coopération (sprint 02) : sauvetage par badge et seconde chance en solo
+Tuning.Coop = {
+	BadgeHold = 1, -- secondes pour ramasser le badge d'un coéquipier tombé
+	SoloSecondChance = true, -- une fois par partie en solo : noyade ou prise mortelle évitées
+	SecondChanceHealth = 50, -- santé après la seconde chance
+	SecondChanceTakesBest = true, -- l'hôtel garde l'objet le plus précieux du sac
+}
+
 return Tuning

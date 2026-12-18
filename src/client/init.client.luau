@@ -40,6 +40,7 @@ ToolsClient.start()
 require(script:WaitForChild("Coach")).start()
 if role ~= "lobby" then
 	task.spawn(require(script:WaitForChild("LivingHud")).start) -- butin vivant (expédition seulement)
+	task.spawn(require(script:WaitForChild("Team")).start) -- équipe : états, étages, repères
 end
 if role ~= "game" then
 	ShuttleHud.start()

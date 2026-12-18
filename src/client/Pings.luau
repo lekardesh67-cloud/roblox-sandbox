@@ -1,7 +1,8 @@
 --!strict
 -- Pings coop (touche Q, croix bas à la manette, gros bouton sur téléphone) : on vise le
 -- centre de l'écran. Objet visé -> « ICI ! », Groom en vue -> « LE GROOM ! », sinon
--- « PAR LÀ ». Visible de tous les coéquipiers quelques secondes, à travers les murs.
+-- « PAR LÀ », une sortie (escalier ouvert, sortie de secours, hélipad) -> « SORTIE ! ».
+-- Visible de tous les coéquipiers quelques secondes, à travers les murs.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -24,6 +25,7 @@ local STYLE = {
 	item = { color = Color3.fromRGB(255, 214, 80), text = "ICI !" },
 	groom = { color = Color3.fromRGB(255, 70, 60), text = "LE GROOM !" },
 	place = { color = Color3.fromRGB(205, 165, 255), text = "PAR LÀ" },
+	exit = { color = Color3.fromRGB(90, 230, 130), text = "SORTIE !" },
 }
 local HEAVY = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
 
@@ -77,6 +79,21 @@ local function aim(): (string, Vector3)
 	end
 	if best then
 		return "item", (best :: BasePart).Position
+	end
+	-- Une sortie visée : escalier ouvert, sortie de secours, hélipad
+	for _, tag in { "MidExit", "Helipad" } do
+		for _, p in CollectionService:GetTagged(tag) do
+			if p:IsA("BasePart") and inSight(p.Position, 10) then
+				return "exit", p.Position
+			end
+		end
+	end
+	local floorCount = (ReplicatedStorage:GetAttribute("FloorCount") :: number?) or 5
+	for n = 1, floorCount do
+		local stair = ReplicatedStorage:GetAttribute(`StairPos_{n}`) :: Vector3?
+		if stair and ReplicatedStorage:GetAttribute(`StairOpen_{n}`) and inSight(stair, 10) then
+			return "exit", stair
+		end
 	end
 	return "place", if hit then hit.Position else ray.Origin + dir * 40
 end

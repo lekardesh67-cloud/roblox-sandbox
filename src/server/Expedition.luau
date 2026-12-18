@@ -31,6 +31,7 @@ local Shortcuts = require(script.Parent:WaitForChild("Shortcuts"))
 local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Loot = require(script.Parent:WaitForChild("Loot"))
 local LivingLoot = require(script.Parent:WaitForChild("LivingLoot"))
+local Rescue = require(script.Parent:WaitForChild("Rescue"))
 local Monster = require(script.Parent:WaitForChild("Monster"))
 local Pings = require(script.Parent:WaitForChild("Pings"))
 local Noise = require(script.Parent:WaitForChild("Noise"))
@@ -62,6 +63,7 @@ type PState = {
 	startedAt: number, -- entrée dans l'hôtel (XP : temps survécu)
 	endedAt: number?,
 	heldUntil: number, -- tenu par le Groom (secoué) jusqu'à cet instant
+	secondChance: boolean?, -- seconde chance solo déjà utilisée dans cette partie
 	xpDone: boolean, -- XP de la partie déjà comptée
 }
 
@@ -75,6 +77,7 @@ local replaceChoice = Net.get(Net.Names.ReplaceChoice)
 local role = Places.role()
 local phase = if role == "dev" then "Lobby" else "Waiting"
 local states: { [Player]: PState } = {}
+local runSize = 0 -- joueurs au départ de la partie en cours
 local pendingReplace: { [Player]: BasePart } = {}
 local waterLevel = 0 -- hauteur de l'eau (monte au rythme de l'étage qu'elle traverse)
 local monsterWakeAt = math.huge -- réveil du Groom (chasse) : après ce délai et quand un joueur atteint l'étage 2
@@ -262,6 +265,7 @@ function Expedition.extract(player: Player, where: string)
 	-- Le sac part au port, couvert de vase : nettoyage, puis vendre ou garder (Collection).
 	-- Variantes tirées et profil sauvegardé tout de suite.
 	LivingLoot.onExtract(player, haul) -- part des aidants de la cuvette en or
+	Rescue.onExtract(player) -- badges de coéquipiers tombés rapportés au port
 	Collection.addMuddy(player, haul)
 	if #haul > 0 then
 		Telemetry.milestone(player, "extract")
@@ -280,11 +284,15 @@ local function fail(player: Player, reason: Status)
 		return
 	end
 	local lost = bagValue(s)
+	local items = s.bag
+	local root = rootOf(player)
 	s.status = reason
 	s.bag = {}
 	pendingReplace[player] = nil
 	Survival.finish(player)
 	syncPlayer(player)
+	-- Badge laissé sur place pour un coéquipier encore en jeu (sauf déconnexion)
+	Rescue.onFall(player, if reason == "left" then {} else items, if root then root.Position else nil)
 	sendSummary(player, reason, 0, lost)
 	if player.Parent then
 		local text = if reason == "drowned"
@@ -341,6 +349,44 @@ local function onHelipad(player: Player): boolean
 	end
 	local flat = Vector3.new(root.Position.X - pad.Position.X, 0, root.Position.Z - pad.Position.Z)
 	return flat.Magnitude <= Tuning.Extraction.HelipadRadius and root.Position.Y >= layout.roofY - 1
+end
+
+---------------------------------------------------------------------------
+-- Seconde chance (solo, une fois par partie) : la noyade ou la prise mortelle du Groom
+-- devient un moment de frayeur. Noyade : poche d'air, l'hôtel garde l'objet le plus
+-- précieux. Prise : le Groom secoue et relâche comme une prise ordinaire (objet gardé).
+---------------------------------------------------------------------------
+
+local function secondChance(player: Player, why: string): boolean
+	local s = states[player]
+	if not s or s.status ~= "active" or not Tuning.Coop.SoloSecondChance or runSize ~= 1 or s.secondChance then
+		return false
+	end
+	s.secondChance = true
+	local taken: Loot.LootItem? = nil
+	if why == "drowned" and Tuning.Coop.SecondChanceTakesBest then
+		local best = 0
+		for i, it in s.bag do
+			if not taken or it.value > taken.value then
+				taken, best = it, i
+			end
+		end
+		if taken then
+			table.remove(s.bag, best)
+		end
+	end
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.Health = math.max(hum.Health, Tuning.Coop.SecondChanceHealth)
+	end
+	syncPlayer(player)
+	local text = if why == "drowned"
+		then "💫 SECONDE CHANCE : une poche d'air ! Remonte vite, la prochaine fois sera la bonne."
+		else "💫 SECONDE CHANCE : tu t'arraches aux griffes du Groom ! La prochaine prise sera fatale."
+	say(player, if taken then text .. `\nL'hôtel garde : {taken.name}.` else text, "warn")
+	Sfx.event(player, { type = "secondChance", why = why, taken = if taken then taken.name else nil })
+	Telemetry.event(player, "Seconde_Chance", (player:GetAttribute("Floor") :: number?) or 1, why)
+	return true
 end
 
 ---------------------------------------------------------------------------
@@ -409,6 +455,7 @@ end
 local function resetWorld()
 	Loot.clear()
 	LivingLoot.clear()
+	Rescue.clear()
 	Survival.clear()
 	Monster.reset()
 	Doors.clear()
@@ -443,6 +490,7 @@ local function activate(player: Player, slot: number)
 	s.startedAt = os.clock()
 	s.endedAt = nil
 	s.heldUntil = 0
+	s.secondChance = false
 	s.xpDone = false
 	player:SetAttribute("Floor", 1)
 	player:SetAttribute("Party", true)
@@ -483,6 +531,7 @@ function Expedition.start(participants: { Player }): boolean
 	end
 	-- Difficulté selon la taille du groupe : vitesse et ouïe du Groom, vitesse de l'eau
 	Difficulty.set(#list, list)
+	runSize = #list -- seconde chance réservée au solo
 	Objectives.setup() -- avant le butin : les objets d'objectif réservent leurs emplacements
 	-- Pièces scellées et coffres (pied-de-biche) : après les objectifs, avant le butin
 	local sealed = Vaults.setup()
@@ -725,6 +774,8 @@ local function step(dt: number)
 			s.oxygen = 0
 		elseif s.oxygen <= 0 and Survival.tryAutoAir(player) then
 			s.oxygen = s.oxygenMax
+		elseif s.oxygen <= 0 and secondChance(player, "drowned") then
+			s.oxygen = s.oxygenMax
 		elseif s.oxygen <= 0 then
 			fail(player, "drowned")
 			hum.Health = 0
@@ -880,7 +931,22 @@ local function onPlayerRemoving(player: Player)
 		local runIndex = ((player:GetAttribute("Runs") :: number?) or 0) + 1
 		Telemetry.runEnded(player, runIndex, "left", 0, s.maxFloor, bagValue(s))
 		grantXp(player, false) -- la progression n'est jamais perdue, même en quittant
-		s.status = "left" -- butin non sécurisé perdu, sans effet sur les autres
+		-- Déconnexion : son sac reste au sol pour les coéquipiers encore en jeu
+		local root = rootOf(player)
+		local others = false
+		for p, st in states do
+			if p ~= player and st.status == "active" then
+				others = true
+			end
+		end
+		if root and others and #s.bag > 0 then
+			for i, it in s.bag do
+				Loot.spawnAt(it, root.Position + Vector3.new((i - 1) * 1.3 - 2, -2, 0))
+			end
+			say(nil, `{player.DisplayName} est parti : son sac est resté dans l'hôtel, récupérez-le !`, "warn")
+		end
+		s.bag = {}
+		s.status = "left" -- butin non sécurisé perdu pour lui, sans effet sur les autres
 	elseif s then
 		states[player] = nil
 		return
@@ -904,7 +970,7 @@ local function onGrab(player: Player)
 	local hum = humanoidOf(player)
 	local floor = (player:GetAttribute("Floor") :: number?) or 1
 	local wounded = ((player:GetAttribute("Wounds") :: number?) or 0) >= Tuning.Survival.WoundsToDie - 1
-	if wounded and floor >= Tuning.Monster.KillFromFloor then
+	if wounded and floor >= Tuning.Monster.KillFromFloor and not secondChance(player, "caught") then
 		Survival.wound(player, 0)
 		fail(player, "caught")
 		if hum then
@@ -999,6 +1065,16 @@ function Expedition.init()
 			return true
 		end,
 		say = say,
+	})
+	Rescue.init({
+		active = function(p: Player): boolean
+			local s = states[p]
+			return s ~= nil and s.status == "active"
+		end,
+		say = say,
+		deliver = function(p: Player, items)
+			Collection.addMuddy(p, items) -- au port, comme une sortie : à nettoyer
+		end,
 	})
 	Survival.init()
 	Monster.init(layout :: any, onGrab)
