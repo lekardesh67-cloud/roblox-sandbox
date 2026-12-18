@@ -12,6 +12,8 @@ export type SoundDef = {
 	start: number?,
 	length: number?,
 	pitch: { number }?, -- variation aléatoire de hauteur { min, max }
+	-- Variantes tirées au hasard à chaque lecture (id, début de l'extrait) ; remplacent id et start.
+	variants: { { id: string, start: number? } }?,
 }
 
 local function rbx(n: number): string
@@ -65,6 +67,45 @@ local Sounds: { [string]: SoundDef } = {
 	MonsterGrowl = { id = rbx(9125842137), volume = 1, range = 90, pitch = { 0.8, 0.95 } },
 	MonsterScreech = { id = rbx(9125474863), volume = 1, range = 120, pitch = { 0.85, 1 } },
 	MonsterBell = { id = rbx(9114132512), volume = 0.9, range = 110, length = 2.2, pitch = { 0.7, 0.8 } },
+	-- Identité sonore du Groom (sprint 04, lot C). Débuts des extraits mesurés avec un AudioAnalyzer.
+	-- Sonnette de réception (Pro Sound Effects « Desk Bell Counter Service Single Ringing Dings »)
+	GroomBell = {
+		id = rbx(9125485591),
+		volume = 0.85,
+		range = 120,
+		length = 2.2,
+		pitch = { 0.84, 0.94 },
+		variants = {
+			{ id = rbx(9125485591), start = 0.15 },
+			{ id = rbx(9125485659), start = 0.28 },
+			{ id = rbx(9125485627), start = 0.37 },
+			{ id = rbx(9125485916), start = 0.32 },
+			{ id = rbx(9125485871), start = 0.24 },
+		},
+	},
+	-- Pas mouillés (Pro Sound Effects « Puddle Impact Small Footsteps » et « Big Puddle Splash »)
+	GroomStep = {
+		id = rbx(9117942768),
+		volume = 0.9,
+		range = 55,
+		length = 0.55,
+		pitch = { 0.78, 0.92 },
+		variants = { { id = rbx(9117942768), start = 0 }, { id = rbx(9117943981), start = 0 }, { id = rbx(9117943826), start = 0 } },
+	},
+	GroomStepHeavy = {
+		id = rbx(9117940312),
+		volume = 0.85,
+		range = 80,
+		length = 0.65,
+		pitch = { 0.82, 0.95 },
+		variants = { { id = rbx(9117940312), start = 0.12 }, { id = rbx(9117940443), start = 0.16 }, { id = rbx(9117940939), start = 0 } },
+	},
+	-- Inspiration noyée quand il renifle ou écoute (« Gasp Trouble Breathing 4 »)
+	GroomInhale = { id = rbx(9114555843), volume = 0.8, range = 40, length = 0.85, pitch = { 0.72, 0.82 } },
+	-- Tissu mouillé : il rajuste son uniforme (« Towel Movement 2 »)
+	GroomCloth = { id = rbx(9120205039), volume = 0.7, range = 30, start = 0.3, length = 0.9, pitch = { 0.85, 0.95 } },
+	-- Nappe de tension pendant une poursuite, pour le joueur poursuivi (APM « Tension Repeat Drones 29 »)
+	GroomChase = { id = rbx(1843867314), volume = 0.55, loop = true },
 
 	-- Survie
 	DuckSqueak = { id = rbx(9125994570), volume = 1, range = 120, pitch = { 0.9, 1.15 } },

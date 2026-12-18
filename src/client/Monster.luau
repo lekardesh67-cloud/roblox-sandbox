@@ -12,6 +12,7 @@ local Audio = require(script.Parent:WaitForChild("Audio"))
 local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Flashlight = require(script.Parent:WaitForChild("Flashlight"))
 local GroomRig = require(script.Parent:WaitForChild("GroomRig"))
+local GroomAudio = require(script.Parent:WaitForChild("GroomAudio"))
 
 local Monster = {}
 
@@ -35,7 +36,9 @@ local function build(): Body?
 		return nil
 	end
 	local rig = GroomRig.new(t, workspace)
-	return { rig = rig, breath = Audio.loopOn("MonsterBreath", rig:headPart()), ring = 0 }
+	local root = workspace:FindFirstChild("Monster")
+	local ring = if root then (root:GetAttribute("Ring") :: number?) or 0 else 0
+	return { rig = rig, breath = Audio.loopOn("MonsterBreath", rig:headPart()), ring = ring }
 end
 
 local function destroyBody(b: Body)
@@ -43,6 +46,7 @@ local function destroyBody(b: Body)
 		b.breath.stop()
 	end
 	b.rig:destroy()
+	GroomAudio.reset()
 end
 
 local function headOf(userId: number?): Vector3?
@@ -88,6 +92,11 @@ function Monster.start()
 			if not body then
 				return
 			end
+			local rig = (body :: Body).rig
+			rig.onStep = function(side: string, pos: Vector3, strength: number)
+				local r = workspace:FindFirstChild("Monster")
+				GroomAudio.step(side, pos, strength, if r then (r:GetAttribute("State") :: string?) or "Wander" else "Wander")
+			end
 		end
 		local b = body :: Body
 		local state = (root:GetAttribute("State") :: string?) or "Wander"
@@ -110,6 +119,9 @@ function Monster.start()
 			local ringCount = (root:GetAttribute("Ring") :: number?) or 0
 			local ring = ringCount ~= b.ring
 			b.ring = ringCount
+			if ring then
+				GroomAudio.bell(b.rig:headPosition() - Vector3.new(0, 3, 0), root:GetAttribute("RingKind") == "double")
+			end
 			b.rig:update(if dist < 220 then dt else dt * 3, {
 				cf = feet,
 				state = state,
@@ -129,8 +141,11 @@ function Monster.start()
 			near = math.max(near, 0.75)
 		end
 		cam:SetAttribute("MonsterNear", math.floor(near * 20) / 20)
+		local targeted = root:GetAttribute("Target") == player.UserId
+		GroomAudio.update(dt, { state = state, speed = speed, headPos = b.rig:headPosition(), breath = b.breath, targetedMe = targeted })
 		if b.breath then
-			b.breath.setVolume(if chasing or state == "Sniff" then 1.2 elseif state == "Search" then 0.9 else 0.65)
+			local level = if chasing or state == "Sniff" then 1.2 elseif state == "Search" then 0.9 elseif state == "Stare" or state == "Listen" then 0.35 else 0.6
+			b.breath.setVolume(level * GroomAudio.occlusionGain())
 		end
 		if near > 0.55 and now > glitchAt then
 			glitchAt = now + 2 + math.random() * 3

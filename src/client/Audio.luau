@@ -35,13 +35,19 @@ local function makePlayer(key: string, parent: Instance): (AudioPlayer?, Sounds.
 	local p = Instance.new("AudioPlayer")
 	p.Name = key
 	p.Asset = def.id
+	local start = def.start
+	if def.variants and #def.variants > 0 then
+		local v = def.variants[rng:NextInteger(1, #def.variants)]
+		p.Asset = v.id
+		start = v.start or start
+	end
 	p.Volume = def.volume
 	p.Looping = def.loop == true
 	if def.pitch then
 		p.PlaybackSpeed = rng:NextNumber(def.pitch[1], def.pitch[2])
 	end
 	if def.length then
-		local s = def.start or 0
+		local s = start or 0
 		p.PlaybackRegion = NumberRange.new(s, s + def.length)
 	end
 	p.Parent = parent
@@ -109,11 +115,51 @@ local function emitterAt(parent: Instance, range: number): AudioEmitter
 	return e
 end
 
--- Son 3D ponctuel à une position du monde.
-function Audio.playAt(key: string, position: Vector3, volumeScale: number?)
+-- Étouffement d'une source : derrière un mur, le son perd ses aigus et un peu de volume ;
+-- à un autre étage, beaucoup plus. Renvoie (fréquence de coupure, gain).
+local occParams = RaycastParams.new()
+occParams.FilterType = Enum.RaycastFilterType.Include
+occParams.IgnoreWater = true
+local occRefresh = 0
+local function refreshOcclusion()
+	if os.clock() < occRefresh then
+		return
+	end
+	occRefresh = os.clock() + 2
+	local list: { Instance } = {}
+	local hotel = workspace:FindFirstChild("Hotel")
+	if hotel then
+		table.insert(list, hotel)
+	end
+	occParams.FilterDescendantsInstances = list
+end
+
+function Audio.occlusion(position: Vector3): (number, number)
+	refreshOcclusion()
+	local ear = camera.CFrame.Position
+	local floorGap = math.floor(math.abs(position.Y - ear.Y) / 12 + 0.25)
+	if floorGap >= 1 then
+		return 420, math.max(0.15, 0.55 - 0.2 * (floorGap - 1))
+	end
+	local delta = position - ear
+	local hit = workspace:Raycast(ear, delta, occParams)
+	if hit and hit.Distance < delta.Magnitude - 1.5 then
+		-- une deuxième paroi étouffe encore plus
+		local again = workspace:Raycast(hit.Position + delta.Unit * 1.2, position - (hit.Position + delta.Unit * 1.2), occParams)
+		if again and (again.Position - position).Magnitude > 1.5 then
+			return 650, 0.5
+		end
+		return 1300, 0.72
+	end
+	return 22000, 1
+end
+
+-- Son 3D ponctuel à une position du monde. occlude : étouffé par les murs et les étages.
+-- Renvoie le lecteur (ou nil) pour qui veut le suivre.
+function Audio.playAt(key: string, position: Vector3, volumeScale: number?, occlude: boolean?): AudioPlayer?
 	local def = Sounds[key]
 	if not def then
-		return
+		return nil
 	end
 	local anchor = Instance.new("Attachment")
 	anchor.Name = `Sfx_{key}`
@@ -122,18 +168,34 @@ function Audio.playAt(key: string, position: Vector3, volumeScale: number?)
 	local p = makePlayer(key, anchor)
 	if not p then
 		anchor:Destroy()
-		return
+		return nil
 	end
 	if volumeScale then
 		p.Volume *= volumeScale
 	end
 	local e = emitterAt(anchor, def.range or 60)
-	wire(p, e, anchor)
+	if occlude then
+		local freq, gain = Audio.occlusion(position)
+		p.Volume *= gain
+		if freq < 20000 then
+			local f = Instance.new("AudioFilter")
+			f.FilterType = Enum.AudioFilterType.Lowpass12dB
+			f.Frequency = freq
+			f.Parent = anchor
+			wire(p, f, anchor)
+			wire(f, e, anchor)
+		else
+			wire(p, e, anchor)
+		end
+	else
+		wire(p, e, anchor)
+	end
 	start(p)
 	cleanupAfter(p, anchor, def)
+	return p
 end
 
-export type Loop = { player: AudioPlayer, setVolume: (number) -> (), stop: () -> () }
+export type Loop = { player: AudioPlayer, setVolume: (number) -> (), stop: () -> (), filter: AudioFilter? }
 
 -- Son 2D continu. setVolume(x) règle le niveau relatif (0 à 1+) avec un léger lissage.
 function Audio.loop(key: string): Loop?
@@ -173,15 +235,23 @@ function Audio.loopOn(key: string, part: BasePart): Loop?
 	end
 	p.Looping = true
 	local e = emitterAt(part, def.range or 40)
-	wire(p, e, part)
+	-- Filtre réglable (étouffement derrière les murs, voir Audio.occlusion)
+	local f = Instance.new("AudioFilter")
+	f.FilterType = Enum.AudioFilterType.Lowpass12dB
+	f.Frequency = 22000
+	f.Parent = part
+	wire(p, f, part)
+	wire(f, e, part)
 	start(p)
 	return {
 		player = p,
+		filter = f,
 		setVolume = function(v: number)
 			p.Volume = def.volume * v
 		end,
 		stop = function()
 			p:Destroy()
+			f:Destroy()
 			e:Destroy()
 		end,
 	}

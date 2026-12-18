@@ -83,6 +83,13 @@ local function setState(s: string)
 	end
 end
 
+-- Sonnette de réception (signature du Groom) : les clients la jouent depuis sa main, avec le
+-- geste, étouffée par les murs. « double » = il vient de repérer quelqu'un.
+local function ring(kind: string)
+	root:SetAttribute("RingKind", kind)
+	root:SetAttribute("Ring", ((root:GetAttribute("Ring") :: number?) or 0) + 1)
+end
+
 local function playerRoot(player: Player): BasePart?
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -407,9 +414,6 @@ local function startInvestigate(pos: Vector3, priority: number)
 		return
 	end
 	investigatePriority = priority
-	if state ~= "Investigate" then
-		Sfx.at("MonsterGrowl", feet(), 0.6)
-	end
 	setState("Investigate")
 	lastKnown = pos
 	moveTo(pos, true)
@@ -425,7 +429,7 @@ local function startChase(player: Player)
 	root:SetAttribute("Target", player.UserId)
 	if fresh then
 		setState("Chase")
-		Sfx.at("MonsterBell", feet() + Vector3.new(0, 4, 0))
+		ring("double")
 		Sfx.event(player, { type = "chased" })
 	end
 end
@@ -609,7 +613,7 @@ function Monster.cameo(player: Player)
 	root.Parent = workspace
 	placeAt(start)
 	setState("Cameo")
-	Sfx.at("MonsterBell", start + Vector3.new(0, 4, 0), 0.8)
+	ring("single")
 	Sfx.event(player, { type = "cameo" })
 	moveTo(finish, true)
 end
@@ -730,7 +734,6 @@ function Monster.step(dt: number, currentWaterFloor: number)
 				setState("Sniff")
 				waypoints = {}
 				goal = nil
-				Sfx.at("MonsterGrowl", feet() + Vector3.new(0, 6, 0), 0.45)
 				Sfx.event(target, { type = "sniff" })
 			else
 				setState("Investigate")
