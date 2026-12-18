@@ -228,7 +228,7 @@ local TEMPLATES: { [number]: Template } = {
 		},
 		legend = {
 			PO = { kind = "Landmark", label = "Piscine", style = "pool" },
-			TE = { kind = "Terrace", label = "Terrasse" },
+			TE = { kind = "Terrace", label = "Terrasse", style = "terrace" },
 			BT = R("Bar tropical", "tropicalBar"),
 			V1 = R("Vestiaires dames", "lockers"),
 			V2 = R("Vestiaires messieurs", "lockers"),

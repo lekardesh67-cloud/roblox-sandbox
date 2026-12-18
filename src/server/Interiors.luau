@@ -240,7 +240,7 @@ function Interiors.signs(parent: Instance, info: Info, y: number, text: string, 
 			continue -- porte communicante : pas de plaque
 		end
 		local out = -d.n
-		Geo.plate(parent, "RoomPlate", d.p + out * 0.62 + Vector3.new(0, y + DOOR_H + 1.0, 0), out, Vector2.new(math.min(7, 1 + n * 0.42), 0.9), text, color or Color3.fromRGB(235, 220, 190), Color3.fromRGB(32, 26, 22))
+		Geo.plate(parent, "RoomPlate", d.p + out * 0.8 + Vector3.new(0, y + DOOR_H + 1.0, 0), out, Vector2.new(math.min(7, 1 + n * 0.42), 0.9), text, color or Color3.fromRGB(235, 220, 190), Color3.fromRGB(32, 26, 22))
 	end
 end
 
@@ -323,6 +323,7 @@ local STYLES: { [string]: Style } = {
 	storage = { floor = CONCRETE, kind = "Small", light = "secours", items = { { "shelves", 2 }, { "crates", 2 }, { "barrels", 1 } }, spots = 3 },
 	coldRoom = { floor = { Color = Color3.fromRGB(180, 196, 200), Material = M.DiamondPlate }, upper = { Color = Color3.fromRGB(200, 214, 220), Material = M.Metal }, lower = { Color = Color3.fromRGB(170, 186, 192), Material = M.Metal }, kind = "Service", light = "secours", items = { { "shelves", 3 }, { "crates", 1 } }, spots = 3 },
 	dishwash = { floor = TILE_FLOOR, upper = TILE_UP, lower = TILE_LOW, kind = "Service", items = { { "sink", 2 }, { "shelves", 1 }, { "laundryCart", 1 } }, spots = 2 },
+	terrace = { floor = TILE_FLOOR, upper = { Color = Color3.fromRGB(210, 226, 212) }, lower = { Color = Color3.fromRGB(40, 80, 64), Material = M.Marble }, kind = "Standard", light = "applique", items = { { "armchair", 2 }, { "coffeeTable", 1 }, { "plant", 3 } }, spots = 1 },
 	default = { floor = WOOD_FLOOR, kind = "Standard", items = { { "shelves", 1 }, { "crates", 1 }, { "cabinet", 1 } } },
 }
 Interiors.STYLES = STYLES
@@ -529,6 +530,16 @@ local function lounge(parent: Instance, cf: CFrame, rng: Random): { Vector3 }
 	return out
 end
 
+-- n points tirés sans remise
+local function pick(rng: Random, list: { Vector3 }, n: number): { Vector3 }
+	local pool = table.clone(list)
+	local out = {}
+	for _ = 1, math.min(n, #pool) do
+		table.insert(out, table.remove(pool, rng:NextInteger(1, #pool)))
+	end
+	return out
+end
+
 function Interiors.grandHall(level: Instance, pf: any, m: any, i: number, env: Env): Model
 	local rng = env.rng
 	local y, top = env.y, env.top
@@ -708,19 +719,248 @@ function Interiors.mezzanine(level: Instance, pf: any, m: any, i: number, env: E
 	end
 	Furniture.ITEMS.plant.build(root, CFrame.new(W(50.5, 2.6, fy)), rng)
 	Furniture.ITEMS.plant.build(root, CFrame.new(W(77.5, 2.6, fy)), rng)
-	for k = 1, math.min(3, #spots) do
-		env.spot(spots[rng:NextInteger(1, #spots)], "Hall")
-		local _ = k
+	for _, s in pick(rng, spots, 3) do
+		env.spot(s, "Hall")
 	end
 	return root
 end
 
--- Repères des étages 3 à 5 : version provisoire (spa, salle de bal) en attendant leurs lots
+---------------------------------------------------------------------------
+-- Étage 3 · Piscine couverte (lot C)
+---------------------------------------------------------------------------
+
+local EXIT_GREEN = Color3.fromRGB(90, 255, 140)
+local POOL = { x0 = 46, x1 = 82, z0 = 18, z1 = 50 } -- bassin, coordonnées du plan (studs)
+
+-- Éclairage « du réseau » : éteint pendant la coupure de l'étage, rallumé par le fusible
+-- (Objectives.setFloorPower lit l'étiquette FloorLight)
+local function powered(part: BasePart, floor: number)
+	part:AddTag("FloorLight")
+	part:SetAttribute("Floor", floor)
+end
+
+function Interiors.pool(level: Instance, pf: any, m: any, i: number, env: Env): Model
+	local rng = env.rng
+	local y, top = env.y, env.top
+	local fy = y + 0.08
+	local root = Instance.new("Model")
+	root.Name = "Piscine"
+	root.Parent = level
+	local info = Interiors.analyze(pf, m, i)
+	local brass = Furniture.pr(C.brass, M.Metal)
+	local visual = function(p: { [string]: any }): { [string]: any }
+		local q = table.clone(p)
+		q.CanCollide = false
+		q.CanQuery = false
+		return q
+	end
+
+	-- Carrelage crème, murs de faïence vert d'eau sur soubassement de marbre vert
+	kit.floorFinish(root, info :: any, y, 0.08, { Color = Color3.fromRGB(232, 228, 214), Material = M.CeramicTiles })
+	Interiors.lining(root, info, y, top, { Color = Color3.fromRGB(206, 224, 216), Material = M.CeramicTiles }, { Color = Color3.fromRGB(30, 94, 86), Material = M.Marble }, env.facadeOpenings)
+
+	-- Bassin surélevé à l'ancienne : margelle de marbre, fond de mosaïque, eau translucide
+	local x0, x1, z0, z1 = POOL.x0, POOL.x1, POOL.z0, POOL.z1
+	local RIM, RIM_H = 1.2, 1.3
+	local rim = Furniture.pr(C.marble, M.Marble)
+	Geo.box(root, "PoolRim", W(x0, z0, fy), W(x1, z0 + RIM, y + RIM_H), rim)
+	Geo.box(root, "PoolRim", W(x0, z1 - RIM, fy), W(x1, z1, y + RIM_H), rim)
+	Geo.box(root, "PoolRim", W(x0, z0 + RIM, fy), W(x0 + RIM, z1 - RIM, y + RIM_H), rim)
+	Geo.box(root, "PoolRim", W(x1 - RIM, z0 + RIM, fy), W(x1, z1 - RIM, y + RIM_H), rim)
+	-- frise de mosaïque verte et filet de laiton sur la face extérieure de la margelle
+	local frieze = visual({ Color = Color3.fromRGB(30, 110, 100), Material = M.CeramicTiles })
+	local band = visual(brass)
+	Geo.box(root, "PoolFrieze", W(x0, z0 - 0.06, fy + 0.2), W(x1, z0, y + 0.9), frieze)
+	Geo.box(root, "PoolFrieze", W(x0, z1, fy + 0.2), W(x1, z1 + 0.06, y + 0.9), frieze)
+	Geo.box(root, "PoolFrieze", W(x0 - 0.06, z0, fy + 0.2), W(x0, z1, y + 0.9), frieze)
+	Geo.box(root, "PoolFrieze", W(x1, z0, fy + 0.2), W(x1 + 0.06, z1, y + 0.9), frieze)
+	Geo.box(root, "PoolBand", W(x0, z0 - 0.1, y + 0.95), W(x1, z0, y + 1.05), band)
+	Geo.box(root, "PoolBand", W(x0, z1, y + 0.95), W(x1, z1 + 0.1, y + 1.05), band)
+	Geo.box(root, "PoolBand", W(x0 - 0.1, z0, y + 0.95), W(x0, z1, y + 1.05), band)
+	Geo.box(root, "PoolBand", W(x1, z0, y + 0.95), W(x1 + 0.1, z1, y + 1.05), band)
+	local ix0, ix1, iz0, iz1 = x0 + RIM, x1 - RIM, z0 + RIM, z1 - RIM
+	Geo.box(root, "PoolBottom", W(ix0, iz0, fy), W(ix1, iz1, fy + 0.04), visual({ Color = Color3.fromRGB(22, 84, 92), Material = M.CeramicTiles }))
+	for _, x in { 52, 58, 70, 76 } do
+		Geo.box(root, "PoolLane", W(x - 0.3, iz0 + 3, fy + 0.04), W(x + 0.3, iz1 - 3, fy + 0.08), visual({ Color = Color3.fromRGB(14, 40, 48), Material = M.CeramicTiles }))
+	end
+	-- soleil Art déco au fond du bassin
+	local mid = W(64, (z0 + z1) / 2, 0)
+	Geo.cylinder(root, "PoolSun", Vector3.new(mid.X, fy + 0.1, mid.Z), 3.4, 0.04, visual(Furniture.pr(C.gold, M.CeramicTiles)))
+	for k = 0, 7 do
+		Geo.part(root, "PoolSunRay", Vector3.new(0.6, 0.04, 13), CFrame.new(mid.X, fy + 0.06, mid.Z) * CFrame.Angles(0, math.rad(k * 22.5), 0), visual(Furniture.pr(if k % 2 == 0 then C.gold else Color3.fromRGB(14, 40, 48), M.CeramicTiles)))
+	end
+	Geo.box(root, "PoolWater", W(ix0, iz0, fy + 0.14), W(ix1, iz1, y + 1.0), visual({ Color = Color3.fromRGB(52, 140, 150), Material = M.SmoothPlastic, Transparency = 0.38, Reflectance = 0.12 }))
+	-- projecteurs immergés (réseau)
+	for _, z in { 26, 34, 42 } do
+		local glow = Geo.part(root, "PoolGlow", Vector3.new(1.2, 0.3, 1.2), CFrame.new(W(64, z, fy + 0.3)), visual({ Color = Color3.fromRGB(120, 230, 240), Material = M.Neon, Transparency = 0.4 }))
+		Geo.light(glow, Color3.fromRGB(110, 220, 230), 2.2, 16)
+		powered(glow, i)
+	end
+	-- échelles de laiton sur les deux grands côtés
+	for _, side in { { x = x0, n = 1 }, { x = x1, n = -1 } } do
+		for _, dz in { -0.9, 0.9 } do
+			local p = W(side.x + side.n * 0.6, 34 + dz, 0)
+			Geo.box(root, "LadderRail", Vector3.new(p.X - 0.1, fy, p.Z - 0.1), Vector3.new(p.X + 0.1, y + 3.2, p.Z + 0.1), visual(brass))
+		end
+		Geo.box(root, "LadderTop", W(side.x + side.n * 0.6 - 0.1, 33, y + 3.1), W(side.x + side.n * 0.6 + 0.1, 35, y + 3.3), visual(brass))
+	end
+	-- plongeoir au milieu du petit côté Nord
+	Geo.box(root, "DivingBase", W(62.6, z1 + 0.2, fy), W(65.4, z1 + 3.6, y + 1.9), Furniture.pr(C.cream, M.Concrete))
+	Geo.part(root, "DivingBoard", Vector3.new(1.8, 0.25, 7.6), CFrame.new(W(64, z1 + 0.2, y + 2.05)), Furniture.pr(Color3.fromRGB(40, 120, 116), M.Wood))
+	for _, dx in { -1.25, 1.25 } do
+		Geo.box(root, "DivingRail", W(64 + dx - 0.08, z1 + 1.2, y + 1.9), W(64 + dx + 0.08, z1 + 3.4, y + 4.4), visual(brass))
+	end
+
+	-- Quatre colonnes Art déco aux angles du bassin (fût crème, bague et chapiteau de laiton)
+	for _, c in { { 44, 18.2 }, { 84, 18.2 }, { 44, 49.8 }, { 84, 49.8 } } do
+		local p = W(c[1], c[2], 0)
+		Geo.box(root, "ColumnBase", Vector3.new(p.X - 1.5, fy, p.Z - 1.5), Vector3.new(p.X + 1.5, y + 1.0, p.Z + 1.5), Furniture.pr(C.marbleBlack, M.Marble))
+		Geo.box(root, "Column", Vector3.new(p.X - 1.1, y + 1.0, p.Z - 1.1), Vector3.new(p.X + 1.1, top - 1.2, p.Z + 1.1), Furniture.pr(C.cream, M.Marble))
+		Geo.box(root, "ColumnBand", Vector3.new(p.X - 1.16, y + 3.4, p.Z - 1.16), Vector3.new(p.X + 1.16, y + 3.8, p.Z + 1.16), visual(brass))
+		Geo.box(root, "ColumnCap", Vector3.new(p.X - 1.4, top - 1.2, p.Z - 1.4), Vector3.new(p.X + 1.4, top - 0.6, p.Z + 1.4), brass)
+		Geo.box(root, "ColumnCap", Vector3.new(p.X - 1.7, top - 0.6, p.Z - 1.7), Vector3.new(p.X + 1.7, top, p.Z + 1.7), Furniture.pr(C.cream, M.Marble))
+	end
+
+	-- Verrière Art déco au-dessus du bassin : caisson, vitres éclairées (réseau), meneaux
+	local vx0, vx1, vz0, vz1 = x0 + 1, x1 - 1, z0 + 1, z1 - 1
+	Geo.box(root, "SkylightFrame", W(vx0 - 1.2, vz0 - 1.2, top - 0.8), W(vx1 + 1.2, vz0, top), Furniture.pr(C.cream, M.SmoothPlastic))
+	Geo.box(root, "SkylightFrame", W(vx0 - 1.2, vz1, top - 0.8), W(vx1 + 1.2, vz1 + 1.2, top), Furniture.pr(C.cream, M.SmoothPlastic))
+	Geo.box(root, "SkylightFrame", W(vx0 - 1.2, vz0, top - 0.8), W(vx0, vz1, top), Furniture.pr(C.cream, M.SmoothPlastic))
+	Geo.box(root, "SkylightFrame", W(vx1, vz0, top - 0.8), W(vx1 + 1.2, vz1, top), Furniture.pr(C.cream, M.SmoothPlastic))
+	local NX, NZ = 4, 4
+	local pw, pd = (vx1 - vx0) / NX, (vz1 - vz0) / NZ
+	for a = 0, NX - 1 do
+		for b = 0, NZ - 1 do
+			local px0, pz0 = vx0 + a * pw, vz0 + b * pd
+			local tint = if (a + b) % 2 == 0 then Color3.fromRGB(200, 226, 232) else Color3.fromRGB(176, 214, 206)
+			local pane = Geo.box(root, "SkylightPane", W(px0, pz0, top - 0.3), W(px0 + pw, pz0 + pd, top - 0.1), visual({ Color = tint, Material = M.Neon, Transparency = 0.25 })) :: Part
+			powered(pane, i)
+			if (a == 1 or a == 2) and (b == 1 or b == 2) and (a + b) % 2 == 1 then
+				local s = Instance.new("SpotLight")
+				s.Face = Enum.NormalId.Bottom
+				s.Angle = 100
+				s.Range = 26
+				s.Brightness = 1.6
+				s.Color = Color3.fromRGB(196, 226, 236)
+				s.Parent = pane
+			end
+			-- losange de laiton au centre de chaque vitre
+			Geo.part(root, "SkylightDiamond", Vector3.new(1.6, 0.06, 1.6), CFrame.new(W(px0 + pw / 2, pz0 + pd / 2, top - 0.34)) * CFrame.Angles(0, math.rad(45), 0), visual(brass))
+		end
+	end
+	for a = 1, NX - 1 do
+		Geo.box(root, "SkylightMullion", W(vx0 + a * pw - 0.18, vz0, top - 0.6), W(vx0 + a * pw + 0.18, vz1, top - 0.3), visual(brass))
+	end
+	for b = 1, NZ - 1 do
+		Geo.box(root, "SkylightMullion", W(vx0, vz0 + b * pd - 0.18, top - 0.6), W(vx1, vz0 + b * pd + 0.18, top - 0.3), visual(brass))
+	end
+
+	-- Appliques murales (réseau) et blocs de secours (batterie, toujours allumés)
+	for _, s in { { 32.75, 22, 1 }, { 32.75, 56, 1 }, { 95.25, 56, -1 }, { 95.25, 12 + 16, -1 } } do
+		local pos = W(s[1], s[2], y + 7.4)
+		local cf = CFrame.lookAt(pos, pos + Vector3.new(s[3], 0, 0))
+		Geo.part(root, "SconcePlate", Vector3.new(0.9, 1.4, 0.12), cf, Furniture.pr(C.brass, M.Metal, { CanCollide = false }))
+		local shade = Geo.part(root, "Sconce", Vector3.new(1.1, 0.9, 0.6), cf * CFrame.new(0, 0.5, -0.4), { CanCollide = false })
+		Geo.fixture(shade, "applique", rng)
+		powered(shade, i)
+	end
+	for _, d in info.doors do
+		if d.kind == "double" or d.other and d.other.kind == "Terrace" then
+			-- bloc de secours à côté du chambranle (l'enseigne occupe le linteau)
+			local along = Vector3.new(-d.n.Z, 0, d.n.X)
+			local p = d.p + d.n * 0.85 + along * (d.width / 2 + 1.3) + Vector3.new(0, y + 8.4, 0)
+			local box = Geo.part(root, "EmergencyLight", Vector3.new(1.4, 0.5, 0.3), CFrame.lookAt(p, p + d.n), { CanCollide = false, CanQuery = false })
+			Geo.fixture(box, "secours", rng)
+		end
+		if d.other and d.other.kind == "Terrace" then
+			-- Sortie intermédiaire : enseigne verte, lisible depuis tout le bassin
+			Geo.plate(root, "ExitSign", d.p + d.n * 0.95 + Vector3.new(0, y + 11.5, 0), d.n, Vector2.new(10, 1.2), "SORTIE DE SECOURS · BALCON", EXIT_GREEN, Color3.fromRGB(16, 30, 22))
+		end
+	end
+
+	-- Plage Sud, le long des fenêtres : transats par paires sous parasol, serviettes, palmiers
+	local spots: { Vector3 } = {}
+	local function add(list: { Vector3 })
+		for _, s in list do
+			table.insert(spots, s)
+		end
+	end
+	for _, pair in { { 37, 41.4 }, { 51, 55.4 }, { 72.6, 77 } } do
+		for _, x in pair do
+			add(Furniture.ITEMS.lounger.build(root, CFrame.lookAt(W(x, 7.6, fy), W(x, 12, fy)), rng))
+		end
+		Furniture.ITEMS.parasol.build(root, CFrame.new(W((pair[1] + pair[2]) / 2, 4.6, fy)), rng)
+	end
+	add(Furniture.ITEMS.towelStack.build(root, CFrame.lookAt(W(64, 2.6, fy), W(64, 10, fy)), rng))
+	for _, p in { { 59.5, 3.6 }, { 68.5, 3.6 }, { 34.6, 61 }, { 93.4, 61 } } do
+		Furniture.ITEMS.plant.build(root, CFrame.new(W(p[1], p[2], fy)), rng)
+	end
+	-- Plage Ouest : chaise du maître-nageur face au bassin, banc contre le mur
+	add(Furniture.ITEMS.lifeguardChair.build(root, CFrame.lookAt(W(39, 26, fy), W(46, 26, fy)), rng))
+	add(Furniture.ITEMS.bench.build(root, CFrame.lookAt(W(34, 12, fy), W(40, 12, fy)), rng))
+	-- Plage Est : desserte à serviettes contre le mur, au Nord des portes
+	add(Furniture.ITEMS.towelStack.build(root, CFrame.lookAt(W(94, 55, fy), W(88, 55, fy)), rng))
+
+	for _, s in pick(rng, spots, 5) do
+		env.spot(s, "Center")
+	end
+	return root
+end
+
+-- Palier de l'accès VIP (étage 3) : enseigne au-dessus de l'arche, éteinte tant que le
+-- tableau électrique n'a pas son fusible ; annonce du point de non-retour.
+function Interiors.vip(level: Instance, pf: any, m: any, i: number, env: Env): Model
+	local y, top = env.y, env.top
+	local root = Instance.new("Model")
+	root.Name = "AccesVIP"
+	root.Parent = level
+	local info = Interiors.analyze(pf, m, i)
+	local GOLD_TXT = Color3.fromRGB(255, 214, 120)
+	for _, d in info.doors do
+		if d.kind == "wide" and d.other and d.other.kind == "Gallery" then
+			-- côté galerie, sur le linteau de l'arche
+			local out = -d.n
+			local p = d.p + out * 0.65 + Vector3.new(0, y + 12, 0)
+			Geo.plate(root, "VipSign", p, out, Vector2.new(14, 1.5), "ACCÈS VIP · SUITES PRÉSIDENTIELLES", GOLD_TXT, Color3.fromRGB(18, 16, 20))
+			local strip = Geo.part(root, "VipNeon", Vector3.new(14.4, 0.16, 0.16), CFrame.lookAt(p - Vector3.new(0, 0.95, 0) + out * 0.05, p - Vector3.new(0, 0.95, 0) + out), { Color = C.gold, Material = M.Neon, CanCollide = false, CanQuery = false })
+			Geo.light(strip, Color3.fromRGB(255, 200, 120), 1.6, 12)
+			powered(strip, i)
+		end
+	end
+	-- Panneau suspendu au milieu du palier, face à l'arche : plus de sortie avant le toit
+	local cx = O.X + (m.x0 + 0.5) * CELL
+	local cz = O.Z + (m.z0 + 0.5) * CELL
+	local hang = Vector3.new(cx, y + 10.4, cz - 2)
+	Geo.plate(root, "NoReturnSign", hang, Vector3.new(0, 0, -1), Vector2.new(10, 1.3), "↑ SORTIE SUIVANTE : TOIT", Color3.fromRGB(255, 120, 100), Color3.fromRGB(20, 16, 18))
+	for _, dx in { -4.6, 4.6 } do
+		Geo.box(root, "SignChain", Vector3.new(cx + dx - 0.06, y + 11.05, cz - 2.06), Vector3.new(cx + dx + 0.06, top, cz - 1.94), Furniture.pr(C.brass, M.Metal, { CanCollide = false, CanQuery = false }))
+	end
+	-- Cordons de velours le long du mur, comme à l'entrée d'un salon privé
+	local wallX = O.X + (m.x0 + 1) * CELL - 1.6
+	for k = 0, 2 do
+		local z = O.Z + m.z0 * CELL + 3 + k * 5
+		Geo.cylinder(root, "StanchionBase", Vector3.new(wallX, y + 0.13, z), 0.45, 0.1, Furniture.pr(C.brass, M.Metal))
+		Geo.box(root, "Stanchion", Vector3.new(wallX - 0.1, y + 0.1, z - 0.1), Vector3.new(wallX + 0.1, y + 3.2, z + 0.1), Furniture.pr(C.brass, M.Metal))
+		Geo.ball(root, "StanchionTop", Vector3.new(wallX, y + 3.35, z), 0.4, Furniture.pr(C.gold, M.Metal, { CanCollide = false }))
+		if k < 2 then
+			for s = 0, 3 do
+				local t = (s + 0.5) / 4
+				local sag = math.sin(t * math.pi) * 0.6
+				Geo.part(root, "VelvetRope", Vector3.new(0.18, 0.18, 1.35), CFrame.new(wallX, y + 2.9 - sag, z + 5 * t), Furniture.pr(C.velvet, M.Fabric, { CanCollide = false, CanQuery = false }))
+			end
+		end
+	end
+	return root
+end
+
+-- Repères des étages 4 et 5 : version provisoire (salle de bal) en attendant le lot D
 function Interiors.landmark(level: Instance, pf: any, m: any, i: number, env: Env)
 	if m.style == "grandHall" then
 		return Interiors.grandHall(level, pf, m, i, env)
 	elseif m.style == "mezzanine" then
 		return Interiors.mezzanine(level, pf, m, i, env)
+	elseif m.style == "pool" then
+		return Interiors.pool(level, pf, m, i, env)
 	end
 	local info = Interiors.analyze(pf, m, i)
 	local root = Instance.new("Model")

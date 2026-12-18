@@ -271,6 +271,12 @@ local ROOM_LABEL = {
 	Vault = "dans une salle des coffres",
 }
 
+local CENTER_LABEL = {
+	pool = "au bord de la piscine",
+	restaurant = "dans le restaurant",
+	ballroom = "dans la salle de bal",
+}
+
 local function spotsFor(floor: number, minDistFrom: { Vector3 }, roomKinds: { [string]: boolean }?, easy: boolean?): { BasePart }
 	local list = {}
 	for _, spot in CollectionService:GetTagged("LootSpawn") do
@@ -325,7 +331,13 @@ local function placeObject(floor: number, kind: string, avoid: { Vector3 }, room
 		player:SetAttribute("RunTouched", ((player:GetAttribute("RunTouched") :: number?) or 0) + 1) -- XP
 		onTaken(player)
 	end)
-	return ROOM_LABEL[(spot:GetAttribute("RoomKind") :: string?) or ""]
+	local kind = (spot:GetAttribute("RoomKind") :: string?) or ""
+	if kind == "Center" then
+		-- grand espace de l'étage : on le nomme (piscine, restaurant, salle de bal)
+		local def = Floors[(spot:GetAttribute("Floor") :: number?) or 0]
+		return CENTER_LABEL[def and def.center or ""] or ROOM_LABEL.Center
+	end
+	return ROOM_LABEL[kind]
 end
 
 ---------------------------------------------------------------------------

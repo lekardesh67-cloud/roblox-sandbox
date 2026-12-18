@@ -615,6 +615,90 @@ local function pipes(parent: Instance, cf: CFrame, rng: Random): { Vector3 }
 end
 
 ---------------------------------------------------------------------------
+-- Piscine : transats, parasols, chaise de maître-nageur, serviettes
+---------------------------------------------------------------------------
+
+local POOL_TEAL = Color3.fromRGB(40, 132, 128)
+local PAINTED = Color3.fromRGB(226, 222, 208)
+
+local function lounger(parent: Instance, cf: CFrame, rng: Random): { Vector3 }
+	-- tête au dos (+Z), pieds devant : cadre de bois peint, coussin rayé, dossier relevé
+	put(parent, "LoungerFrame", Vector3.new(2.4, 0.3, 6.2), at(cf, 0, 1.1, -0.1), pr(PAINTED, M.Wood))
+	for _, x in { -1.05, 1.05 } do
+		for _, z in { -2.9, 2.7 } do
+			deco(parent, "LoungerLeg", Vector3.new(0.25, 0.95, 0.25), at(cf, x, 0.475, z), pr(PAINTED, M.Wood))
+		end
+	end
+	local stripe = if rng:NextNumber() < 0.5 then POOL_TEAL else C.velvet
+	for k = 0, 4 do
+		deco(parent, "LoungerCushion", Vector3.new(2.2, 0.3, 0.84), at(cf, 0, 1.4, -2.9 + k * 0.86), pr(if k % 2 == 0 then stripe else C.linen, M.Fabric))
+	end
+	-- dossier incliné à 35° vers l'arrière
+	local back = at(cf, 0, 2.1, 1.75) * CFrame.Angles(math.rad(-35), 0, 0)
+	put(parent, "LoungerBack", Vector3.new(2.4, 0.25, 2.6), back, pr(PAINTED, M.Wood))
+	for k = 0, 2 do
+		deco(parent, "LoungerCushion", Vector3.new(2.2, 0.28, 0.84), back * CFrame.new(0, 0.26, -0.86 + k * 0.86), pr(if k % 2 == 0 then C.linen else stripe, M.Fabric))
+	end
+	return { (at(cf, 0, 2.35, -1.6)).Position }
+end
+
+local function parasol(parent: Instance, cf: CFrame, rng: Random): { Vector3 }
+	Geo.cylinder(parent, "ParasolBase", (at(cf, 0, 0.2, 0)).Position, 0.8, 0.4, pr(C.marble, M.Concrete))
+	put(parent, "ParasolPole", Vector3.new(0.22, 7.4, 0.22), at(cf, 0, 4.1, 0), pr(C.brass, M.Metal))
+	local a = rng:NextNumber(0, 45)
+	for k = 0, 7 do
+		local panel = at(cf, 0, 7.6, 0, a + k * 45) * CFrame.Angles(math.rad(14), 0, 0) * CFrame.new(0, 0, -1.55)
+		deco(parent, "ParasolPanel", Vector3.new(2.5, 0.08, 3.1), panel, pr(if k % 2 == 0 then POOL_TEAL else C.linen, M.Fabric))
+	end
+	Geo.ball(parent, "ParasolFinial", (at(cf, 0, 8, 0)).Position, 0.4, pr(C.gold, M.Metal, { CanCollide = false, CanQuery = false }))
+	return {}
+end
+
+local function lifeguardChair(parent: Instance, cf: CFrame, rng: Random): { Vector3 }
+	-- chaise haute de maître-nageur, face au bassin ; échelle à l'avant
+	for _, x in { -1.3, 1.3 } do
+		for _, z in { -1.2, 1.2 } do
+			put(parent, "ChairPost", Vector3.new(0.3, 5.2, 0.3), at(cf, x, 2.6, z), pr(PAINTED, M.Wood))
+		end
+		put(parent, "ChairArm", Vector3.new(0.25, 0.25, 2.4), at(cf, x, 6.4, 0), pr(PAINTED, M.Wood))
+		put(parent, "ChairArmPost", Vector3.new(0.25, 1.1, 0.25), at(cf, x, 5.9, -1.1), pr(PAINTED, M.Wood))
+	end
+	put(parent, "ChairSeat", Vector3.new(3, 0.3, 2.6), at(cf, 0, 5.35, 0), pr(PAINTED, M.Wood))
+	put(parent, "ChairBack", Vector3.new(3, 2.4, 0.25), at(cf, 0, 6.7, 1.25), pr(PAINTED, M.Wood))
+	for k = 1, 4 do
+		deco(parent, "ChairRung", Vector3.new(2.6, 0.18, 0.3), at(cf, 0, k * 1.05, -1.2), pr(PAINTED, M.Wood))
+	end
+	-- bouée rouge et blanche accrochée au dossier
+	local buoy = at(cf, 0, 6.5, 1.45) * CFrame.Angles(0, math.rad(90), 0)
+	local ring = Geo.cylinder(parent, "Lifebuoy", buoy.Position, 0.95, 0.3, pr(Color3.fromRGB(196, 40, 36), M.SmoothPlastic, { CanCollide = false, CanQuery = false }))
+	ring.CFrame = buoy -- axe du cylindre (X local) dans l'axe du dossier
+	for k = 0, 3 do
+		deco(parent, "LifebuoyBand", Vector3.new(0.34, 0.5, 0.42), buoy * CFrame.Angles(math.rad(k * 90 + 45), 0, 0) * CFrame.new(0, 0.68, 0), pr(C.linen, M.SmoothPlastic))
+	end
+	deco(parent, "LifebuoyHole", Vector3.new(0.36, 0.9, 0.9), buoy, pr(PAINTED, M.Wood))
+	local _ = rng
+	return { (at(cf, 0, 6.3, -0.2)).Position }
+end
+
+local function towelStack(parent: Instance, cf: CFrame, rng: Random): { Vector3 }
+	put(parent, "TowelTable", Vector3.new(3.2, 0.2, 2), at(cf, 0, 2.6, 0), pr(C.wood, M.Wood))
+	deco(parent, "TowelShelf", Vector3.new(3, 0.15, 1.8), at(cf, 0, 0.8, 0), pr(C.wood, M.Wood))
+	for _, x in { -1.45, 1.45 } do
+		for _, z in { -0.85, 0.85 } do
+			put(parent, "TowelLeg", Vector3.new(0.2, 2.5, 0.2), at(cf, x, 1.25, z), pr(C.woodDark, M.Wood))
+		end
+	end
+	local colors = { C.linen, POOL_TEAL, C.cream, Color3.fromRGB(200, 220, 214) }
+	for k = 0, rng:NextInteger(3, 5) do
+		deco(parent, "Towel", Vector3.new(1.5, 0.3, 1.2), at(cf, -0.7, 2.85 + k * 0.3, 0, rng:NextNumber(-6, 6)), pr(colors[k % 4 + 1], M.Fabric))
+	end
+	for k = 0, 2 do
+		deco(parent, "Towel", Vector3.new(1.4, 0.3, 1.1), at(cf, -0.4, 1.03 + k * 0.3, 0, rng:NextNumber(-8, 8)), pr(colors[(k + 2) % 4 + 1], M.Fabric))
+	end
+	return { (at(cf, 0.85, 3.5, 0)).Position }
+end
+
+---------------------------------------------------------------------------
 -- Registre
 ---------------------------------------------------------------------------
 
@@ -665,6 +749,10 @@ Furniture.ITEMS = {
 	screenDivider = { w = 6.4, d = 2, h = 6.5, build = screenDivider },
 	bathtub = { w = 3.2, d = 6, h = 2.2, wall = true, build = bathtub },
 	pipes = { w = 6, d = 2.6, h = 9.5, wall = true, build = pipes },
+	lounger = { w = 2.4, d = 6.6, h = 2.8, build = lounger },
+	parasol = { w = 2, d = 2, h = 8.2, build = parasol },
+	lifeguardChair = { w = 3, d = 3, h = 8, build = lifeguardChair },
+	towelStack = { w = 3.2, d = 2, h = 4.5, build = towelStack },
 } :: { [string]: Item }
 
 Furniture.fanMotif = fanMotif

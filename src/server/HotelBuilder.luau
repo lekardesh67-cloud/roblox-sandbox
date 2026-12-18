@@ -919,6 +919,8 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 			buildStairs(level, m, i, theme, pfx.marks and pfx.marks.FuseBox)
 		elseif isNew and m.kind == "Arrival" and m.style == "grandArrival" then
 			buildGrandArrival(level, m, i)
+		elseif isNew and m.kind == "Terrace" then
+			Interiors.build(level, pf, m, i, envFor(m))
 		elseif m.kind == "Corridor" then
 			local roll = rng:NextNumber()
 			Corridor.build(makeCtx(m, m.x0, m.z0), { variant = if roll < 0.14 then "collapsed" elseif roll < 0.28 then "flooded" else "normal" })
@@ -927,6 +929,9 @@ local function buildLevel(i: number, pf: FloorPlan.Floor, seed: number): Folder
 				for cz = m.z0, m.z0 + m.h - 1 do
 					Corridor.build(makeCtx(m, cx, cz), { open = true })
 				end
+			end
+			if isNew and m.style == "vip" then
+				Interiors.vip(level, pf, m, i, envFor(m))
 			end
 			if m.kind == "Foyer" then
 				local c = makeCtx(m, m.x0, m.z0)

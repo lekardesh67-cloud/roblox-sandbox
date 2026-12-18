@@ -350,3 +350,32 @@ Connu :
   en jeu.
 - Captures 3D impossibles tant que la fenêtre de Studio est réduite (seule l'interface
   sort). À refaire au lot F.
+
+### Lot C · Piscine, spa, sortie intermédiaire, accès VIP (18 décembre)
+
+- `Interiors.pool` : bassin surélevé de 36 × 32 (margelle de marbre de 1,3, frise de
+  mosaïque, fond sombre à lignes d'eau et soleil Art déco, eau translucide), plongeoir,
+  échelles de laiton, quatre colonnes Art déco, verrière à 16 vitres et losanges de laiton,
+  plages : transats par paires sous parasol le long des fenêtres, chaise de maître-nageur,
+  dessertes à serviettes, palmiers. Allées libres entre les quatre portes, les arches et la
+  terrasse.
+- Le courant compte : verrière, projecteurs immergés et appliques portent l'étiquette
+  `FloorLight` ; ils restent éteints pendant la coupure du 3e et s'allument quand le
+  fusible est remis. Les blocs de secours restent allumés.
+- Sortie intermédiaire : enseigne verte « SORTIE DE SECOURS · BALCON » au-dessus de la
+  porte de la terrasse, visible depuis le bassin. La terrasse est meublée (style `terrace`).
+- `Interiors.vip` : enseigne « ACCÈS VIP · SUITES PRÉSIDENTIELLES » sur l'arche de la
+  galerie, avec un néon doré qui s'allume au retour du courant ; panneau suspendu
+  « ↑ SORTIE SUIVANTE : TOIT » ; cordons de velours.
+- Nouveaux meubles : transat, parasol, chaise de maître-nageur, desserte à serviettes.
+- Indice d'objectif : un objet posé dans le grand espace de l'étage est annoncé « au bord
+  de la piscine », « dans le restaurant » ou « dans la salle de bal ».
+
+Mesures :
+- Accessibilité (pathfinding depuis l'arrivée du 3e) : tous les espaces, le balcon de
+  secours, le tableau électrique et l'accès VIP.
+- Marche réelle en Play : arrivée → fusible (sur une desserte de la piscine) 106 studs,
+  8,8 s ; → tableau du local technique 92 studs, 6,9 s ; fusible remis, escalier ouvert,
+  néon VIP allumé ; → palier VIP 3,2 s ; → pied de l'escalier 2 s ; montée au 4e 3,7 s.
+- 8 graines : construction 3,2 s en moyenne, ~11 500 pièces, 259 points de butin, aucun
+  point enfoui hors pianos provisoires des étages 4 et 5.
