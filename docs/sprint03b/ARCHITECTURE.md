@@ -270,7 +270,8 @@ Tiré à chaque partie (déterministe, graine reproductible) :
 2. portes communicantes `?` (environ une sur deux, sans jamais isoler une pièce) ;
 3. 0 ou 1 porte de service à sens unique parmi les emplacements `>` de l'étage ;
 4. pièce rare (bureau secret de l'étage 5) ;
-5. une chambre barricadée (étages 2 à 5, chambre d'une cellule) ;
+5. une chambre barricadée : une chambre simple à une seule porte, donc au 2e, le seul
+   étage de chambres (11 emplacements différents sur 150 graines) ;
 6. état des zones : couloirs effondrés ou inondés (déjà dans `Corridor`), mobilier
    secondaire, lumières en panne ;
 7. butin, coffres, pièces scellées (systèmes existants).
@@ -429,3 +430,44 @@ Mesures :
   (table, banquette, chariot, banc du piano, scène, comptoir), aucun enfoui.
 - 8 graines : construction 3,0 à 3,6 s, ~11 950 pièces, 252 à 266 points de butin.
   Validateur : 150 graines valides, 150 bâtiments différents, 2,5 ms par plan.
+
+### Lot E · Variabilité et validateurs (18 décembre)
+
+- `HotelLayout.check` contrôle en plus : ancres d'objectifs (réception du Grand Hall pour
+  la clé, tableau électrique dans une pièce pour le fusible, suite / coffres / grand
+  espace sous le toit pour la batterie), pièce rare à une seule entrée dérobée qui
+  s'ouvre depuis sa pièce d'origine, verrière au-dessus de la salle de bal et loin de
+  l'escalier, de l'hélistation et de la radio.
+- `HotelLayout.validate` tire chaque graine deux fois (reproductibilité) et relève la
+  variabilité : bureau secret, emplacements de la chambre barricadée, couples étage-pièce.
+- Nouveau `HotelAudit` (outil Studio) : construit vraiment les hôtels et mesure temps,
+  pièces, lumières, butin par étage, butin posé et jamais enfoui, butin des grands
+  espaces et de la réception, bibliothèque secrète, ciel de la salle de bal, chemins
+  arrivée → escalier et toit → hélistation / radio.
+- Procédures : `docs/sprint03b/PROCEDURES.md` (dont le piège du cache de `require` en
+  mode Édition, qui faisait tester une ancienne config `Floors`).
+
+Corrections trouvées par l'audit :
+- Étagères de réserve : les cartons flottaient ou s'enfonçaient (hauteur ignorée) et
+  recouvraient le butin ; ils sont posés à plat et laissent un vide de 1,6 au butin.
+- Îlot de cuisine : ustensiles sur la moitié gauche, butin à droite.
+- Standard téléphonique : le plateau devient solide (on le traversait).
+- Pupitre du maître d'hôtel : élargi, lampe déplacée hors du butin.
+- Bar de la salle de bal : seau à champagne et bouteilles déplacés hors du butin.
+- Couloir inondé : le butin s'écarte de la planche soulevée.
+
+Variabilité mesurée (150 plans) : 150 bâtiments différents ; pièces en impasse,
+portes communicantes et boucles varient à chaque étage (par exemple 2e : impasses 2–13,
+portes communicantes 0–8, boucles 11–19) ; bureau secret 33 % ; chambre barricadée sur
+11 emplacements du 2e ; 49 couples étage-pièce. Fixes par conception : espaces,
+circulations, repères, escaliers et longueur du chemin principal (16, 77, 106, 142,
+160 studs du 1er au 5e).
+
+Mesures (100 hôtels construits, graines 1 à 100, chemins compris) : 100 sans anomalie ;
+construction 3,0 à 3,4 s (moyenne 3,15) ; 11 770 à 12 045 pièces ; ~100 lumières ;
+butin par étage 1er 47–58, 2e 48–54, 3e 39–48, 4e 46–58, 5e 59–67 ; chemins arrivée →
+escalier ≤ 42, 55, 109, 116, 112 studs du 1er au 5e. Plans : 150 valides,
+reproductibles, 7,2 ms par plan (double tirage compris).
+
+Limite connue : le contrôle « enfoui » regarde un rayon de 0,3 autour du point ; un
+objet de butin volumineux peut encore frôler un meuble voisin.

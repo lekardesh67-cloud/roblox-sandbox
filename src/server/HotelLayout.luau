@@ -835,7 +835,7 @@ function HotelLayout.check(plan: FloorPlan.Plan, defs: { any }): (boolean, { str
 	end
 	local barricaded = 0
 	for i, f in plan.floors do
-		local st = { modules = #f.modules, rooms = 0, deadEnds = 0, maxDepth = 0, mainLength = 0, loops = 0, connecting = 0, shortcuts = 0, lockable = 0 }
+		local st = { modules = #f.modules, rooms = 0, deadEnds = 0, maxDepth = 0, mainLength = 0, loops = 0, connecting = 0, shortcuts = 0, lockable = 0, rare = 0 }
 		stats[i] = st
 		-- Pile d'escaliers
 		local below = plan.floors[i - 1]
@@ -979,6 +979,58 @@ function HotelLayout.check(plan: FloorPlan.Plan, defs: { any }): (boolean, { str
 		if def.exit == "mid" and not f.terrace then
 			err(i, "pas de balcon de secours")
 		end
+		-- Ancres des objectifs : la clé attend sur la réception du Grand Hall, le fusible
+		-- se remet dans le tableau du local technique (pièce de l'étage)
+		local fx = f :: any
+		for _, lock in def.locks or {} do
+			if lock == "key" then
+				local lm = f.landmark and f.modules[f.landmark] :: any
+				if not lm or lm.style ~= "grandHall" then
+					err(i, "clé : pas de Grand Hall (réception) sur l'étage")
+				end
+			elseif lock == "fuse" then
+				local fb = fx.marks and fx.marks.FuseBox
+				local id = fb and f.grid[key(math.floor(fb.x / CELL), math.floor(fb.z / CELL))]
+				if not id or f.modules[id].kind ~= "Room" then
+					err(i, "fusible : le tableau électrique n'est pas dans une pièce")
+				end
+			end
+		end
+		-- Pièce rare (bureau secret) : une seule entrée, le passage dérobé depuis sa pièce
+		-- d'origine ; il ne s'ouvre que de ce côté
+		for _, m in f.modules do
+			local mm = m :: any
+			if mm.rare then
+				st.rare += 1
+				local entries, secret = 0, 0
+				for _, l in f.links do
+					if l.a == m.id or l.b == m.id then
+						entries += 1
+						if (l :: any).secret and l.kind == "shortcut" and l.oneWay ~= m.id then
+							secret += 1
+						end
+					end
+				end
+				if entries ~= 1 or secret ~= 1 then
+					err(i, `pièce rare {m.label} : {entries} entrée(s), {secret} passage(s) dérobé(s)`)
+				end
+			end
+		end
+	end
+	-- Batterie de la radio : l'étage sous le toit offre une suite, des coffres ou un grand espace
+	local last = plan.floors[#plan.floors - 1]
+	if last and not last.roof then
+		local ok = false
+		for _, m in last.modules do
+			local mm = m :: any
+			if m.kind == "Landmark" or mm.style == "suite" or mm.style == "vault" then
+				ok = true
+				break
+			end
+		end
+		if not ok then
+			table.insert(errors, "batterie : aucune suite, coffre ou grand espace sous le toit")
+		end
 	end
 	if barricaded ~= 1 then
 		table.insert(errors, `{barricaded} chambre(s) barricadée(s) au lieu d'une`)
@@ -987,9 +1039,36 @@ function HotelLayout.check(plan: FloorPlan.Plan, defs: { any }): (boolean, { str
 	local roof = plan.floors[#plan.floors]
 	if roof and roof.roof then
 		local a = roof.modules[roof.arrival]
-		for _, c in { { 1, 4 }, { 2, 4 }, { 1, 5 }, { 2, 5 }, { 6, 5 }, { 7, 5 } } do
+		local busy = { { 1, 4 }, { 2, 4 }, { 1, 5 }, { 2, 5 }, { 6, 5 }, { 7, 5 } }
+		for _, c in busy do
 			if c[1] >= a.x0 and c[1] < a.x0 + a.w and c[2] >= a.z0 and c[2] < a.z0 + a.h then
 				table.insert(errors, "toit : l'escalier débouche sur l'hélistation ou la radio")
+			end
+		end
+		-- Verrière : entièrement au-dessus de la salle de bal, loin de l'escalier, de
+		-- l'hélistation et de la radio
+		local sk = (roof :: any).skylight
+		local below = plan.floors[#plan.floors - 1]
+		if sk and below then
+			local lm = below.landmark and below.modules[below.landmark] :: any
+			local cells: { [number]: boolean } = {}
+			for _, c in (lm and lm.cells) or {} do
+				cells[key(c[1], c[2])] = true
+			end
+			for x = math.floor(sk[1] / CELL), math.ceil(sk[3] / CELL) - 1 do
+				for z = math.floor(sk[2] / CELL), math.ceil(sk[4] / CELL) - 1 do
+					if not cells[key(x, z)] then
+						table.insert(errors, `toit : la verrière déborde de la salle de bal (case {x},{z})`)
+					end
+					if x >= a.x0 and x < a.x0 + a.w and z >= a.z0 and z < a.z0 + a.h then
+						table.insert(errors, "toit : la verrière touche la cage d'escalier")
+					end
+					for _, c in busy do
+						if c[1] == x and c[2] == z then
+							table.insert(errors, "toit : la verrière touche l'hélistation ou la radio")
+						end
+					end
+				end
 			end
 		end
 	end
@@ -1091,6 +1170,10 @@ function HotelLayout.validate(defs: { any }, first: number, count: number): (boo
 	local t0 = os.clock()
 	local agg: { [number]: { [string]: number } } = {}
 	local variants: { [string]: boolean } = {}
+	local rareCount, detFail = 0, 0
+	local barricadedOn: { [number]: number } = {}
+	local barricadedAt: { [string]: boolean } = {}
+	local roomLabels: { [string]: boolean } = {}
 	for s = first, first + count - 1 do
 		local okGen, plan = pcall(HotelLayout.generate, s, defs)
 		if not okGen then
@@ -1100,6 +1183,29 @@ function HotelLayout.validate(defs: { any }, first: number, count: number): (boo
 		local ok, errors, stats = HotelLayout.check(plan, defs)
 		if not ok then
 			table.insert(failures, `graine {s} : {table.concat(errors, " ; ")}`)
+		end
+		-- Reproductible : la même graine redonne exactement le même hôtel
+		local text = HotelLayout.toText(plan, defs)
+		local okAgain, again = pcall(HotelLayout.generate, s, defs)
+		if not okAgain or HotelLayout.toText(again, defs) ~= text then
+			table.insert(failures, `graine {s} : plan différent au second tirage`)
+			detFail += 1
+		end
+		-- Variabilité : pièce rare, étage de la chambre barricadée, pièces tirées
+		for i, f in plan.floors do
+			for _, m in f.modules do
+				local mm = m :: any
+				if mm.rare then
+					rareCount += 1
+				end
+				if m.kind == "Barricaded" then
+					barricadedOn[i] = (barricadedOn[i] or 0) + 1
+					barricadedAt[`{i}:{m.x0},{m.z0}`] = true
+				end
+				if m.kind == "Room" and m.label then
+					roomLabels[`{i}:{m.label}`] = true
+				end
+			end
 		end
 		-- empreinte de variation (pièces + portes) pour compter les partitions différentes
 		local sig = {}
@@ -1131,6 +1237,22 @@ function HotelLayout.validate(defs: { any }, first: number, count: number): (boo
 			table.insert(out, `  étage {i} : pièces {a.roomsMin}–{a.roomsMax}, en impasse {a.deadEndsMin}–{a.deadEndsMax}, portes communicantes {a.connectingMin}–{a.connectingMax}, service {a.shortcutsMin}–{a.shortcutsMax}, boucles {a.loopsMin}–{a.loopsMax}, profondeur ≤ {a.maxDepthMax}, chemin {a.mainLengthMin}–{a.mainLengthMax} studs`)
 		end
 	end
+	local spread = {}
+	for i = 1, #defs do
+		if barricadedOn[i] then
+			table.insert(spread, `{i}e : {barricadedOn[i]}`)
+		end
+	end
+	local nLabels = 0
+	for _ in roomLabels do
+		nLabels += 1
+	end
+	local nSpots = 0
+	for _ in barricadedAt do
+		nSpots += 1
+	end
+	local det = if detFail == 0 then "reproductible (second tirage identique)" else `{detFail} graine(s) NON reproductible(s)`
+	table.insert(out, `  {det} · bureau secret {rareCount}/{count} ({math.floor(rareCount * 100 / count + 0.5)} %) · chambre barricadée par étage : {table.concat(spread, ", ")} ({nSpots} emplacements différents) · {nLabels} couples étage-pièce différents`)
 	for k = 1, math.min(#failures, 10) do
 		table.insert(out, "  ! " .. failures[k])
 	end

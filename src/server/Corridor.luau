@@ -934,7 +934,9 @@ function Corridor.build(ctx: Modules.Ctx, opts: Opts?)
 	-- Point de butin et budget mesuré
 	---------------------------------------------------------------------------
 	local r = rects[1]
-	ctx.spot(Vector3.new((r[1] + r[3]) / 2 + rng:NextNumber(-1.5, 1.5), y + (if flooded then 1.2 else 0.9), (r[2] + r[4]) / 2 + rng:NextNumber(-1.5, 1.5)), "Corridor")
+	-- inondé : hors de la ligne de la planche soulevée (qui traverse le milieu en z)
+	local dz = if flooded then (if rng:NextNumber() < 0.5 then -1 else 1) * rng:NextNumber(1.3, 1.8) else rng:NextNumber(-1.5, 1.5)
+	ctx.spot(Vector3.new((r[1] + r[3]) / 2 + rng:NextNumber(-1.5, 1.5), y + (if flooded then 1.2 else 0.9), (r[2] + r[4]) / 2 + dz), "Corridor")
 	local parts, lights = 0, 0
 	for _, d in root:GetDescendants() do
 		if d:IsA("BasePart") then

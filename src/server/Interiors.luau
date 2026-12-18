@@ -1065,10 +1065,10 @@ function Interiors.restaurant(level: Instance, pf: any, m: any, i: number, env: 
 	table.insert(spots, W(65, 28.6, y + 2.8 + 0.8))
 
 	-- Pupitre du maître d'hôtel près de la porte double, livre des réservations
-	Geo.box(root, "Lectern", W(18.9, 24.2, fy), W(20.3, 25.8, y + 3.4), Furniture.pr(C.woodDark, M.Wood))
-	Geo.box(root, "LecternTop", W(18.8, 24.1, y + 3.4), W(20.4, 25.9, y + 3.55), visual(Furniture.pr(C.marbleBlack, M.Marble)))
-	Furniture.lamp(root, W(19.6, 25.5, y + 3.55), rng)
-	table.insert(spots, W(19.6, 24.7, y + 3.55 + 0.8))
+	Geo.box(root, "Lectern", W(18.6, 24.2, fy), W(21.6, 25.8, y + 3.4), Furniture.pr(C.woodDark, M.Wood))
+	Geo.box(root, "LecternTop", W(18.5, 24.1, y + 3.4), W(21.7, 25.9, y + 3.55), visual(Furniture.pr(C.marbleBlack, M.Marble)))
+	Furniture.lamp(root, W(21, 25.2, y + 3.55), rng)
+	table.insert(spots, W(19.3, 25, y + 3.55 + 0.8))
 
 	-- Lustres au-dessus de l'allée, palmiers aux angles
 	for _, x in { 36, 56, 76 } do
@@ -1171,9 +1171,9 @@ function Interiors.ballroom(level: Instance, pf: any, m: any, i: number, env: En
 	end
 	add(Furniture.ITEMS.counter.build(root, CFrame.lookAt(W(93.85, 82.5, fy), W(80, 82.5, fy)), rng))
 	for k = 0, 4 do
-		Geo.cylinder(root, "Bottle", W(94.6, 78.6 + k * 0.9, y + 4.5), 0.2, 1.2, visual({ Color = Color3.fromRGB(30, 70, 40), Material = M.Glass, Transparency = 0.1 }))
+		Geo.cylinder(root, "Bottle", W(94.6, 81 + k * 0.6, y + 4.5), 0.2, 1.2, visual({ Color = Color3.fromRGB(30, 70, 40), Material = M.Glass, Transparency = 0.1 }))
 	end
-	Geo.cylinder(root, "IceBucket", W(94.4, 86.2, y + 4.35), 0.55, 0.9, visual(Furniture.pr(C.steel, M.Metal)))
+	Geo.cylinder(root, "IceBucket", W(94.4, 86.9, y + 4.35), 0.55, 0.9, visual(Furniture.pr(C.steel, M.Metal)))
 
 	-- Pilastres dorés le long des murs (hors portes)
 	local wallsAt = {

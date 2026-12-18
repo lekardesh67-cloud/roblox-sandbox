@@ -351,20 +351,33 @@ local function shelves(parent: Instance, cf: CFrame, rng: Random): { Vector3 }
 		put(parent, "ShelfPost", Vector3.new(0.2, 7, 1.8), at(cf, x, 3.5, 0), pr(C.steelDark, M.Metal))
 	end
 	local cols = { C.linen, Color3.fromRGB(210, 200, 180), Color3.fromRGB(130, 110, 80), Color3.fromRGB(80, 110, 120) }
+	-- place du butin : deuxième tablette, un vide de 1,6 réservé dans les cartons
+	local spotX = rng:NextNumber(-2, 2)
 	for k = 0, 3 do
+		local top = 0.675 + k * 1.9
 		put(parent, "Shelf", Vector3.new(6, 0.15, 1.8), at(cf, 0, 0.6 + k * 1.9, 0), pr(C.steel, M.Metal))
 		local x = -2.5
 		while x < 2.4 do
+			if k == 1 and x > spotX - 1.3 and x < spotX + 0.8 then
+				x = spotX + 0.8
+				continue
+			end
 			if rng:NextNumber() < 0.7 then
-				local w = rng:NextNumber(0.8, 1.6)
-				deco(parent, "ShelfStock", Vector3.new(w, rng:NextNumber(0.5, 1.2), 1.4), at(cf, x + w / 2, 0.68 + k * 1.9 + 0.4, 0), pr(cols[rng:NextInteger(1, #cols)], M.Fabric))
+				local w = math.min(rng:NextNumber(0.8, 1.6), 2.6 - x)
+				if k == 1 and x < spotX - 0.8 then
+					w = math.min(w, spotX - 0.8 - x)
+				end
+				if w >= 0.5 then
+					local h = rng:NextNumber(0.5, 1.2)
+					deco(parent, "ShelfStock", Vector3.new(w, h, 1.4), at(cf, x + w / 2, top + h / 2, 0), pr(cols[rng:NextInteger(1, #cols)], M.Fabric))
+				end
 				x += w + 0.15
 			else
 				x += 1
 			end
 		end
 	end
-	return { (at(cf, rng:NextNumber(-2, 2), 3.45, -0.3)).Position }
+	return { (at(cf, spotX, 0.675 + 1.9 + 0.8, -0.3)).Position }
 end
 
 local function lockers(parent: Instance, cf: CFrame, rng: Random): { Vector3 }
@@ -433,8 +446,9 @@ end
 local function workIsland(parent: Instance, cf: CFrame, rng: Random): { Vector3 }
 	put(parent, "Island", Vector3.new(8, 3.2, 3), at(cf, 0, 1.6, 0), pr(C.steel, M.Metal))
 	deco(parent, "IslandShelf", Vector3.new(7.6, 0.15, 2.6), at(cf, 0, 0.6, 0), pr(C.steelDark, M.Metal))
+	-- ustensiles sur la moitié gauche : la droite (x > 1) reste libre pour le butin
 	for k = 1, rng:NextInteger(2, 4) do
-		deco(parent, "Utensil", Vector3.new(rng:NextNumber(0.8, 1.6), 0.3, rng:NextNumber(0.8, 1.4)), at(cf, rng:NextNumber(-3, 3), 3.35, rng:NextNumber(-0.8, 0.8), rng:NextNumber(0, 90)), pr(C.steel, M.Metal))
+		deco(parent, "Utensil", Vector3.new(rng:NextNumber(0.8, 1.6), 0.3, rng:NextNumber(0.8, 1.4)), at(cf, rng:NextNumber(-3, -0.4), 3.35, rng:NextNumber(-0.8, 0.8), rng:NextNumber(0, 90)), pr(C.steel, M.Metal))
 		local _ = k
 	end
 	return { (at(cf, 2.5, 4.0, 0)).Position }
@@ -532,7 +546,7 @@ local function switchboard(parent: Instance, cf: CFrame, rng: Random): { Vector3
 			end
 		end
 	end
-	deco(parent, "SwitchDesk", Vector3.new(6, 0.25, 1.6), at(cf, 0, 2.8, -1.6), pr(C.woodDark, M.Wood))
+	put(parent, "SwitchDesk", Vector3.new(6, 0.25, 1.6), at(cf, 0, 2.8, -1.6), pr(C.woodDark, M.Wood))
 	return { (at(cf, 1.5, 3.75, -1.6)).Position }
 end
 
