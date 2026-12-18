@@ -26,8 +26,10 @@ local function layer(folder: Folder, n: number, name: string): Model
 	local m = Kit.model(folder, `Tier{n}`)
 	m:SetAttribute("Tier", n)
 	m:SetAttribute("TierName", name)
-	local origin = Kit.marker(m, "Origin", I)
-	m.PrimaryPart = origin
+	Kit.marker(m, "Origin", I)
+	-- Pivot sur Origin par WorldPivot (une valeur, fixée dans build) et non PrimaryPart (une
+	-- référence) : la synchronisation Rojo efface les références des .rbxm (sprint 03A.1).
+	-- Displays remet quand même Origin en PrimaryPart avant chaque pose.
 	return m
 end
 
@@ -263,6 +265,13 @@ function Tiers.build(): Folder
 	tier3(folder)
 	local t4 = tier4(folder)
 	tier5(folder, (t4:GetAttribute("CrownTop") :: number?) or 13)
+	-- Pivot de chaque calque sur son Origin, une fois toutes les pièces posées
+	for _, m in folder:GetChildren() do
+		local origin = m:FindFirstChild("Origin")
+		if m:IsA("Model") and origin and origin:IsA("BasePart") then
+			m.WorldPivot = origin.CFrame
+		end
+	end
 	folder.Parent = workspace
 	return folder
 end

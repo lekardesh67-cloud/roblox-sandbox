@@ -6,7 +6,7 @@ Récup & Fils ». Ils ne sont pas dans le jeu : `default.project.json` les synch
 
 | Module | Rôle |
 |---|---|
-| `Layout` | Le plan en données : zones, 20 parcelles, quais, repères (`L.Version` = 7, égal à `PORT_VERSION`). |
+| `Layout` | Le plan en données : zones, 20 parcelles, quais, repères (`L.Version` = 8, égal à `PORT_VERSION`). |
 | `Kit` | Petites fonctions de construction (pièces, textes, repères). |
 | `Blockout` | Construit `Workspace.Lobby` en volumes (lot 1). |
 | `Property` | Socle commun d'une propriété : 20 emplacements en 5 meubles, comptoir, caisse, lutrin, atelier réservé. |
@@ -40,6 +40,19 @@ fresh.Parent = ss
 require(fresh.Village).build() -- remplace Workspace.Lobby
 fresh:Destroy()
 ```
+
+
+## Piège : Rojo perd les références (`PrimaryPart`) des `.rbxm` (sprint 03A.1)
+
+`rojo serve` ne recopie pas les propriétés de type référence d'un `.rbxm` : dans
+`ServerStorage.StudioAssets`, **aucun** modèle n'a de `PrimaryPart` (vérifié sur 420 modèles),
+alors que l'export lui-même les garde (aller-retour `Serialize`/`Deserialize` vérifié). Un modèle
+sans `PrimaryPart` pivote sur le centre de sa boîte, d'où le décalage de 4,5 à 10,8 studs des
+calques de paliers. Règles :
+- Fixer le pivot avec `WorldPivot` (une valeur, que Rojo garde) au moment de construire :
+  `Tiers.build` le pose sur la pièce `Origin` de chaque calque.
+- Côté jeu, ne jamais compter sur `PrimaryPart` d'un modèle venu de `StudioAssets` :
+  `Displays` le remet (`PrimaryPart = Origin`) avant `PivotTo`, et refuse un calque sans `Origin`.
 
 ## Export en .rbxm sans fenêtre
 
