@@ -16,7 +16,7 @@ Tuning.Lobby = {
 -- Port (lobby) : navettes-bateaux qui servent de file d'attente.
 Tuning.Port = {
 	BoatCount = 3,
-	Berths = { 12, 30, 48 }, -- abscisses des navettes, à l'ouest du ponton d'arrivée (voir Port.rbxm)
+	Berths = { 12, 30, 48 }, -- ancien port : abscisses des navettes. Le village (Port v6) les place par ses repères ShuttleBerth
 	Seats = 4,
 	Countdown = 15, -- départ après le premier passager
 	FullCountdown = 3, -- raccourci quand le bateau est plein

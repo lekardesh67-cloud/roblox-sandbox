@@ -1,46 +1,50 @@
 --!strict
--- Ambiance du port (le refuge) : coucher de soleil orange et rose, l'hôtel en contre-jour.
+-- Ambiance du port (le refuge) : après-midi tropical lumineux, lagon turquoise, ciel bleu.
 -- Appliquée par le client tant qu'il n'est pas en expédition (client/PortMood et Ambience) ;
 -- dans l'hôtel, c'est la nuit d'orage de World.setupLighting qui revient.
--- Le soleil est placé derrière l'hôtel (latitude haute, fin de journée) : vu du port, la façade
--- est dans l'ombre et se découpe en silhouette sur le ciel.
+-- Sprint 03A (village tropical, direction artistique validée) : remplace le coucher de soleil
+-- rose. Le soleil vient du Sud-Ouest, dans le dos du joueur qui arrive : le village est
+-- éclatant ; le palace, lui, reste dans sa brume violette (HotelMist, au large).
 
 local PortMood = {
 	Fade = 2.5, -- secondes de transition entre le port et l'hôtel
-	MenuLift = 0.25, -- exposition ajoutée pendant le menu d'accueil (la nuit d'orage, elle, prend +1.3)
+	MenuLift = 0.15, -- exposition ajoutée pendant le menu d'accueil (la nuit d'orage, elle, prend +1.3)
 
 	Lighting = {
-		ClockTime = 17.55,
-		GeographicLatitude = 85,
-		Brightness = 2.3,
-		Ambient = Color3.fromRGB(70, 56, 66),
-		OutdoorAmbient = Color3.fromRGB(84, 64, 86),
-		ColorShift_Top = Color3.fromRGB(255, 170, 120),
-		ExposureCompensation = -0.05,
-		EnvironmentDiffuseScale = 0.4,
+		ClockTime = 14.6,
+		GeographicLatitude = 28,
+		Brightness = 3,
+		Ambient = Color3.fromRGB(118, 112, 118),
+		OutdoorAmbient = Color3.fromRGB(150, 150, 162),
+		ColorShift_Top = Color3.fromRGB(255, 238, 210),
+		ExposureCompensation = 0.05,
+		EnvironmentDiffuseScale = 0.6,
 	},
 	Atmosphere = {
-		Density = 0.3,
-		Offset = 0.3,
-		Color = Color3.fromRGB(255, 150, 130),
-		Decay = Color3.fromRGB(255, 96, 160),
-		Glare = 2.4,
-		Haze = 2.2,
+		Density = 0.26,
+		Offset = 0.12,
+		Color = Color3.fromRGB(205, 236, 255),
+		Decay = Color3.fromRGB(110, 170, 215),
+		Glare = 0.35,
+		Haze = 1.1,
 	},
 	Clouds = {
-		Cover = 0.5,
-		Density = 0.5,
-		Color = Color3.fromRGB(255, 150, 190),
+		Cover = 0.42,
+		Density = 0.32,
+		Color = Color3.fromRGB(255, 255, 255),
 	},
 	Grade = { -- ColorCorrectionEffect « Grade » de World
-		TintColor = Color3.fromRGB(255, 232, 238),
-		Saturation = 0.14,
-		Contrast = 0.1,
+		TintColor = Color3.fromRGB(255, 251, 242),
+		Saturation = 0.2,
+		Contrast = 0.08,
 	},
-	Sky = { MoonAngularSize = 0, SunAngularSize = 16, StarCount = 0 },
-	Effects = { -- effets posés par World (rayons du soleil, halo) : plus doux au port, sinon le dallage crème éblouit
-		Rays = { Intensity = 0.12 },
-		Glow = { Intensity = 0.3 },
+	Sky = { MoonAngularSize = 0, SunAngularSize = 14, StarCount = 0 },
+	-- Mer vue du port (FloodWater, teintée sur ce client seulement) : lagon turquoise sur le haut-fond
+	Water = { Color = Color3.fromRGB(30, 172, 188), Transparency = 0.32, Reflectance = 0.18 },
+	HideCity = true, -- la ville engloutie (décor de l'expédition) ne se voit pas depuis le port
+	Effects = { -- effets posés par World (rayons du soleil, halo) : doux, sinon les pavés clairs éblouissent
+		Rays = { Intensity = 0.06 },
+		Glow = { Intensity = 0.2 },
 	},
 
 	-- Sons du port (clés de Config.Sounds) et niveau de chacun

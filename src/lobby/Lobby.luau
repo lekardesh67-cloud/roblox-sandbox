@@ -38,17 +38,27 @@ local function say(player: Player, text: string, kind: string?)
 end
 
 local function spawnCFrame(): CFrame
-	-- Sur le ponton d'arrivée, là où accoste le bateau, le regard vers la place et les stands
-	local p = Port.spawnPosition() + Vector3.new(math.random(-15, 15) / 10, 3, math.random(-20, 20) / 10)
+	-- Sur la terrasse d'arrivée, le regard vers la place, les navettes et le palace
+	local p = Port.spawnPosition() + Vector3.new(math.random(-30, 30) / 10, 3, math.random(-20, 20) / 10)
 	return CFrame.lookAt(p, p + Port.spawnFacing())
 end
 
--- Retour sur le quai (fin de partie dans la place de test, ou chute à l'eau)
-function Lobby.welcomeBack(player: Player)
+-- Retour d'expédition : au pied du bac de nettoyage, tourné vers lui
+local function returnCFrame(): CFrame
+	local cf = Port.returnCFrame()
+	return cf + cf.RightVector * (math.random(-20, 20) / 10)
+end
+
+-- Joueurs arrivés au port en revenant d'une partie (lieu lobby), pas encore replacés
+local returning: { [Player]: boolean } = {}
+
+-- Retour au port. where = "return" après une expédition (près du nettoyage) ;
+-- sinon la terrasse d'arrivée (première venue, chute à l'eau).
+function Lobby.welcomeBack(player: Player, where: string?)
 	player:SetAttribute("Status", "lobby")
 	local char = player.Character
 	if char then
-		char:PivotTo(spawnCFrame())
+		char:PivotTo(if where == "return" then returnCFrame() else spawnCFrame())
 	end
 end
 
@@ -136,11 +146,22 @@ function Lobby.init(opts: Options)
 		end
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root and not Port.contains(root.Position) then
+		if root and returning[player] then
+			-- Retour de l'hôtel (lieu lobby) : directement au bac de nettoyage
+			returning[player] = nil
+			Lobby.welcomeBack(player, "return")
+		elseif root and not Port.contains(root.Position) then
 			Lobby.welcomeBack(player)
 		end
 	end
+	Players.PlayerRemoving:Connect(function(player)
+		returning[player] = nil
+	end)
 	local function onPlayer(player: Player)
+		if opts.standalone then
+			local Travel = require(script.Parent:WaitForChild("Travel")) :: any
+			returning[player] = Travel.fromGame(player) or nil
+		end
 		if player:GetAttribute("Status") == nil then
 			player:SetAttribute("Status", "lobby")
 		end
@@ -169,11 +190,13 @@ function Lobby.init(opts: Options)
 			end
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if root and root.Position.Y < waterY - 1 then
+			-- Sous la surface de la mer (on ne nage pas au port) : repêché. Le seuil couvre aussi
+			-- la plaque de base de la place de test, juste sous l'eau.
+			if root and root.Position.Y < waterY + 0.5 then
 				if PortLife.onFellInWater(player, root) then
 					continue -- plongeon depuis le plongeoir : éclaboussure et retour sur le ponton
 				end
-				Lobby.welcomeBack(player)
+				Lobby.welcomeBack(player, "return") -- repêché sur le quai, près du ponton
 				say(player, "Repêché par Récup & Fils ! Les navettes, c'est par la passerelle.", "info")
 			end
 		end

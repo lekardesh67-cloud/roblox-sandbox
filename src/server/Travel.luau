@@ -80,6 +80,15 @@ function Travel.toLobby(players: { Player }): (boolean, string?)
 	return true, nil
 end
 
+-- Vrai si le joueur arrive au port en revenant d'une partie (données de téléportation)
+function Travel.fromGame(player: Player): boolean
+	local ok, join = pcall(function()
+		return player:GetJoinData()
+	end)
+	local data = if ok and typeof(join) == "table" then (join :: any).TeleportData else nil
+	return typeof(data) == "table" and data.from == "game"
+end
+
 -- Données du groupe reçues à l'arrivée dans la partie (nil en test Studio ou en arrivée directe).
 function Travel.groupData(player: Player): GroupData?
 	local ok, join = pcall(function()

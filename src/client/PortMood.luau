@@ -161,6 +161,7 @@ function PortMood.start()
 		clouds = if clouds then snapshot(clouds, keysOf(Mood.Clouds)) else nil,
 		grade = if grade then snapshot(grade, keysOf(Mood.Grade)) else nil,
 		effects = {} :: { [string]: { [string]: any } },
+		water = nil :: { [string]: any }?,
 	}
 
 	local info = TweenInfo.new(Mood.Fade, Enum.EasingStyle.Sine)
@@ -193,6 +194,22 @@ function PortMood.start()
 		if grade then
 			TweenService:Create(grade, info, if port then Mood.Grade else night.grade :: any):Play()
 		end
+		-- Ville engloutie : décor de l'expédition, masquée au port (île tropicale, palace seul au large)
+		local city = workspace:FindFirstChild("SunkenCity")
+		if city then
+			local hide = if port and Mood.HideCity then 1 else 0
+			for _, d in city:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.LocalTransparencyModifier = hide
+				end
+			end
+		end
+		-- Mer : turquoise au port, eau sombre de l'hôtel en expédition
+		local water = workspace:FindFirstChild("FloodWater")
+		if water and water:IsA("BasePart") and Mood.Water then
+			night.water = night.water or snapshot(water, keysOf(Mood.Water))
+			TweenService:Create(water, info, if port then Mood.Water else night.water :: any):Play()
+		end
 		for name, goal in Mood.Effects do
 			local e = Lighting:FindFirstChild(name)
 			if e then
@@ -217,6 +234,22 @@ function PortMood.start()
 	end
 	player:GetAttributeChangedSignal("Status"):Connect(apply)
 	apply()
+	-- La mer peut arriver après le premier passage : on réapplique dès qu'elle est là
+	task.spawn(function()
+		local city = workspace:WaitForChild("SunkenCity", 10)
+		if city then
+			-- Pièces arrivées plus tard (streaming) : même visibilité que le reste
+			city.DescendantAdded:Connect(function(d)
+				if d:IsA("BasePart") then
+					d.LocalTransparencyModifier = if PortMood.atPort() and Mood.HideCity then 1 else 0
+				end
+			end)
+		end
+		if workspace:WaitForChild("FloodWater", 30) then
+			current = nil
+			apply()
+		end
+	end)
 
 	-- Sons du port : en boucle, mixés selon qu'on y est ou non
 	local loops = {}

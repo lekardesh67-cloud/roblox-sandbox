@@ -9,6 +9,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -35,6 +36,7 @@ type Boat = {
 	sign: TextLabel,
 	prompt: ProximityPrompt?,
 	quay: Vector3, -- point de retour sur le quai
+	quayLook: Vector3, -- regard du joueur reposé sur le quai (dos au bateau)
 	riders: { Player },
 	departAt: number?,
 	leaving: boolean,
@@ -130,7 +132,7 @@ end
 local function toQuay(boat: Boat, player: Player)
 	local char = player.Character
 	if char then
-		char:PivotTo(CFrame.lookAt(boat.quay + Vector3.new(0, 3, 0), boat.quay + Vector3.new(0, 3, 10)))
+		char:PivotTo(CFrame.lookAt(boat.quay + Vector3.new(0, 3, 0), boat.quay + Vector3.new(0, 3, 0) + boat.quayLook))
 	end
 end
 
@@ -291,18 +293,43 @@ function Shuttles.init(port: Model, h: Hooks)
 	hooks = h
 	local _, _, _, z1, top = Port.bounds()
 	local waterY = B.Origin.Y + Tuning.Water.StartOffset
-	local colors = { Color3.fromRGB(40, 120, 170), Color3.fromRGB(200, 70, 50), Color3.fromRGB(60, 140, 90) }
+	-- Navettes orange bouée (direction artistique du village), reconnaissables de loin
+	local colors = { Color3.fromRGB(255, 133, 61) }
 	local folder = Instance.new("Folder")
 	folder.Name = "Shuttles"
 	folder.Parent = port
-	for i, bx in Port.berths() do
-		-- Proue vers l'hôtel (Nord), poupe contre le quai, 6 studs d'eau entre les deux
-		local cf = CFrame.new(bx, waterY, z1 + 6 + 9) * CFrame.Angles(0, math.pi, 0)
+	-- Postes d'amarrage : repères ShuttleBerth du modèle (village v6 : autour du ponton), sinon
+	-- l'ancien alignement le long du bord Nord du quai
+	type Berth = { cf: CFrame, dock: Vector3 }
+	local berths: { Berth } = {}
+	local markers = {}
+	for _, m in CollectionService:GetTagged("ShuttleBerth") do
+		if m:IsA("BasePart") and m:IsDescendantOf(port) then
+			table.insert(markers, m)
+		end
+	end
+	table.sort(markers, function(a, b)
+		return ((a:GetAttribute("Index") :: number?) or 0) < ((b:GetAttribute("Index") :: number?) or 0)
+	end)
+	for _, m in markers do
+		local p = m.Position
+		local cf = CFrame.new(p.X, waterY, p.Z) * m.CFrame.Rotation
+		table.insert(berths, { cf = cf, dock = (m:GetAttribute("Dock") :: Vector3?) or cf:PointToWorldSpace(Vector3.new(0, top - waterY, 11.5)) })
+	end
+	if #berths == 0 then
+		for _, bx in Port.berths() do
+			-- Proue vers l'hôtel (Nord), poupe contre le quai, 6 studs d'eau entre les deux
+			table.insert(berths, { cf = CFrame.new(bx, waterY, z1 + 6 + 9) * CFrame.Angles(0, math.pi, 0), dock = Vector3.new(bx, top, z1 - 0.5) })
+		end
+	end
+	for i, berth in berths do
+		local cf = berth.cf
 		local model = Boats.build(folder, `Shuttle{i}`, cf, { hull = colors[(i - 1) % #colors + 1], label = "NAVETTE", number = i, sign = true })
-		-- Passerelle du quai au pont arrière
+		-- Passerelle du quai (ou du ponton) au pont arrière
 		local deckTop = waterY + 1.4
-		local a = Vector3.new(bx, top - 0.1, z1 - 0.5)
-		local b = Vector3.new(bx, deckTop - 0.1, z1 + 6.6)
+		local a = Vector3.new(berth.dock.X, top - 0.1, berth.dock.Z)
+		local b = cf:PointToWorldSpace(Vector3.new(0, deckTop - 0.1 - waterY, 8.4))
+		local inward = Vector3.new(a.X - b.X, 0, a.Z - b.Z).Unit -- du bateau vers le quai
 		local ramp = Geo.part(folder, "Gangway", Vector3.new(3.4, 0.3, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b), { Color = Color3.fromRGB(90, 95, 100), Material = Enum.Material.DiamondPlate })
 		for _, s in { -1, 1 } do
 			Geo.part(folder, "GangwayRail", Vector3.new(0.15, 1.1, (b - a).Magnitude), ramp.CFrame * CFrame.new(s * 1.65, 0.7, 0), { Color = Color3.fromRGB(230, 230, 225), Material = Enum.Material.Metal })
@@ -313,12 +340,16 @@ function Shuttles.init(port: Model, h: Hooks)
 			model = model,
 			board = model:FindFirstChild("Board") :: BasePart,
 			sign = sign:FindFirstChildOfClass("TextLabel") :: TextLabel,
-			quay = Vector3.new(bx, top, z1 - 5),
+			quay = a + inward * 4.5 + Vector3.new(0, 0.1, 0),
+			quayLook = inward,
 			riders = {},
 			departAt = nil,
 			leaving = false,
 		}
-		local post = Geo.part(folder, "BoardPost", Vector3.new(0.6, 3.6, 0.6), CFrame.new(bx + 5, top + 1.8, z1 - 2.2), { Color = Color3.fromRGB(150, 255, 190), Material = Enum.Material.Neon, CastShadow = false })
+		-- Borne « Embarquer » à côté de la passerelle, sur le quai
+		local side = Vector3.new(-inward.Z, 0, inward.X)
+		local postAt = a + inward * 2.2 + side * 3 + Vector3.new(0, 1.9, 0)
+		local post = Geo.part(folder, "BoardPost", Vector3.new(0.6, 3.6, 0.6), CFrame.new(postAt), { Color = Color3.fromRGB(150, 255, 190), Material = Enum.Material.Neon, CastShadow = false })
 		boardPrompt(boat, post)
 		updateSign(boat)
 		table.insert(boats, boat)

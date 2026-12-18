@@ -39,7 +39,9 @@ if role == "dev" then
 		launch = Expedition.launch,
 		busy = Expedition.isBusy,
 	})
-	Expedition.setReturnHandler(Lobby.welcomeBack)
+	Expedition.setReturnHandler(function(player)
+		Lobby.welcomeBack(player, "return") -- au pied du bac de nettoyage
+	end)
 end
 Expedition.init()
 

@@ -1,14 +1,15 @@
 --!strict
--- Le port de Récup & Fils (lieu lobby) : le refuge, en face de l'hôtel, de l'autre côté de l'eau.
--- Le décor est construit dans Studio et exporté dans assets/server/Port.rbxm (ServerStorage.
--- StudioAssets.Port) ; ce module le pose dans le monde et donne ses repères aux autres modules.
---   Nord  : quai, navettes à l'ouest (Shuttles), ponton d'arrivée au centre (bateau de retour),
---           plongeoir, cloche et point photo à l'est
---   Centre: place dégagée entourée des 20 stands (tag Stand, attribut Index : 1 = le plus en vue
---           depuis l'arrivée), bac de nettoyage au pied du ponton (tag CleaningStation)
---   Sud   : Comptoir de Récup avec son phare (tag ShopCounter), tableau des contrats du jour
---           (tag ContractsBoard) et classement du port (tag Leaderboard)
--- Le modèle s'appelle « Lobby » dans le monde et porte LobbySpawn : le menu et l'ambiance s'y repèrent.
+-- Le port de Récup & Fils (lieu lobby) : le village tropical, refuge face au palace englouti.
+-- Le décor est construit dans Studio (outils tools/hub) et exporté dans assets/server/Port.rbxm
+-- (ServerStorage.StudioAssets.Port) ; ce module le pose dans le monde et donne ses repères.
+--   Nord   : ponton central et ses 3 navettes (repères ShuttleBerth, attributs Index et Dock),
+--            arche RÉCUP & FILS, bac de nettoyage (tag CleaningStation) à l'Ouest de l'arche,
+--            Comptoir de Récup (tag ShopCounter) à l'Est, phare au bout du quai
+--   Centre : place à la rose des vents, tableau des contrats (ContractsBoard) et classement
+--            (Leaderboard) ; rues des Coquillages (Ouest) et des Perles (Est) bordées des 20
+--            propriétés (tag Stand, attribut Index : 1 = le plus près de la place)
+--   Sud    : terrasse d'arrivée (LobbySpawn) ; retour d'expédition au pied du nettoyage (ReturnSpawn)
+-- Le modèle s'appelle « Lobby » dans le monde : le menu et l'ambiance s'y repèrent.
 
 local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,8 +21,8 @@ local Tuning = require(Config:WaitForChild("Tuning"))
 local Port = {}
 
 -- Doit valoir l'attribut Version du modèle Studio : un ancien port sauvegardé dans la place est refait.
-local PORT_VERSION = 5
-local FALLBACK_SPAWN = Vector3.new(64, 6.5, -106)
+local PORT_VERSION = 6
+local FALLBACK_SPAWN = Vector3.new(64, 9, -247)
 
 local built: Model? = nil
 
@@ -30,28 +31,40 @@ function Port.bounds(): (number, number, number, number, number)
 	return r[1], r[2], r[3], r[4], B.Port.deckY
 end
 
--- Point d'arrivée : sur le ponton, là où accoste le bateau de retour
-function Port.spawnPosition(): Vector3
+local function marker(name: string): BasePart?
 	local port = built or workspace:FindFirstChild("Lobby")
-	local marker = port and port:FindFirstChild("LobbySpawn", true)
-	if marker and marker:IsA("BasePart") then
-		return marker.Position - Vector3.new(0, 3, 0)
-	end
-	return FALLBACK_SPAWN
+	local m = port and port:FindFirstChild(name, true)
+	return if m and m:IsA("BasePart") then m else nil
 end
 
--- À l'arrivée, on regarde la place (vers le Sud), pas l'hôtel
+-- Point d'arrivée : la terrasse au Sud, face au village, aux navettes et au palace
+function Port.spawnPosition(): Vector3
+	local m = marker("LobbySpawn")
+	return if m then m.Position - Vector3.new(0, 3, 0) else FALLBACK_SPAWN
+end
+
 function Port.spawnFacing(): Vector3
-	return Vector3.new(0, 0, -1)
+	local m = marker("LobbySpawn")
+	return if m then m.CFrame.LookVector else Vector3.new(0, 0, 1)
 end
 
--- Vrai si la position est sur le port (quai, place ou pontons)
+-- Retour d'expédition : au pied du bac de nettoyage (à défaut, la terrasse d'arrivée)
+function Port.returnCFrame(): CFrame
+	local m = marker("ReturnSpawn")
+	if m then
+		return m.CFrame
+	end
+	local p = Port.spawnPosition() + Vector3.new(0, 3, 0)
+	return CFrame.lookAt(p, p + Port.spawnFacing())
+end
+
+-- Vrai si la position est sur le port (village, plages, ponton et navettes)
 function Port.contains(p: Vector3): boolean
 	local x0, z0, x1, z1, top = Port.bounds()
-	return p.X > x0 - 2 and p.X < x1 + 2 and p.Z > z0 - 2 and p.Z < z1 + 26 and p.Y > top - 6
+	return p.X > x0 - 40 and p.X < x1 + 40 and p.Z > z0 - 40 and p.Z < z1 + 50 and p.Y > top - 8
 end
 
--- Abscisses des navettes le long du bord Nord
+-- Abscisses des navettes (ancien port, sans repères ShuttleBerth)
 function Port.berths(): { number }
 	local list = Tuning.Port.Berths
 	if list then
@@ -69,6 +82,7 @@ end
 function Port.build(): Model
 	local existing = workspace:FindFirstChild("Lobby")
 	if existing and existing:GetAttribute("Kind") == "Port" and existing:GetAttribute("Version") == PORT_VERSION then
+		(existing :: Model).ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 		built = existing :: Model
 		return existing :: Model
 	end
@@ -79,8 +93,8 @@ function Port.build(): Model
 	local source = assets:WaitForChild("Port") :: Model
 	local port = source:Clone()
 	port.Name = "Lobby"
-	-- Tout le port reste chargé chez chaque joueur : les stands, le phare et la boutique se
-	-- voient d'un bout à l'autre de la place (sinon le streaming les ferait apparaître en retard)
+	-- Tout le port reste chargé chez chaque joueur : les propriétés, le phare et la boutique se
+	-- voient d'un bout à l'autre du village (sinon le streaming les ferait apparaître en retard)
 	port.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	port:SetAttribute("Kind", "Port")
 	port:SetAttribute("Version", PORT_VERSION)

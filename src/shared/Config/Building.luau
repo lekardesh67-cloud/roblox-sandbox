@@ -130,7 +130,8 @@ local Building = {
 	-- Port Récup & Fils (lieu lobby), face à l'entrée Sud de l'hôtel, de l'autre côté de l'eau.
 	-- Rectangle absolu { x0, z0, x1, z1 } et hauteur du quai. Le décor lui-même est construit
 	-- dans Studio (assets/server/Port.rbxm) : ces valeurs doivent rester d'accord avec lui.
-	Port = { rect = { 0, -230, 128, -116 }, deckY = 6.5 },
+	-- Sprint 03A : village tropical de 224 × 130 studs (plages en plus), voir tools/hub/Layout.luau.
+	Port = { rect = { -48, -256, 176, -126 }, deckY = 6.5 },
 	-- Bateau de Récup (lieu partie) : attend les joueurs devant l'hôtel et suit le niveau de l'eau.
 	RescueBoat = Vector3.new(30, 0, -24),
 
