@@ -299,8 +299,8 @@ local function paint(root: Instance, accent: Color3)
 			elseif d:HasTag("AccentSoft") then
 				d.Color = accent:Lerp(CREAM, 0.6)
 			end
-			-- Petits ornements sans ombre portée (coût de rendu, mobile)
-			if d.Size.X * d.Size.Y * d.Size.Z < 6 then
+			-- Ornements sans ombre portée (coût de rendu) : même seuil que le village (40 studs³)
+			if d.Size.X * d.Size.Y * d.Size.Z < 40 then
 				d.CastShadow = false
 			end
 		end

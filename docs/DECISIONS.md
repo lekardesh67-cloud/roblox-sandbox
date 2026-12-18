@@ -50,3 +50,20 @@ Appliqué, conforme au barème validé ou réversible :
 En attente d'arbitrage de Cyrille (proposition, non appliquée) :
 - Le barème de revenu validé (0,5 à 75 cr/min, soit `IncomeScale` = 1) rembourse un objet exposé en 40 minutes avec les prix actuels ; le stand dépasse alors le jeu actif vers la 15e partie, contre la règle « jouer rapporte bien plus qu'attendre ». Le coefficient 0,3 est donc gardé pour l'instant.
 - Option simulée : appliquer le barème validé avec des prix de vente ×3, des coûts d'amélioration ×4 et 450 cr de butin garanti. Détail et chiffres dans `docs/ECONOMIE-SPRINT02.md` ; outil `tools/economy-sim/sim.ps1`.
+
+## 18 décembre — sprint 03A, refonte du hub
+
+Validé par Cyrille (brief du sprint 03A) :
+- Le port devient le « Village tropical de Récup & Fils » : low poly premium, Caraïbes avec touches Art déco années 1920. Palette #32C9C4, #1689B8, #F5DEB3, #FFF4DC, #FF853D, #F47768, #49A66B, #A96C42, #D9AA52.
+- Le palace Art déco inquiétant, dans une brume violette, reste visible au large. L'éclairage du port reste séparé de celui de l'expédition.
+- Environ 20 joueurs et 20 propriétés en 4 quartiers. Mer, palace et navettes au Nord, place à rose des vents au centre, apparition au Sud. Ligne de vue apparition → navettes → palace, moins de 10 s de marche jusqu'aux navettes. Retour d'expédition près du nettoyage.
+- Propriétés : 5 paliers de prestige gardés, jusqu'à 20 objets exposés par propriété.
+- Hors périmètre : coffres à minuterie, nouvelle économie, intérieur de l'hôtel, comportement du Groom, refonte complète de l'interface, monétisation.
+
+Proposé par Claude, appliqué mais **à valider** (cotes dans `tools/hub/Layout.luau`) :
+- Terre ferme de 224 × 130 studs, plages comprises 296 × 166 ; promenade de 24 studs, rues de 12, place de 40 × 40, propriétés de 16 × 24 sur deux rangées par quartier.
+- Ordre d'attribution des propriétés : la plus en vue depuis la place d'abord, puis en s'éloignant en alternant Ouest / Est.
+- Paliers en calques cumulatifs : 2 auvent rayé et guirlande, 3 boutique en bois à volets, 4 façade Art déco et projecteurs, 5 soleil doré, étoile et tapis rouge. Les meubles d'exposition n'apparaissent qu'une fois débloqués.
+- Décor réservé au port (couronne du palace, brume, fond marin Nord) masqué côté client en expédition. Bouées et palmiers animés côté client.
+- Budget d'ombres : pas d'ombre pour les pièces de moins de 40 studs³ ni pour la végétation des plages. Les objets exposés et les petits ornements des paliers sont aussi sans ombre.
+- Atelier de chaque propriété présent mais fermé (« ATELIER · BIENTÔT »), réservé pour plus tard.

@@ -140,3 +140,22 @@ Aucune erreur nouvelle. Port : 26 lumières, 10 émetteurs de particules (hors o
 Non fait : simulation mobile dans l'émulateur d'appareils de Studio (non pilotable depuis les
 outils) ; les budgets ci-dessus sont la mesure de substitution. À faire par Cyrille ou Codex :
 un essai sur téléphone réel après publication privée.
+
+### Cas maximal dans le village final (380 objets au palier 5)
+
+Commande `showcase` (19 propriétés libres au palier 5 avec 20 objets, plus celle du joueur) :
+0,14 s côté serveur ; port à 8 916 pièces, 159 lumières, 156 émetteurs. Les ornements des
+paliers passent au même seuil d'ombre que le village (40 studs³ au lieu de 6, `Displays.luau`).
+
+| Vue | Seuil 6 studs³ | Seuil 40 studs³ (dont passe opaque) |
+|---|---|---|
+| Apparition | 598 987 triangles, 896 appels | 236 779 triangles, 515 appels (opaque 162 029 / 255) |
+| Place centrale | 713 664 triangles, 958 appels | 364 797 triangles, 645 appels (opaque 286 282 / 295) |
+| Rue des Perles | 914 516 triangles, 833 appels | 640 305 triangles, 532 appels (opaque 570 298 / 231) |
+| Aérienne | 796 274 triangles, 696 appels | 672 894 triangles, 560 appels (opaque 662 165 / 258) |
+| Images par seconde (PC) | 60, pire image 19 ms | 60, pire image 27 ms |
+
+Le reste du coût vient des modèles d'objets exposés (LOD automatique). Sur téléphone, Roblox
+baisse la qualité graphique et coupe les ombres en premier : la passe opaque est le chiffre à
+surveiller. Les 159 lumières (projecteurs et ampoules des paliers 4 et 5, objets dorés) restent
+le principal risque mobile : à mesurer sur un vrai téléphone.
