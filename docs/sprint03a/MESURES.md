@@ -137,9 +137,15 @@ test d'embarquement du lot 4 ne l'avait pas vu (personnage placé directement su
 
 Aucune erreur nouvelle. Port : 26 lumières, 10 émetteurs de particules (hors objets exposés).
 
-Non fait : simulation mobile dans l'émulateur d'appareils de Studio (non pilotable depuis les
-outils) ; les budgets ci-dessus sont la mesure de substitution. À faire par Cyrille ou Codex :
-un essai sur téléphone réel après publication privée.
+### Simulation mobile (émulateur d'appareils de Studio, iPhone XR en paysage, 896 × 414)
+
+Menu, apparition et quai lisibles, commandes tactiles en place, axe apparition → arche → palace
+dégagé (captures `lot5-mobile-*`). Rendu au niveau de qualité 5 (ce que Roblox choisit
+souvent sur un téléphone moyen) : apparition 90 743 triangles / 311 appels, place 77 662 / 302,
+vue aérienne 174 035 / 333, sans passe d'ombres ; la brume violette du palace reste visible.
+Réglages du simulateur remis comme au départ (aucun appareil, qualités automatiques).
+Reste à faire : un essai sur un vrai téléphone (images par seconde, chaleur, mémoire), après une
+publication privée soumise à l'accord de Cyrille.
 
 ### Cas maximal dans le village final (380 objets au palier 5)
 

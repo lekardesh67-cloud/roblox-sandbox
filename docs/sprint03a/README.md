@@ -13,7 +13,7 @@ aucune dépense). Point de restauration : tag `sprint03a-avant` (commit 51467f3)
 | 5 | 678b3c2, 43a736b | Budget d'ombres, ponton rétabli, ombres des paliers, documentation |
 
 Toutes les mesures sont dans [MESURES.md](MESURES.md). **Elles sont toutes simulées dans Studio**
-(un joueur de test, PC). Aucun test avec de vrais joueurs ni sur un vrai téléphone.
+(un joueur de test, PC, plus l'émulateur iPhone XR de Studio). Aucun test avec de vrais joueurs ni sur un vrai téléphone.
 
 ## Avant / après
 
@@ -64,12 +64,13 @@ niveau 5 ([20 objets](captures/lot2-niveau5-20objets.jpg)), 400 objets
 | 20 objets sur une propriété | oui, palier 5 |
 | Évaluation à 400 objets | 380 objets + 1 propriété joueur : 60 images/s sur PC, 237 000 triangles à l'apparition |
 | Port vide, apparition | 126 000 triangles, 372 appels de dessin (553 000 et 952 avant le lot 5) |
+| Téléphone (émulateur iPhone XR, qualité 5) | apparition 91 000 triangles, 311 appels ; interface et axe de vue lisibles |
 
 ## Problèmes connus et points ouverts
 
 1. **Navette 2 à 10,2 s** de l'apparition (objectif < 10 s). Pour gagner 0,5 s : rapprocher la terrasse d'arrivée de la place, ou raccourcir le ponton. Non fait, à arbitrer avec les cotes.
 2. **Emprise plus grande que le brief** : terre ferme de 224 × 130 studs, plages comprises 296 × 166, pour environ 200 × 160 demandés. Ces cotes sont **proposées**, pas validées (voir `docs/DECISIONS.md`).
-3. **Mobile non testé** sur un vrai appareil. L'émulateur d'appareils de Studio ne se pilote pas depuis nos outils. Les budgets de rendu servent de substitut. Risque principal : les 159 lumières du cas maximal.
+3. **Mobile testé seulement dans l'émulateur** de Studio (iPhone XR, voir MESURES.md). Images par seconde, chaleur et mémoire restent à mesurer sur un vrai téléphone. Risque principal : les 159 lumières du cas maximal.
 4. **Voyage entre les deux places non testé** : les IDs de places valent 0 et il n'y a pas de publication. Les deux projets se construisent avec Rojo et le port y est inclus.
 5. **Bout du plongeoir** : en sautant exactement à son extrémité, le personnage peut s'y accrocher (état « grimper »). C'était déjà le cas de l'ancien plongeoir, repris tel quel.
 6. **Pathfinding** : le fond marin est praticable pour le pathfinding de Roblox, donc un chemin calculé peut passer par l'eau. Sans effet pour les joueurs (le filet de sécurité les repêche). À traiter avec un `PathfindingModifier` si des PNJ viennent un jour au port.
