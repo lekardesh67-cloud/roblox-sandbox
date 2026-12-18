@@ -72,6 +72,8 @@ if RunService:IsStudio() then
 			Expedition.debugMonsterTo(args[2])
 		elseif command == "coll" then
 			require(script:WaitForChild("Collection")).debugAdd(player, args[2] or {}, args[3], args[4], args[5])
+		elseif command == "living" then
+			require(script:WaitForChild("LivingLoot")).debugSpawn(player, args[2] or "fish")
 		elseif command == "noise" then
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root then

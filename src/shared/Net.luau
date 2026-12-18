@@ -26,6 +26,7 @@ Net.Names = {
 	CollEvent = "CollEvent", -- serveur -> client : résultat d'un nettoyage, ouverture d'un écran { type, ... }
 	UseTool = "UseTool", -- client -> serveur : outil d'expédition utilisé (id, direction du regard)
 	PortEvent = "PortEvent", -- serveur -> client : petits moments du port (photo, plongeon)
+	LivingAct = "LivingAct", -- client -> serveur : butin vivant { op = "shush" | "drop", id }
 }
 
 function Net.get(name: string): RemoteEvent

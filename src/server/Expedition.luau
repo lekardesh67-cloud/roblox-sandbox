@@ -30,6 +30,7 @@ local Doors = require(script.Parent:WaitForChild("Doors"))
 local Shortcuts = require(script.Parent:WaitForChild("Shortcuts"))
 local HotelBuilder = require(script.Parent:WaitForChild("HotelBuilder"))
 local Loot = require(script.Parent:WaitForChild("Loot"))
+local LivingLoot = require(script.Parent:WaitForChild("LivingLoot"))
 local Monster = require(script.Parent:WaitForChild("Monster"))
 local Pings = require(script.Parent:WaitForChild("Pings"))
 local Noise = require(script.Parent:WaitForChild("Noise"))
@@ -260,6 +261,7 @@ function Expedition.extract(player: Player, where: string)
 	Survival.finish(player)
 	-- Le sac part au port, couvert de vase : nettoyage, puis vendre ou garder (Collection).
 	-- Variantes tirées et profil sauvegardé tout de suite.
+	LivingLoot.onExtract(player, haul) -- part des aidants de la cuvette en or
 	Collection.addMuddy(player, haul)
 	if #haul > 0 then
 		Telemetry.milestone(player, "extract")
@@ -406,6 +408,7 @@ end
 
 local function resetWorld()
 	Loot.clear()
+	LivingLoot.clear()
 	Survival.clear()
 	Monster.reset()
 	Doors.clear()
@@ -484,6 +487,7 @@ function Expedition.start(participants: { Player }): boolean
 	-- Pièces scellées et coffres (pied-de-biche) : après les objectifs, avant le butin
 	local sealed = Vaults.setup()
 	Loot.populate(#list, sealed, ToolsConfig.Sealed.ItemsInside, ToolsConfig.Sealed.Rolls, ToolsConfig.Sealed.RankBonus, ToolsConfig.Sealed.MaxRank)
+	LivingLoot.populate() -- butin vivant : coffres engloutis, vitrines du prototype
 	Survival.populate(layout.floorCount)
 	Doors.shuffle(function(player)
 		say(nil, `{player.DisplayName} a forcé une porte condamnée`, "info")
@@ -704,7 +708,7 @@ local function step(dt: number)
 		-- Eau : ralentissement, sprint et oxygène.
 		local inWater = root.Position.Y < wy
 		local base = if inWater then s.waterSpeed else Tuning.Water.NormalWalkSpeed
-		local speed = Survival.tick(player, dt, root, hum, inWater, base)
+		local speed = Survival.tick(player, dt, root, hum, inWater, base) * LivingLoot.speedMult(player) -- objet lourd
 		setWalkSpeed(player, if os.clock() < s.heldUntil then 0 else speed) -- secoué par le Groom
 		local headUnder = head.Position.Y + head.Size.Y / 2 < wy
 		if headUnder then
@@ -976,6 +980,26 @@ function Expedition.init()
 	ReplicatedStorage:SetAttribute("FloorBaseY", layout.floorY(1))
 
 	Loot.setup(onPickup)
+	LivingLoot.init({
+		bagOf = function(p: Player)
+			local s = states[p]
+			return if s and s.status == "active" then s.bag else nil
+		end,
+		rootOf = rootOf,
+		drop = function(p: Player, index: number): boolean
+			local s = states[p]
+			local root = rootOf(p)
+			if not s or s.status ~= "active" or not root or not s.bag[index] then
+				return false
+			end
+			local item = table.remove(s.bag, index) :: Loot.LootItem
+			Loot.spawnAt(item, root.Position + root.CFrame.LookVector * 2.5 - Vector3.new(0, 2, 0))
+			syncPlayer(p)
+			say(p, `{item.name} lâché : il t'attend ici.`, "info")
+			return true
+		end,
+		say = say,
+	})
 	Survival.init()
 	Monster.init(layout :: any, onGrab)
 	Objectives.init(say)
