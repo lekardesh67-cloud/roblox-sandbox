@@ -6,7 +6,7 @@
 -- Attributs joueur publiés pour l'interface :
 --   CollJson (catalogue, réserve, stand, objets à nettoyer sans leur variante cachée),
 --   StandSlots, StandRate (cr/min), Till (caisse), SeriesDone (ids séparés par des virgules),
---   SpecialTitle, PendingCount.
+--   SpecialTitle, PendingCount, StandScore, StandTier, StandNext (prestige du stand).
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -152,6 +152,18 @@ local function publish(player: Player)
 	table.sort(done)
 	player:SetAttribute("SeriesDone", table.concat(done, ","))
 	player:SetAttribute("SpecialTitle", Coll.specialTitle(player))
+	-- Prestige et palier du stand (décor visible de tous au port)
+	local score = Collection.prestige(c.catalog, #done, c.likes or 0)
+	local tierIdx, _, nextTier = Collection.tier(score)
+	local before = player:GetAttribute("StandTier") :: number?
+	player:SetAttribute("StandScore", score)
+	player:SetAttribute("StandNext", if nextTier then nextTier.score else nil)
+	player:SetAttribute("StandTier", tierIdx)
+	if before and tierIdx > before then
+		local t = Collection.StandTiers[tierIdx]
+		Net.get(Net.Names.Notify):FireClient(player, { text = `🏪 Ton stand évolue : {t.name} ! Tout le port le voit.`, kind = "good" })
+		Telemetry.event(player, "Stand_Palier", tierIdx, t.name)
+	end
 	player:SetAttribute("LastRunXp", c.lastXp)
 	for _, cb in changedCallbacks do
 		task.spawn(cb, player)
@@ -163,6 +175,15 @@ local function changed(player: Player, saveNow: boolean?)
 	publish(player)
 	if saveNow then
 		task.spawn(Profile.save, player)
+	end
+end
+
+-- 👍 reçu par le stand d'un joueur : compte pour le prestige, gardé entre les sessions
+function Coll.addLike(owner: Player)
+	local c = Profile.coll(owner)
+	if c then
+		c.likes = (c.likes or 0) + 1
+		changed(owner, false)
 	end
 end
 

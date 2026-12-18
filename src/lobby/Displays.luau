@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = Shared:WaitForChild("Config")
 local Items = require(Config:WaitForChild("Items"))
 local Progression = require(Config:WaitForChild("Progression"))
+local CollectionCfg = require(Config:WaitForChild("Collection"))
 local ItemStyle = require(Shared:WaitForChild("ItemStyle"))
 local Net = require(Shared:WaitForChild("Net"))
 local ItemModels = require(script.Parent:WaitForChild("ItemModels"))
@@ -83,12 +84,16 @@ local function refreshSign(s: Stand)
 			title.Text = string.upper(owner.DisplayName)
 		end
 		if info then
-			info.Text = `{Progression.title(lv)} · niv. {lv}` .. (if special then `  ·  ★ {special}` else "") .. (if likes > 0 then `   👍 {likes}` else "")
+			local c = Profile.coll(owner)
+			local total = if c then c.likes or 0 else likes
+			info.Text = `{Progression.title(lv)} · niv. {lv}` .. (if special then `  ·  ★ {special}` else "") .. (if total > 0 then `   👍 {total}` else "")
 		end
 		if rate then
 			local r = (owner:GetAttribute("StandRate") :: number?) or 0
 			local shown = if r >= 10 then tostring(math.floor(r + 0.5)) else tostring(r)
-			rate.Text = if r > 0 then `+{shown} cr/min` else "Pas encore d'objet exposé"
+			local tierIdx = (owner:GetAttribute("StandTier") :: number?) or 1
+			local tierName = string.rep("★", tierIdx) .. " " .. CollectionCfg.StandTiers[tierIdx].name
+			rate.Text = (if r > 0 then `+{shown} cr/min` else "Pas encore d'objet exposé") .. `  ·  {tierName}`
 		end
 		if boardText then
 			boardText.Text = `N° {s.index} · {string.upper(owner.DisplayName)}`
@@ -251,9 +256,128 @@ local function refreshItems(s: Stand)
 	s.shown = folder
 end
 
+-- Décor du palier (cumulatif), posé relativement au comptoir : le stand peut être tourné.
+-- Repère du comptoir : x le long du stand, +z vers les visiteurs, sol à y = -1,25.
+local WOOD_DARK = Color3.fromRGB(92, 62, 38)
+local GOLD = Color3.fromRGB(232, 186, 72)
+local VELVET = Color3.fromRGB(150, 28, 40)
+
+local function deco(folder: Folder, base: CFrame, name: string, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if shape then
+		p.Shape = shape
+	end
+	p.CFrame = base * offset
+	p.Parent = folder
+	return p
+end
+
+local function refreshDecor(s: Stand)
+	local old = s.model:FindFirstChild("TierDecor")
+	local owner = s.owner
+	local tier = if owner then (owner:GetAttribute("StandTier") :: number?) or 1 else 0
+	if old and old:GetAttribute("Tier") == tier then
+		return
+	end
+	if old then
+		old:Destroy()
+	end
+	local counter = s.model:FindFirstChild("Counter") :: BasePart?
+	if tier < 2 or not counter then
+		return
+	end
+	local base = counter.CFrame * CFrame.Angles(0, math.pi, 0) -- +z local vers les visiteurs (LookVector du comptoir)
+	local folder = Instance.new("Folder")
+	folder.Name = "TierDecor"
+	folder:SetAttribute("Tier", tier)
+	local ground = -1.25
+	-- 2. Stand organisé : guirlande lumineuse sous l'auvent, deux plantes en pot
+	for i = 0, 10 do
+		local x = -4.4 + i * 0.88
+		local bulb = deco(folder, base, "Bulb", Vector3.new(0.22, 0.22, 0.22), CFrame.new(x, 4.95 - math.sin(i / 10 * math.pi) * 0.35, 1.55), Color3.fromHSV((i * 0.13) % 1, 0.45, 1), Enum.Material.Neon, Enum.PartType.Ball)
+		if i % 3 == 0 then
+			local light = Instance.new("PointLight")
+			light.Range = 6
+			light.Brightness = 0.6
+			light.Color = bulb.Color
+			light.Parent = bulb
+		end
+	end
+	for _, side in { -1, 1 } do
+		deco(folder, base, "Pot", Vector3.new(0.9, 0.8, 0.9), CFrame.new(side * 5.3, ground + 0.4, 0.9) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(196, 104, 62), Enum.Material.Slate, Enum.PartType.Cylinder)
+		deco(folder, base, "Leaves", Vector3.new(1.3, 1.3, 1.3), CFrame.new(side * 5.3, ground + 1.35, 0.9), Color3.fromRGB(70, 150, 70), Enum.Material.Grass, Enum.PartType.Ball)
+	end
+	-- 3. Boutique de collection : tapis devant le comptoir, lanternes sur les poteaux
+	if tier >= 3 then
+		deco(folder, base, "Carpet", Vector3.new(8.6, 0.04, 3), CFrame.new(0, ground + 0.02, 2.4), VELVET, Enum.Material.Fabric)
+		deco(folder, base, "CarpetEdge", Vector3.new(8.9, 0.03, 3.3), CFrame.new(0, ground + 0.01, 2.4), GOLD, Enum.Material.Fabric)
+		for _, side in { -1, 1 } do
+			local lantern = deco(folder, base, "Lantern", Vector3.new(0.45, 0.6, 0.45), CFrame.new(side * 4.4, 3.6, 1.15), Color3.fromRGB(255, 214, 120), Enum.Material.Neon)
+			deco(folder, base, "LanternCap", Vector3.new(0.6, 0.12, 0.6), CFrame.new(side * 4.4, 3.96, 1.15), WOOD_DARK, Enum.Material.Metal)
+			local light = Instance.new("PointLight")
+			light.Range = 10
+			light.Brightness = 1.2
+			light.Color = lantern.Color
+			light.Parent = lantern
+		end
+	end
+	-- 4. Galerie : cordons de velours, cadre doré du fond, projecteurs sur l'étalage
+	if tier >= 4 then
+		for _, side in { -1, 1 } do
+			deco(folder, base, "Bollard", Vector3.new(0.25, 2.1, 0.25), CFrame.new(side * 4.6, ground + 1.05, 3.9), GOLD, Enum.Material.Foil)
+			deco(folder, base, "BollardTop", Vector3.new(0.4, 0.4, 0.4), CFrame.new(side * 4.6, ground + 2.15, 3.9), GOLD, Enum.Material.Foil, Enum.PartType.Ball)
+			deco(folder, base, "Rope", Vector3.new(0.12, 0.12, 2.3), CFrame.new(side * 4.6, ground + 1.75, 2.8), VELVET, Enum.Material.Fabric)
+		end
+		deco(folder, base, "FrameTop", Vector3.new(9.2, 0.25, 0.15), CFrame.new(0, 5.35, -2.45), GOLD, Enum.Material.Foil)
+		deco(folder, base, "FrameLeft", Vector3.new(0.25, 6.4, 0.15), CFrame.new(-4.5, 2.2, -2.45), GOLD, Enum.Material.Foil)
+		deco(folder, base, "FrameRight", Vector3.new(0.25, 6.4, 0.15), CFrame.new(4.5, 2.2, -2.45), GOLD, Enum.Material.Foil)
+		for _, x in { -2.6, 2.6 } do
+			local spot = deco(folder, base, "Spot", Vector3.new(0.35, 0.35, 0.5), CFrame.new(x, 5.4, 0.9) * CFrame.Angles(math.rad(-60), 0, 0), Color3.fromRGB(40, 40, 46), Enum.Material.Metal, Enum.PartType.Cylinder)
+			local light = Instance.new("SpotLight")
+			light.Face = Enum.NormalId.Front
+			light.Range = 12
+			light.Angle = 70
+			light.Brightness = 3
+			light.Color = Color3.fromRGB(255, 240, 210)
+			light.Parent = spot
+			spot.CFrame = CFrame.lookAt(spot.Position, (base * CFrame.new(x * 0.6, 1.5, -1.5)).Position)
+		end
+	end
+	-- 5. Exposition : oriflammes, étoile au sommet, paillettes
+	if tier >= 5 then
+		for _, side in { -1, 1 } do
+			deco(folder, base, "FlagPole", Vector3.new(0.18, 9, 0.18), CFrame.new(side * 6.3, ground + 4.5, 1.6), GOLD, Enum.Material.Foil)
+			local flag = deco(folder, base, "Flag", Vector3.new(0.06, 2.4, 1.3), CFrame.new(side * 6.3, ground + 7.6, 0.9), if side < 0 then VELVET else Color3.fromRGB(40, 120, 200), Enum.Material.Fabric)
+			flag.CFrame = flag.CFrame * CFrame.Angles(0, math.rad(90), 0)
+		end
+		local star = deco(folder, base, "Star", Vector3.new(0.9, 0.9, 0.2), CFrame.new(0, 6.6, -0.6) * CFrame.Angles(0, 0, math.rad(45)), GOLD, Enum.Material.Neon)
+		deco(folder, base, "Star2", Vector3.new(0.9, 0.9, 0.2), CFrame.new(0, 6.6, -0.6), GOLD, Enum.Material.Neon)
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Rate = 6
+		sparkle.Lifetime = NumberRange.new(1, 2)
+		sparkle.Speed = NumberRange.new(0.5, 1.5)
+		sparkle.SpreadAngle = Vector2.new(180, 180)
+		sparkle.Size = NumberSequence.new(0.25, 0)
+		sparkle.LightEmission = 1
+		sparkle.Color = ColorSequence.new(GOLD)
+		sparkle.Parent = star
+	end
+	folder.Parent = s.model
+end
+
 local function refresh(s: Stand)
 	refreshSign(s)
 	refreshItems(s)
+	refreshDecor(s)
 end
 
 local function assign(player: Player)
@@ -352,6 +476,7 @@ function Displays.init(port: Model)
 					return
 				end
 				s.likes[player.UserId] = true
+				Collection.addLike(owner)
 				say(player, `👍 envoyé à {owner.DisplayName} !`, "good")
 				say(owner, `👍 {player.DisplayName} aime ton stand !`, "good")
 				refreshSign(s)
@@ -368,7 +493,7 @@ function Displays.init(port: Model)
 		end
 	end)
 	local function watch(player: Player)
-		for _, attr in { "AccountLevel", "Till", "StandRate", "SpecialTitle" } do
+		for _, attr in { "AccountLevel", "Till", "StandRate", "SpecialTitle", "StandTier" } do
 			player:GetAttributeChangedSignal(attr):Connect(function()
 				local s = standOf(player)
 				if s then

@@ -60,4 +60,50 @@ Collection.SeriesBonus = {
 	treasures = { text = "Titre « Gardien du Trésor » et enseigne dorée", title = "Gardien du Trésor", goldenSign = true },
 }
 
+
+-- Stand évolutif (sprint 02) : le décor du stand monte de palier avec le prestige du
+-- collectionneur, visible de tous au port. Prestige = découvertes + variantes dorées et
+-- arc-en-ciel + séries complètes + 👍 reçus (toutes sessions). Décors cumulatifs.
+Collection.Prestige = {
+	Discovery = 1, -- par objet découvert au catalogue
+	Variant = 2, -- par variante dorée ou arc-en-ciel découverte
+	Series = 5, -- par série complète
+	LikesPer = 3, -- 1 point tous les 3 👍 reçus...
+	LikesMax = 10, -- ...plafonné : la popularité aide, la collection décide
+}
+Collection.StandTiers = {
+	{ name = "Petite table", score = 0 },
+	{ name = "Stand organisé", score = 5 },
+	{ name = "Boutique de collection", score = 12 },
+	{ name = "Galerie", score = 22 },
+	{ name = "Exposition", score = 35 },
+}
+
+-- Palier et score de prestige d'une collection (catalogue, séries complètes, 👍 reçus)
+function Collection.prestige(catalog: { [string]: string }, seriesDone: number, likes: number): number
+	local p = Collection.Prestige
+	local score = 0
+	for _, found in catalog do
+		if found ~= "" then
+			score += p.Discovery
+			if string.find(found, "g", 1, true) then
+				score += p.Variant
+			end
+			if string.find(found, "r", 1, true) then
+				score += p.Variant
+			end
+		end
+	end
+	return score + seriesDone * p.Series + math.min(math.floor(likes / p.LikesPer), p.LikesMax)
+end
+
+function Collection.tier(score: number): (number, { name: string, score: number }, { name: string, score: number }?)
+	local idx = 1
+	for i, t in Collection.StandTiers do
+		if score >= t.score then
+			idx = i
+		end
+	end
+	return idx, Collection.StandTiers[idx], Collection.StandTiers[idx + 1]
+end
 return Collection

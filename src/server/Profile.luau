@@ -46,6 +46,7 @@ export type Coll = {
 	till: number, -- crédits accumulés dans la caisse du stand
 	lastSeen: number, -- os.time() de la dernière sauvegarde (revenu hors connexion)
 	lastXp: number, -- XP de la dernière partie, rappelée à la fin du nettoyage
+	likes: number, -- 👍 reçus par le stand, toutes sessions confondues (prestige du stand)
 }
 
 local STORE_NAME = "EWTL_Profiles_v1"
@@ -91,7 +92,7 @@ local function jobId(): string
 end
 
 local function emptyColl(): Coll
-	return { catalog = {}, reserve = {}, stand = {}, pending = {}, till = 0, lastSeen = os.time(), lastXp = 0 }
+	return { catalog = {}, reserve = {}, stand = {}, pending = {}, till = 0, lastSeen = os.time(), lastXp = 0, likes = 0 }
 end
 
 -- Relecture prudente d'un objet sauvegardé : tout champ douteux est corrigé ou rejeté.
@@ -147,6 +148,7 @@ local function readColl(raw: any): Coll
 	c.till = math.max(0, tonumber(raw.till) or 0)
 	c.lastSeen = tonumber(raw.lastSeen) or os.time()
 	c.lastXp = math.max(0, math.floor(tonumber(raw.lastXp) or 0))
+	c.likes = math.max(0, math.floor(tonumber(raw.likes) or 0))
 	return c
 end
 
@@ -186,6 +188,7 @@ local function snapshot(player: Player): { [string]: any }
 			till = c.till,
 			lastSeen = os.time(),
 			lastXp = c.lastXp,
+			likes = c.likes,
 		},
 	}
 end
