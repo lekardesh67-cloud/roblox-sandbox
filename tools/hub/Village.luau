@@ -811,13 +811,20 @@ local function palace(port: Model)
 			local x = x0 + k * step
 			box("Pier", Vector3.new(x - 0.9, y0, zf - 1.6), Vector3.new(x + 0.9, y1 + 1.5, zf + 0.5), ivory)
 		end
+		-- Un cordon par étage, puis une fenêtre percée par travée et par étage : on lit un hôtel
+		-- (mur clair, fenêtres sombres), pas une tour de verre
+		for y = y0 + floor, y1 - 1, floor do
+			box("FloorBand", Vector3.new(x0, y - 0.4, zf - 0.5), Vector3.new(x1, y + 0.2, zf + 0.2), shade)
+		end
 		for k = 0, n - 1 do
-			local xa, xb = x0 + k * step + 0.9, x0 + (k + 1) * step - 0.9
-			box("Bay", Vector3.new(xa, y0 + 2, zf - 0.4), Vector3.new(xb, y1 - 1, zf + 0.3), glass, Enum.Material.Glass)
-			for y = y0 + 3, y1 - floor, floor do
-				if lit:NextNumber() < 0.28 then
-					local w = box("PalaceWindow", Vector3.new(xa + 0.6, y, zf - 0.6), Vector3.new(xb - 0.6, y + floor * 0.55, zf - 0.45), C.Buoy:Lerp(Color3.fromRGB(255, 210, 140), lit:NextNumber()), Enum.Material.Neon, { "Flicker" })
+			local xa, xb = x0 + k * step + 2, x0 + (k + 1) * step - 2
+			for y = y0 + 1.6, y1 - floor * 0.7, floor do
+				local a, b = Vector3.new(xa, y, zf - 0.3), Vector3.new(xb, y + floor * 0.58, zf + 0.1)
+				if lit:NextNumber() < 0.22 then
+					local w = box("PalaceWindow", a, b, C.Buoy:Lerp(Color3.fromRGB(255, 210, 140), lit:NextNumber()), Enum.Material.Neon, { "Flicker" })
 					w:SetAttribute("FarFlicker", true)
+				else
+					box("PalaceGlass", a, b, glass, Enum.Material.Glass)
 				end
 			end
 		end
@@ -891,6 +898,7 @@ local function palace(port: Model)
 		local e = Kit.part(mist, "MistSource", Vector3.new(36, 2, 14), CFrame.new(p), { Transparency = 1, CanCollide = false, CanQuery = false, CastShadow = false, Tags = { "PortOnly" } })
 		local pe = Instance.new("ParticleEmitter")
 		pe.Name = "Mist"
+		pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
 		pe.Rate = 1.4
 		pe.Lifetime = NumberRange.new(12, 18)
 		pe.Speed = NumberRange.new(0.5, 1.4)
@@ -914,31 +922,49 @@ local function palace(port: Model)
 		end
 	end
 
-	-- Nuage d'orage localisé : masse de boules sombres (low poly) et fumée sur les bords
+	-- Nuage d'orage localisé : galette aplatie et bosselée (ellipsoïdes écrasés, le dessous plus
+	-- sombre et plat, le dessus plus clair), bords adoucis par de la fumée
 	local cloud = Kit.folder(f, "StormCloud")
 	local cy = top + 26
 	local crng = Random.new(77)
-	for k = 1, 14 do
-		local a = (k / 14) * math.pi * 2
-		local r = crng:NextNumber(10, 70)
-		local d = crng:NextNumber(36, 64)
-		local p = Vector3.new(cx + math.cos(a) * r * 1.6, cy + crng:NextNumber(-8, 10), PALACE_Z + 30 + math.sin(a) * r * 0.6)
-		Kit.ball(cloud, "CloudPuff", p, d, opts(storm:Lerp(Color3.fromRGB(70, 56, 92), crng:NextNumber()), Enum.Material.SmoothPlastic))
+	local function puff(name: string, center: Vector3, scale: Vector3, color: Color3, transparency: number)
+		local p = Kit.part(cloud, name, Vector3.new(1, 1, 1), CFrame.new(center), opts(color, Enum.Material.SmoothPlastic))
+		p.Transparency = transparency
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Scale = scale
+		mesh.Parent = p
 	end
-	Kit.ball(cloud, "CloudCore", Vector3.new(cx, cy - 6, PALACE_Z + 30), 80, opts(storm, Enum.Material.SmoothPlastic))
-	for _, dx in { -60, 0, 60 } do
-		local e = Kit.part(cloud, "CloudFringe", Vector3.new(60, 4, 40), CFrame.new(cx + dx, cy - 22, PALACE_Z + 30), { Transparency = 1, CanCollide = false, CanQuery = false, CastShadow = false, Tags = { "PortOnly" } })
+	-- Base : large et plate, presque noire
+	puff("CloudBase", Vector3.new(cx, cy - 12, PALACE_Z + 26), Vector3.new(130, 12, 76), Color3.fromRGB(30, 26, 40), 0)
+	-- Bosses : un anneau bas qui casse le contour, puis le dôme, plus clair vers le haut
+	for k = 1, 22 do
+		local a = (k / 22) * math.pi * 2 + crng:NextNumber(-0.15, 0.15)
+		local ring = k % 2 == 0
+		local r = if ring then crng:NextNumber(0.75, 1) else crng:NextNumber(0, 0.6)
+		local p = Vector3.new(cx + math.cos(a) * r * 80, cy - 12 + (if ring then crng:NextNumber(0, 6) else crng:NextNumber(6, 18)), PALACE_Z + 26 + math.sin(a) * r * 38)
+		local w = if ring then crng:NextNumber(40, 62) else crng:NextNumber(60, 92)
+		local tone = math.clamp((p.Y - (cy - 12)) / 18, 0, 1)
+		puff("CloudPuff", p, Vector3.new(w, w * crng:NextNumber(0.45, 0.62), w * crng:NextNumber(0.6, 0.85)), storm:Lerp(Color3.fromRGB(96, 86, 118), tone * 0.85 + crng:NextNumber(0, 0.15)), 0)
+	end
+	-- Fumée sur les bords et voile qui pend sous le nuage (texture de fumée, pas l'étincelle
+	-- par défaut des émetteurs)
+	for k = 0, 5 do
+		local a = k / 6 * math.pi * 2
+		local e = Kit.part(cloud, "CloudFringe", Vector3.new(40, 6, 30), CFrame.new(cx + math.cos(a) * 80, cy - 8, PALACE_Z + 26 + math.sin(a) * 40), { Transparency = 1, CanCollide = false, CanQuery = false, CastShadow = false, Tags = { "PortOnly" } })
 		local pe = Instance.new("ParticleEmitter")
 		pe.Name = "CloudFringe"
-		pe.Rate = 0.8
-		pe.Lifetime = NumberRange.new(14, 20)
-		pe.Speed = NumberRange.new(0.3, 1)
+		pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		pe.Rate = 1.2
+		pe.Lifetime = NumberRange.new(12, 18)
+		pe.Speed = NumberRange.new(0.3, 1.2)
+		pe.SpreadAngle = Vector2.new(60, 20)
 		pe.Rotation = NumberRange.new(0, 360)
 		pe.RotSpeed = NumberRange.new(-4, 4)
-		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 30), NumberSequenceKeypoint.new(1, 50) })
-		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.45), NumberSequenceKeypoint.new(1, 1) })
-		pe.Color = ColorSequence.new(Color3.fromRGB(46, 36, 62))
-		pe.LightInfluence = 0.4
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 26), NumberSequenceKeypoint.new(1, 44) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.35), NumberSequenceKeypoint.new(0.8, 0.5), NumberSequenceKeypoint.new(1, 1) })
+		pe.Color = ColorSequence.new(Color3.fromRGB(52, 44, 68))
+		pe.LightInfluence = 0.5
 		pe.Parent = e
 	end
 	-- Éclair (PortMood l'allume de temps en temps) : zigzag sous le nuage vers la flèche,
