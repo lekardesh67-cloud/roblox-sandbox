@@ -166,6 +166,20 @@ function PortMood.start()
 
 	local info = TweenInfo.new(Mood.Fade, Enum.EasingStyle.Sine)
 	local current: boolean? = nil
+	local function showPortOnly(inst: Instance, port: boolean)
+		if inst:IsA("BasePart") then
+			inst.LocalTransparencyModifier = if port then 0 else 1
+		end
+		for _, d in inst:GetDescendants() do
+			if d:IsA("ParticleEmitter") or d:IsA("Light") then
+				d.Enabled = port
+			end
+		end
+	end
+	CollectionService:GetInstanceAddedSignal("PortOnly"):Connect(function(inst)
+		showPortOnly(inst, PortMood.atPort())
+	end)
+
 	local function apply()
 		local port = PortMood.atPort()
 		if port == current then
@@ -203,6 +217,10 @@ function PortMood.start()
 					d.LocalTransparencyModifier = hide
 				end
 			end
+		end
+		-- Décor réservé au port (couronne et brume du palace, fond marin Nord) : masqué ailleurs
+		for _, inst in CollectionService:GetTagged("PortOnly") do
+			showPortOnly(inst, port)
 		end
 		-- Mer : turquoise au port, eau sombre de l'hôtel en expédition
 		local water = workspace:FindFirstChild("FloodWater")
@@ -321,6 +339,23 @@ function PortMood.start()
 	end
 	CollectionService:GetInstanceAddedSignal("Beacon"):Connect(addBeacon)
 
+	-- Bouées qui dansent et palmiers qui ondulent (village v6), côté client seulement
+	local movers: { [Model]: { base: CFrame, phase: number, kind: string } } = {}
+	local function addMover(kind: string)
+		return function(inst: Instance)
+			if inst:IsA("Model") then
+				movers[inst] = { base = inst:GetPivot(), phase = math.random() * math.pi * 2, kind = kind }
+			end
+		end
+	end
+	for _, kind in { "Bob", "Sway" } do
+		for _, m in CollectionService:GetTagged(kind) do
+			addMover(kind)(m)
+		end
+		CollectionService:GetInstanceAddedSignal(kind):Connect(addMover(kind))
+	end
+	local MOVE_RANGE = 220
+
 	local blinkAcc, phase = 0, 0
 	RunService.RenderStepped:Connect(function(dt)
 		local port = PortMood.atPort()
@@ -337,6 +372,19 @@ function PortMood.start()
 			return
 		end
 		local t = os.clock()
+		local camPos = workspace.CurrentCamera.CFrame.Position
+		for m, mv in movers do
+			if not m.Parent then
+				movers[m] = nil
+			elseif (mv.base.Position - camPos).Magnitude < MOVE_RANGE then
+				local s = t * (if mv.kind == "Bob" then 1.4 else 0.7) + mv.phase
+				if mv.kind == "Bob" then
+					m:PivotTo(mv.base * CFrame.new(0, math.sin(s) * 0.25, 0) * CFrame.Angles(math.sin(s * 0.8) * 0.06, 0, math.cos(s) * 0.06))
+				else
+					m:PivotTo(mv.base * CFrame.Angles(math.sin(s) * 0.018, 0, math.cos(s * 0.9) * 0.014))
+				end
+			end
+		end
 		for part, base in beacons do
 			if part.Parent then
 				part.CFrame = base * CFrame.Angles(0, t * Mood.BeaconTurnSpeed, 0)

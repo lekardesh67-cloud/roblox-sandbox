@@ -36,3 +36,33 @@ des modèles d'objets générés (environ 1 300 triangles chacun après la corre
 Instances du port dans le cas maximal : 7 747 pièces, 136 lumières, 146 émetteurs de particules.
 **À surveiller au lot 5** (simulation mobile) : les 136 lumières ponctuelles et les émetteurs
 des objets dorés ou arc-en-ciel.
+
+## Lot 3 — direction artistique
+
+Tout est **simulé dans Studio** (un seul joueur de test, PC), pas de test avec de vrais joueurs.
+
+Le village est construit par `tools/hub/Village.luau` puis exporté dans `assets/server/Port.rbxm`
+(128 Ko, version 7 du port). Contrôle en Play : `Port.build` remplace l'ancien port sauvegardé et
+clone le village ; tous les tags attendus par le code sont présents (20 Stand, 20 CollectionBook,
+3 ShuttleBerth, LobbySpawn, ReturnSpawn, MenuCamera, CleaningStation, ShopCounter, PortBell,
+DiveZone, DiveReturn, PhotoSpot, Leaderboard, ContractsBoard, Beacon, 32 Marquee). Console : rien
+de nouveau (avertissement DataStore connu de Studio, `rbxassetid://203785492` qui n'est pas à nous).
+
+| Mesure | Résultat |
+|---|---|
+| Point de retour → bac de lavage | 9,2 studs (21,5 au lot 1) |
+| Port (en jeu) | 2 256 pièces, 26 lumières, 10 émetteurs |
+| Vue aérienne | 453 942 triangles, 522 appels de dessin |
+| Vue d'apparition | 552 869 triangles, 952 appels de dessin |
+| Place centrale | 423 105 triangles, 889 appels de dessin |
+| Images par seconde (PC) | 60, pire image 19 ms |
+
+Décor réservé au port (couronne Art déco, brume violette, fond marin Nord : 76 pièces taguées
+`PortOnly`) : visible avec le statut `lobby`, masqué avec 0 émetteur actif avec le statut `active`
+(vérifié en changeant l'attribut). Bouées (`Bob`, 6) et palmiers (`Sway`, 43) animés côté client,
+seulement à moins de 220 studs de la caméra.
+
+**À traiter au lot 5** : les appels de dessin (≈ 950 à l'apparition, 303 pour la maquette du
+lot 2) viennent surtout des palmiers et rochers générés et des nombreux matériaux ; piste :
+moins de palmiers visibles en même temps, `RenderFidelity` Performance au loin, regrouper les
+petites pièces décoratives.

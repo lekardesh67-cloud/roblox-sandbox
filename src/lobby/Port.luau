@@ -21,7 +21,7 @@ local Tuning = require(Config:WaitForChild("Tuning"))
 local Port = {}
 
 -- Doit valoir l'attribut Version du modèle Studio : un ancien port sauvegardé dans la place est refait.
-local PORT_VERSION = 6
+local PORT_VERSION = 7
 local FALLBACK_SPAWN = Vector3.new(64, 9, -247)
 
 local built: Model? = nil
