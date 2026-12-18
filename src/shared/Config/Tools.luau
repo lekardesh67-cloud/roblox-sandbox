@@ -63,8 +63,8 @@ Tools.Rope = {
 -- Jamais une pièce d'objectif, la chambre barricadée, une terrasse ni l'arrivée.
 Tools.Sealed = {
 	PerFloor = { 1, 1, 1, 1, 1 }, -- pièces scellées par étage (étage 1 = Réception)
-	ItemsInside = 2, -- objets de butin posés dedans, en plus du coffre
-	Rolls = 3, -- tirages de rareté par objet, on garde le meilleur
+	ItemsInside = 1, -- objets de butin posés dedans, en plus du coffre (2 avant l'audit éco du sprint 02)
+	Rolls = 2, -- tirages de rareté par objet, on garde le meilleur (3 avant le sprint 02)
 	RankBonus = 1, -- puis la rareté monte d'un cran : jamais de Commun derrière une porte scellée
 	MaxRank = 5, -- rang maximal (5 = Legendary)
 }
@@ -72,8 +72,8 @@ Tools.Sealed = {
 -- Coffres : un dans chaque pièce scellée, plus quelques-uns dans les culs-de-sac ouverts.
 Tools.Chests = {
 	ExtraPerFloor = { 0, 1, 1, 1, 1 }, -- coffres hors pièces scellées, par étage
-	Items = 2, -- objets sortis d'un coffre
-	Rolls = 3, -- tirages de rareté par objet, on garde le meilleur
+	Items = 1, -- objets sortis d'un coffre (2 avant l'audit éco du sprint 02)
+	Rolls = 2, -- tirages de rareté par objet, on garde le meilleur (3 avant le sprint 02)
 	RankBonus = 1, -- puis la rareté monte d'un cran (sans dépasser Legendary...)
 	MythicFromFloor = 5, -- ...sauf à partir de cet étage : Mythique possible dans les coffres
 	MaxRankBelow = 5, -- rang maximal avant MythicFromFloor (5 = Legendary)

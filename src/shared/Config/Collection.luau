@@ -36,7 +36,8 @@ Collection.Reveal = {
 
 -- Stand : emplacements de base ; les agrandissements (6, 9, 12, 16 puis 20) sont vendus
 -- au Comptoir : amélioration « stand » de Config.Upgrades (champ steps).
-Collection.StandBase = 3
+Collection.StandBase = 4 -- barème validé le 18 : 4 à 20 places
+Collection.StandMax = 20 -- plafond, bonus de série compris
 
 -- Revenu par minute d'un objet exposé, selon sa rareté (valeurs du brief), puis multiplié
 -- par la variante et par IncomeScale.

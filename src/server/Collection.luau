@@ -82,7 +82,7 @@ function Coll.slots(player: Player): number
 	local def = Upgrades.get("stand")
 	local lvl = Profile.level(player, "stand")
 	local base = if def and def.steps and lvl > 0 then def.steps[math.min(lvl, #def.steps)] else Collection.StandBase
-	return base + bonusSum(player, "standSlots")
+	return math.min(base + bonusSum(player, "standSlots"), Collection.StandMax)
 end
 
 function Coll.itemRate(e: Entry): number

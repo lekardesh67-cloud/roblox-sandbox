@@ -40,3 +40,13 @@ Style simulateur Roblox, gros boutons arrondis, caractères gras, bleu lagon, or
 ## 18 décembre — découverte du jeu
 
 Conserver le port pour faire découvrir les collections. Apprendre en jouant, une action à la fois. Montrer la navette avant le stand, guider vers la première trouvaille, expliquer le secours au troisième et le point de non-retour. Au bac, permettre de frotter directement ou avec un bouton, comparer la vente immédiate au revenu du stand, montrer la série et rappeler que la découverte reste au catalogue. Garder la réserve accessible. Tester le parcours sur mobile.
+
+## 18 décembre — économie, sprint 02 (lot E)
+
+Appliqué, conforme au barème validé ou réversible :
+- Stand de base à 4 places, plafond de 20 places bonus de série compris (`Collection.StandBase`, `Collection.StandMax`).
+- Pied-de-biche rééquilibré : 1 objet par pièce scellée et par coffre, 2 tirages au lieu de 3 (`Config/Tools.luau`). Gain simulé au toit en solo ramené de ×3,6 à ×2,2.
+
+En attente d'arbitrage de Cyrille (proposition, non appliquée) :
+- Le barème de revenu validé (0,5 à 75 cr/min, soit `IncomeScale` = 1) rembourse un objet exposé en 40 minutes avec les prix actuels ; le stand dépasse alors le jeu actif vers la 15e partie, contre la règle « jouer rapporte bien plus qu'attendre ». Le coefficient 0,3 est donc gardé pour l'instant.
+- Option simulée : appliquer le barème validé avec des prix de vente ×3, des coûts d'amélioration ×4 et 450 cr de butin garanti. Détail et chiffres dans `docs/ECONOMIE-SPRINT02.md` ; outil `tools/economy-sim/sim.ps1`.
