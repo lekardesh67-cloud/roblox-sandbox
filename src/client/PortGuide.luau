@@ -320,7 +320,9 @@ function PortGuide.start()
 			busy = busyNear(pos)
 			nextBusy = os.clock() + 0.3
 		end
-		if tagGui then tagGui.Enabled = not hidden and (not first or busy) end
+		-- Devant sa propriété, le grand « TON STAND » cacherait les objets exposés : seul le
+		-- contour doré reste (sprint 03A.1)
+		if tagGui then tagGui.Enabled = not hidden and not first and not busy end
 		if outline then outline.Enabled = not hidden and (not first or busy) end
 		if first or hidden then
 			if first and not hidden and not busy and pos then

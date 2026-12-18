@@ -53,7 +53,11 @@ if RunService:IsStudio() then
 	hook.OnInvoke = function(command: string, ...)
 		local Players = game:GetService("Players")
 		local args = { ... }
-		local player = args[1] and Players:FindFirstChild(args[1]) or Players:GetPlayers()[1]
+		-- Accepte un nom ou directement le joueur
+		local player = if typeof(args[1]) == "Instance" and args[1]:IsA("Player") then args[1]
+			elseif type(args[1]) == "string" then Players:FindFirstChild(args[1]) :: Player?
+			else nil
+		player = player or Players:GetPlayers()[1]
 		if command == "state" then
 			return Expedition.debugState()
 		elseif command == "start" then

@@ -225,7 +225,8 @@ function Property.build(parent: Instance, plot: L.Plot, accent: Color3): Model
 	-- Displays y écrit le niveau et la prochaine construction ; le propriétaire y améliore sa
 	-- propriété (invite « Améliorer ma propriété »).
 	local works = Kit.model(m, "Works")
-	local worksCf = cf * CFrame.new(-4.7, 0, -10.8)
+	-- Au bord de la rue, devant les pots et les urnes des niveaux 2 à 5 (ils le masquaient)
+	local worksCf = cf * CFrame.new(-4.7, 0, -12.7)
 	for _, side in { -1, 1 } do
 		Kit.part(works, "WorksLeg", Vector3.new(0.22, 3.4, 0.22), worksCf * CFrame.new(side * 1.45, 1.6, 0.35) * CFrame.Angles(math.rad(-8), 0, 0), { Color = WOOD_DARK, Material = Enum.Material.Wood })
 	end

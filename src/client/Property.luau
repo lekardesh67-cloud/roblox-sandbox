@@ -110,24 +110,31 @@ local function open()
 	Ui.window(o)
 	TweenService:Create(o, TweenInfo.new(0.25), { BackgroundTransparency = 0.45 }):Play()
 	local wide = Kit.touch()
-	local p = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(if wide then 860 else 640, if wide then 440 else 520), ZIndex = 2 }, o)
+	local p = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(if wide then 860 else 720, if wide then 440 else 460), ZIndex = 2 }, o)
 	Kit.panel(p)
 	Ui.fit(p, scale.Scale)
 	Kit.label(p, { Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 40), TextSize = 32, Text = "🔨 AMÉLIORER MA PROPRIÉTÉ", ZIndex = 3 })
 	local route = Kit.label(p, { Position = UDim2.fromOffset(24, 66), Size = UDim2.new(1, -48, 0, 34), TextSize = 26, TextColor3 = Kit.GOLD, ZIndex = 3 })
 	local slots = Kit.label(p, { Position = UDim2.fromOffset(24, 104), Size = UDim2.new(1, -48, 0, 28), TextSize = 22, ZIndex = 3 })
 	local perk = Kit.label(p, { Position = UDim2.fromOffset(24, 134), Size = UDim2.new(1, -48, 0, 24), TextSize = 18, TextColor3 = Kit.SOFT, ZIndex = 3 })
-	local box = Ui.new("Frame", { Position = UDim2.fromOffset(40, 170), Size = UDim2.new(1, -80, 0, if wide then 118 else 150), BackgroundColor3 = Kit.DEEP, ZIndex = 3 }, p)
+	local box = Ui.new("Frame", { Position = UDim2.fromOffset(40, 170), Size = UDim2.new(1, -80, 0, if wide then 118 else 130), BackgroundColor3 = Kit.DEEP, ZIndex = 3 }, p)
 	Ui.corner(box, 16)
 	Ui.new("UIStroke", { Color = Kit.INK, Thickness = 2, Transparency = 0.3 }, box)
 	local prestigeLine = Kit.label(box, { Position = UDim2.fromOffset(20, 12), Size = UDim2.new(1, -40, 0, 30), TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
 	local creditLine = Kit.label(box, { Position = UDim2.fromOffset(20, 46), Size = UDim2.new(1, -40, 0, 30), TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
-	local missing = Kit.label(box, { Position = UDim2.fromOffset(20, 82), Size = UDim2.new(1, -40, 0, if wide then 28 else 56), TextSize = 18, TextWrapped = true, TextColor3 = Color3.fromRGB(255, 190, 150), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 4 })
+	local missing = Kit.label(box, { Position = UDim2.fromOffset(20, 82), Size = UDim2.new(1, -40, 0, if wide then 28 else 40), TextSize = 18, TextWrapped = true, TextColor3 = Color3.fromRGB(255, 190, 150), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 4 })
 	local buttons = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -22), Size = UDim2.new(1, -48, 0, 62), BackgroundTransparency = 1, ZIndex = 3 }, p)
 	Ui.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }, buttons)
-	local previewBtn = Kit.button(buttons, "👁 APERÇU", Kit.LAGOON, { Size = UDim2.fromOffset(170, 58), LayoutOrder = 1, ZIndex = 4 })
-	local buildBtn = Kit.button(buttons, "", Kit.GREEN, { Size = UDim2.fromOffset(250, 58), LayoutOrder = 2, ZIndex = 4 })
-	local closeBtn = Kit.button(buttons, "FERMER", Kit.DEEP, { Size = UDim2.fromOffset(150, 58), LayoutOrder = 3, ZIndex = 4 })
+	local previewBtn = Kit.button(buttons, "👁 APERÇU", Kit.LAGOON, { Size = UDim2.fromOffset(160, 58), LayoutOrder = 1, ZIndex = 4 })
+	local buildBtn = Kit.button(buttons, "", Kit.GREEN, { Size = UDim2.fromOffset(320, 58), LayoutOrder = 2, ZIndex = 4 })
+	-- « CONSTRUIRE · 25 000 cr » : sur un petit écran, le texte rétrécit davantage au lieu d'être coupé
+	do
+		local limit = (buildBtn :: any).Label:FindFirstChildWhichIsA("UITextSizeConstraint") :: UITextSizeConstraint?
+		if limit then
+			limit.MinTextSize = 6
+		end
+	end
+	local closeBtn = Kit.button(buttons, "FERMER", Kit.DEEP, { Size = UDim2.fromOffset(140, 58), LayoutOrder = 3, ZIndex = 4 })
 
 	local sent = false
 	local function refresh()

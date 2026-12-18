@@ -236,8 +236,11 @@ function Coll.upgradeProperty(player: Player, target: any): (boolean, string, nu
 	if not nextDef then
 		return false, "Ta propriété est déjà au niveau maximum."
 	end
-	if typeof(target) ~= "number" or target ~= level + 1 then
+	-- Niveau visé explicite : un double clic ou une fenêtre restée ouverte ne paie jamais deux fois
+	if typeof(target) ~= "number" or target <= level then
 		return false, "Cette amélioration est déjà faite."
+	elseif target ~= level + 1 then
+		return false, `Construis d'abord « {nextDef.name} ».`
 	end
 	local score = Coll.prestige(player)
 	if score < nextDef.prestige then

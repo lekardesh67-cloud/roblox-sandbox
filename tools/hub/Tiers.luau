@@ -178,7 +178,8 @@ local function tier4(folder: Folder)
 		sl.Parent = spot
 	end
 	-- Bandeau à gradins au-dessus de l'auvent
-	Kit.part(m, "Frieze", Vector3.new(16.4, 2.6, 0.8), I * CFrame.new(0, 9.3, zf), { Color = STUCCO, Material = Enum.Material.Plaster })
+	-- 16,2 de large : ses bouts restent dans les pilastres (16,4 doublait leur face extérieure)
+	Kit.part(m, "Frieze", Vector3.new(16.2, 2.6, 0.8), I * CFrame.new(0, 9.3, zf), { Color = STUCCO, Material = Enum.Material.Plaster })
 	Kit.part(m, "FriezeLine", Vector3.new(16.5, 0.18, 0.1), I * CFrame.new(0, 8.3, zf - 0.43), { Color = BRASS, Material = Enum.Material.Metal, CanCollide = false })
 	Kit.part(m, "FriezeLine", Vector3.new(16.5, 0.18, 0.1), I * CFrame.new(0, 10.3, zf - 0.43), { Color = BRASS, Material = Enum.Material.Metal, CanCollide = false })
 	Kit.part(m, "FriezeBand", Vector3.new(16.5, 0.7, 0.1), I * CFrame.new(0, 9.3, zf - 0.42), { Color = DEFAULT_ACCENT, Tags = { "Accent" }, CanCollide = false })

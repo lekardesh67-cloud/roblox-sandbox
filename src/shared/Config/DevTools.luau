@@ -9,7 +9,7 @@ DevTools.Enabled = true
 
 -- Zone de test : petit carré au bord de la promenade sud, près de l'apparition (hauteur du
 -- sol trouvée au lancement). Repérable : dalle rayée, panneau « ZONE DE TEST · STUDIO ».
-DevTools.ZoneCenter = Vector3.new(86, 0, -238)
+DevTools.ZoneCenter = Vector3.new(98, 0, -244)
 
 -- Les trois trouvailles à ramasser (id, variante, valeur de base, nom affiché)
 DevTools.Items = {

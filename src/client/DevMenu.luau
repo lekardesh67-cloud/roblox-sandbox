@@ -72,7 +72,7 @@ function DevMenu.start()
 		row("Objets", {
 			{ "Les 3 objets", function() send("respawn") end, Kit.GREEN },
 			{ "Objet rare", function() send("rare") end, Color3.fromRGB(70, 150, 255) },
-			{ "Objet mythique", function() send("mythic") end, Color3.fromRGB(235, 80, 120) },
+			{ "Mythique", function() send("mythic") end, Color3.fromRGB(235, 80, 120) },
 		})
 		local creditButtons = {}
 		for _, n in DevConfig.Credits do

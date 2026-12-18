@@ -496,7 +496,7 @@ function Displays.slotOf(player: Player): Model?
 	return if s then s.model else nil
 end
 
-local function prompt(part: BasePart, name: string, action: string, object: string, tag: string, handler: (Player) -> ())
+local function prompt(part: BasePart, name: string, action: string, object: string, tag: string, handler: (Player) -> ()): ProximityPrompt
 	local p = Instance.new("ProximityPrompt")
 	p.Name = name
 	p.ActionText = action
@@ -507,6 +507,7 @@ local function prompt(part: BasePart, name: string, action: string, object: stri
 	p.Parent = part
 	p:AddTag(tag) -- le client n'affiche que les invites qui le concernent (StandPrompts)
 	p.Triggered:Connect(handler)
+	return p
 end
 
 function Displays.init(port: Model)
@@ -543,7 +544,7 @@ function Displays.init(port: Model)
 	for _, s in stands do
 		local counter = s.model:FindFirstChild("CounterTop") :: BasePart?
 		if s.till then
-			prompt(s.till, "CollectPrompt", "Récupérer la caisse", "Ton stand", "OwnerPrompt", function(player)
+			local collect = prompt(s.till, "CollectPrompt", "Récupérer la caisse", "Ton stand", "OwnerPrompt", function(player)
 				if s.owner ~= player then
 					return
 				end
@@ -553,6 +554,14 @@ function Displays.init(port: Model)
 					Net.get(Net.Names.Sfx):FireClient(player, "Coins")
 				end
 			end)
+			-- La caisse est posée sur le comptoir, à côté de « Gérer mon stand » : avec la même
+			-- touche, Roblox n'affiche qu'une des deux invites et la caisse restait souvent
+			-- cachée (sprint 03A.1). Elle a donc sa touche (R) et s'affiche toujours, un peu
+			-- plus haut à l'écran.
+			collect.KeyboardKeyCode = Enum.KeyCode.R
+			collect.GamepadKeyCode = Enum.KeyCode.ButtonY
+			collect.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
+			collect.UIOffset = Vector2.new(0, -72)
 		end
 		-- Panneau des travaux (sprint 03A.1) : sans panneau dans l'export, l'enseigne de la
 		-- façade porte l'invite (ancien port)
