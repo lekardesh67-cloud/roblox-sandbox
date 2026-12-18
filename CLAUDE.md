@@ -14,3 +14,7 @@
 
 ## Toujours
 - Messages en français. Jamais de publication du jeu ni de push GitHub sans l'accord de Cyrille.
+
+## Coordination
+
+Plusieurs agents travaillent sur ce dépôt. Avant de commencer, lis git log et docs/DECISIONS.md. Ne travaille pas sur les mêmes fichiers ni dans la même session Studio qu'un autre agent en même temps. Toute nouvelle décision validée par Cyrille est ajoutée à docs/DECISIONS.md.
