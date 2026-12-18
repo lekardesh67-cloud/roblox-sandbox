@@ -32,6 +32,7 @@ type Boat = {
 	model: Model,
 	board: BasePart,
 	sign: TextLabel,
+	prompt: ProximityPrompt?,
 	quay: Vector3, -- point de retour sur le quai
 	riders: { Player },
 	departAt: number?,
@@ -97,6 +98,9 @@ local function freeze(player: Player, on: boolean)
 end
 
 local function updateSign(boat: Boat)
+	if boat.prompt then
+		boat.prompt.Enabled = not boat.leaving and #boat.riders < SEATS
+	end
 	local text: string
 	if boat.leaving then
 		text = `NAVETTE {boat.id}\nEN ROUTE`
@@ -277,6 +281,7 @@ local function boardPrompt(boat: Boat, anchor: BasePart)
 			char:PivotTo(CFrame.lookAt(spot.Position, spot.Position + boat.board.CFrame.LookVector))
 		end
 	end)
+	boat.prompt = prompt
 	prompt.Parent = anchor
 end
 

@@ -1,7 +1,5 @@
 --!strict
--- Menu d'accueil : s'affiche à l'arrivée dans le jeu. Titre, choix de la carte (une seule
--- jouable, la suivante en teaser), rappel du but et bouton « Commencer ».
--- Pendant le menu : caméra en survol lent de l'hôtel, personnage immobile, autres
+-- Accueil centré sur l’expédition et le retour au port.
 -- interfaces masquées. « Commencer » rend la main au joueur, au camp.
 
 local GuiService = game:GetService("GuiService")
@@ -101,57 +99,6 @@ local function upperName(s: string): string
 	return out
 end
 
--- Carte de sélection d'une carte de jeu
-local function mapCard(parent: Instance, order: number, title: string, sub: string, locked: boolean): TextButton
-	local card = new("TextButton", {
-		Size = UDim2.fromOffset(300, 150),
-		BackgroundColor3 = if locked then Color3.fromRGB(20, 21, 27) else Color3.fromRGB(28, 26, 22),
-		BackgroundTransparency = 0.1,
-		AutoButtonColor = not locked,
-		Text = "",
-		LayoutOrder = order,
-		Selectable = not locked,
-	}, parent)
-	corner(card, 12)
-	stroke(card, if locked then LINE else ACCENT, if locked then 1 else 2, if locked then 0.4 else 0)
-	new("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16), PaddingTop = UDim.new(0, 14) }, card)
-	label(card, {
-		Size = UDim2.new(1, 0, 0, 16),
-		FontFace = BOLD,
-		TextSize = 13,
-		TextColor3 = if locked then DIM else ACCENT,
-		Text = if locked then "CARTE 2  ·  BIENTÔT" else "CARTE 1  ·  SÉLECTIONNÉE",
-	})
-	label(card, {
-		Position = UDim2.fromOffset(0, 24),
-		Size = UDim2.new(1, 0, 0, 30),
-		FontFace = HEAVY,
-		TextSize = 24,
-		TextColor3 = if locked then DIM else TEXT,
-		Text = title,
-	})
-	label(card, {
-		Position = UDim2.fromOffset(0, 60),
-		Size = UDim2.new(1, 0, 0, 60),
-		TextSize = 14,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextColor3 = DIM,
-		Text = sub,
-	})
-	if locked then
-		label(card, {
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, 0, 0, 0),
-			Size = UDim2.fromOffset(30, 30),
-			TextXAlignment = Enum.TextXAlignment.Right,
-			TextSize = 22,
-			Text = "🔒",
-		})
-	end
-	card:SetAttribute("Locked", locked)
-	return card :: any
-end
 
 function MainMenu.start()
 	local gui = new("ScreenGui", { Name = "MainMenu", ResetOnSpawn = false, DisplayOrder = 20, IgnoreGuiInset = true }, player:WaitForChild("PlayerGui"))
@@ -171,45 +118,35 @@ function MainMenu.start()
 	local scale = new("UIScale", {}, content)
 	local function rescale()
 		local v = workspace.CurrentCamera.ViewportSize
-		scale.Scale = math.clamp(math.min(v.Y / 860, v.X / 1100), 0.55, 1.3)
+		scale.Scale = math.clamp(math.min((v.Y - 56) / 650, v.X / 940), 0.22, 1.3)
 		content.Size = UDim2.fromScale(1 / scale.Scale, 1 / scale.Scale)
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	rescale()
 
-	local col = new("Frame", { Position = UDim2.new(0, 70, 0, 0), Size = UDim2.new(0, 660, 1, 0), BackgroundTransparency = 1 }, content)
+	local col = new("Frame", { Position = UDim2.new(0, 70, 0.55, 0), AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.new(0, 660, 1, 0), BackgroundTransparency = 1 }, content)
 	new("UIListLayout", { Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Center }, col)
 
-	label(col, { LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 20), FontFace = BOLD, TextSize = 15, TextColor3 = ACCENT, Text = "RÉCUP & FILS PRÉSENTE" })
-	label(col, { LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 120), FontFace = HEAVY, TextSize = 58, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.95, Text = "ESCAPE WITH\nTHE LOOT" })
+	label(col, { LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 28), FontFace = HEAVY, TextSize = 21, TextColor3 = ACCENT, Text = "RÉCUP & FILS    /    1 À 4 JOUEURS" })
+	label(col, { LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 158), FontFace = HEAVY, TextSize = 72, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.96, Text = "ESCAPE WITH\nTHE LOOT" })
+	label(col, { LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 32), FontFace = BOLD, TextSize = 24, TextColor3 = Color3.fromRGB(105,235,255), Text = upperName(B.HotelName) })
 	label(col, {
-		LayoutOrder = 3,
-		Size = UDim2.new(1, 0, 0, 44),
-		TextSize = 17,
-		TextWrapped = true,
-		TextColor3 = DIM,
-		Text = "Pille un hôtel englouti avant que l'eau ne t'emporte. Et surtout, ne fais pas de bruit : quelque chose écoute.",
+		LayoutOrder = 4, Size = UDim2.new(1, 0, 0, 80), TextSize = 24, TextWrapped = true,
+		TextColor3 = TEXT, Text = "L’eau monte. Le Groom écoute.\nRapporte les trésors avant de tout perdre.",
 	})
-
-	local maps = new("Frame", { LayoutOrder = 4, Size = UDim2.new(1, 0, 0, 150), BackgroundTransparency = 1 }, col)
-	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }, maps)
-	mapCard(maps, 1, upperName(B.HotelName), "6 étages qui s'inondent · 1 à 4 joueurs · le Groom rôde dans les couloirs.", false)
-	local teaser = mapCard(maps, 2, "???", "Une nouvelle épave à piller. Les plongeurs n'en sont pas revenus.", true)
-	teaser.Activated:Connect(function()
-		Audio.play("UIClick")
-	end)
 
 	local start = new("TextButton", {
 		LayoutOrder = 5,
-		Size = UDim2.fromOffset(300, 56),
+		Size = UDim2.fromOffset(380, 72),
 		BackgroundColor3 = GREEN,
 		TextColor3 = TEXT,
 		FontFace = HEAVY,
-		TextSize = 22,
-		Text = "COMMENCER",
+		TextSize = 26,
+		Text = "REJOINDRE LE QUAI  →",
 		AutoButtonColor = true,
 	}, col)
-	corner(start, 10)
+	corner(start, 14)
+	stroke(start, Color3.fromRGB(120, 255, 195), 2, 0.3)
 	local pulse = new("UIScale", {}, start)
 	local keyHint = label(col, { LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 18), TextSize = 14, TextColor3 = DIM, Text = "" })
 

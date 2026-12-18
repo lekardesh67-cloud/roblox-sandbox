@@ -169,7 +169,28 @@ local function startRoute()
 	started = os.clock()
 end
 
+local function nearestDock(pos: Vector3): Vector3?
+	local lobby = workspace:FindFirstChild("Lobby")
+	local docks = lobby and lobby:FindFirstChild("Shuttles", true)
+	local best: Vector3? = nil
+	local distance = math.huge
+	if docks then
+		for _, post in docks:GetChildren() do
+			if post.Name ~= "BoardPost" or not post:IsA("BasePart") then continue end
+			local prompt = post:FindFirstChildOfClass("ProximityPrompt")
+			local d = (post.Position - pos).Magnitude
+			if prompt and prompt.Enabled and d < distance then
+				distance, best = d, post.Position
+			end
+		end
+	end
+	return best
+end
+
 function PortGuide.start()
+	local dock = ScreenMarker.new(Color3.fromRGB(105, 235, 255), "EMBARQUE", 21)
+	local nextScan = 0
+	local destination: Vector3? = nil
 	for i, s in STEPS do
 		markers[i] = ScreenMarker.new(s.color, s.title, 24)
 	end
@@ -209,7 +230,26 @@ function PortGuide.start()
 		for _, m in markers do
 			m:hide()
 		end
-		if step == 0 or inRun() or player:GetAttribute("MenuLift") then
+		dock:hide()
+		local first = player:GetAttribute("Runs") == 0 and (player:GetAttribute("PendingCount") or 0) == 0
+		local hidden = inRun() or player:GetAttribute("MenuLift") or player:GetAttribute("Boat")
+			or player:GetAttribute("Party") or player:GetAttribute("SummaryOpen") or player:GetAttribute("CleaningOpen")
+		if tagGui then tagGui.Enabled = not hidden and not first end
+		if outline then outline.Enabled = not hidden and not first end
+		if first or hidden then
+			if first and not hidden and player.Character then
+				local pos = player.Character:GetPivot().Position
+				if os.clock() >= nextScan then
+					destination = nearestDock(pos)
+					nextScan = os.clock() + 0.3
+				end
+				if destination and (destination - pos).Magnitude > 8 then
+					dock:place(destination + Vector3.new(0, 3, 0), `{math.ceil((destination - pos).Magnitude * STUD_M)} m`)
+				end
+			end
+			return
+		end
+		if step == 0 then
 			return
 		end
 		if os.clock() - started > ROUTE_TIMEOUT then

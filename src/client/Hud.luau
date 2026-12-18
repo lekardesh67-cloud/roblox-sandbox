@@ -172,10 +172,11 @@ function Hud.start()
 	local canvas = new("Frame", { Name = "Canvas", BackgroundTransparency = 1 }, gui)
 	local scale = new("UIScale", {}, canvas)
 	local function rescale()
-		local vy = workspace.CurrentCamera.ViewportSize.Y
+		local vp = workspace.CurrentCamera.ViewportSize
+		local vy = vp.Y
 		-- Écran tactile : base 600 px (au lieu de 860) pour un sac lisible d'un coup d'œil
 		local base = if Kit.touch() then 600 else 860
-		scale.Scale = math.clamp(vy / base, 0.6, 1.3)
+		scale.Scale = math.clamp(math.min(vy / base, vp.X / 1060), 0.32, 1.3)
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(rescale)
@@ -216,20 +217,14 @@ function Hud.start()
 	refreshRank()
 
 	-- But du jeu, affiché au camp : trois étapes courtes
-	local goalCard = new("Frame", { Position = UDim2.fromOffset(0, 114), Size = UDim2.fromOffset(430, 118), BackgroundColor3 = PANEL, BackgroundTransparency = 0.35, Visible = false }, info)
+	local goalCard = new("Frame", { AnchorPoint = Vector2.new(1,0), Position = UDim2.new(1,-18,0,66), Size = UDim2.fromOffset(416, 106), BackgroundColor3 = PANEL, BackgroundTransparency = 0.12, Visible = false }, canvas)
 	corner(goalCard, 10)
 	stroke(goalCard, LINE, 1, 0.4)
 	new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingTop = UDim.new(0, 10), PaddingRight = UDim.new(0, 12) }, goalCard)
-	text(goalCard, { Size = UDim2.new(1, 0, 0, 18), FontFace = BOLD, TextSize = 14, TextColor3 = ACCENT, Text = "TON BUT" })
-	text(goalCard, {
-		Position = UDim2.fromOffset(0, 22),
-		Size = UDim2.new(1, 0, 0, 72),
-		TextSize = 15,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		RichText = true,
-		LineHeight = 1.15,
-		Text = "<b>1.</b> Monte dans une <b>navette à quai</b> : direction l'hôtel inondé (4 places).\n<b>2.</b> Remplis ton sac et trouve la <b>clé de chaque étage</b> pour grimper.\n<b>3.</b> Fuis par le toit avant l'eau, puis dépense ton butin au port.",
+	local goalTitle = text(goalCard, { Size = UDim2.new(1, 0, 0, 22), FontFace = BOLD, TextSize = 18, TextColor3 = ACCENT, Text = "" })
+	local goalBody = text(goalCard, {
+		Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 0, 64),
+		TextSize = 17, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Text = "",
 	})
 
 	---------------------------------------------------------------------------
@@ -1047,6 +1042,7 @@ function Hud.start()
 	end)
 
 	local gaugeAlertUntil = 0
+	local quietUntil = 0
 	Net.get(Net.Names.Event).OnClientEvent:Connect(function(data)
 		if typeof(data) ~= "table" then
 			return
@@ -1056,7 +1052,13 @@ function Hud.start()
 		elseif data.type == "pickup" then
 			showPickup(data)
 		elseif data.type == "floor" then
-			titleCard(`Étage {data.floor}`, data.name, data.objective)
+			if os.clock() >= quietUntil and data.floor ~= 3 then
+				titleCard(`Étage {data.floor}`, data.name, nil, 1.5)
+			end
+		elseif data.type == "monster" or data.type == "cameo" or data.type == "grabbed" then
+			quietUntil = os.clock() + (if data.type == "cameo" then 6 else 4)
+			cardToken += 1
+			fade(card, false, 0.1)
 		elseif data.type == "water" then
 			toast(`L'eau a atteint l'étage {data.floor}`, "bad")
 			gaugeAlertUntil = os.clock() + 4
@@ -1064,7 +1066,10 @@ function Hud.start()
 			toast("L'eau commence à monter. Grimpe !", "warn")
 			gaugeAlertUntil = os.clock() + 4
 		elseif data.type == "intro" then
-			titleCard("Expédition", B.HotelName, `Remplis ton sac et grimpe : l'eau monte dans {data.prep} s`, 3.5)
+			quietUntil = 0
+			if (player:GetAttribute("Runs") or 0) > 0 then
+				titleCard("Expédition", B.HotelName, "Monte avant l’eau", 1.6)
+			end
 			-- Caméra replacée derrière le joueur, tournée vers l'intérieur de l'hôtel
 			task.delay(0.15, function()
 				local char = player.Character
@@ -1145,15 +1150,41 @@ function Hud.start()
 			local def = Floors[floor]
 			floorTitle.Text = `ÉTAGE {floor}  ·  {upper(def and def.name or "")}`
 			local obj = ReplicatedStorage:GetAttribute(`Objective_{floor}`) :: string?
+			if floor == 1 and player:GetAttribute("Runs") == 0 and player:GetAttribute("BagValue") == 0
+				and phase == "Prep" and not ReplicatedStorage:GetAttribute("StairOpen_1")
+				and CollectionService:GetTagged("IntroTreasure")[1] then
+				obj = "Ramasse le trésor du hall pour remplir ton sac"
+			elseif floor == #Floors and (roof == "Calling" or roof == "Open") then
+				local pad = CollectionService:GetTagged("Helipad")[1]
+				local root = player.Character and player.Character.PrimaryPart
+				local delta = if root and pad and pad:IsA("BasePart") then root.Position - pad.Position else nil
+				local ready = delta and Vector3.new(delta.X, 0, delta.Z).Magnitude <= Tuning.Extraction.HelipadRadius
+				obj = if ready then "Reste sur le H pour embarquer" else "Rejoins le H sur le toit"
+			elseif floor == 3 then
+				if player:GetAttribute("RoofOnly") then
+					obj = "Sortie fermée · remonte vers le toit"
+				elseif ReplicatedStorage:GetAttribute("StairOpen_3") then
+					obj = "Sors ici ou monte au 4e · prochaine sortie sur le toit"
+				else
+					obj = if obj and obj:find("fusible") then "Sors ici ou rétablis le courant pour monter" else "Sors ici ou trouve la clé pour monter"
+				end
+			end
 			objectiveLine.Text = if obj then `◆  {obj}` else ""
 			objectiveLine.TextColor3 = ACCENT
 		else
-			floorTitle.Text = if inGamePlace then "BATEAU DE RÉCUP" else "PORT DE RÉCUP & FILS"
-			objectiveLine.Text = `Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
+			floorTitle.Text = if player:GetAttribute("Runs") == 0 and not inGamePlace then "" elseif inGamePlace then "BATEAU DE RÉCUP" else "PORT DE RÉCUP & FILS"
+			objectiveLine.Text = if player:GetAttribute("Runs") == 0 and not inGamePlace then "" else `Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
 			objectiveLine.TextColor3 = DIM
 		end
-		goalCard.Visible = not inRun and not inGamePlace
-		rankCard.Visible = not inRun
+		local firstTrip = not player:GetAttribute("CleaningOpen") and player:GetAttribute("Runs") == 0 and (player:GetAttribute("PendingCount") or 0) == 0
+		goalCard.Visible = firstTrip and (workspace.CurrentCamera.ViewportSize.X > 520 or player:GetAttribute("Boat") ~= nil) and not inRun and not inGamePlace and not player:GetAttribute("Party")
+		if goalCard.Visible then
+			local aboard = player:GetAttribute("Boat") ~= nil
+			goalTitle.Text = if aboard then "MISSION  /  GRAND HÔTEL" else "REJOINS UNE NAVETTE"
+			goalBody.Text = if aboard then "Fouille l’hôtel et monte avant l’eau.\nSors au 3e ou risque tout pour le toit."
+				else "Rapporte des trésors de l’hôtel.\nLave-les pour les vendre ou les exposer."
+		end
+		rankCard.Visible = not inRun and not firstTrip
 		gear.Visible = not inRun -- en expédition, aucune fenêtre ne bloque le joueur
 
 		-- Minuteur ponctuel
@@ -1189,7 +1220,7 @@ function Hud.start()
 			pillText.TextColor3 = if urgent then DANGER else TEXT
 			pillStroke.Color = if urgent then DANGER else LINE
 		end
-		hint.Visible = not inRun and not inGamePlace and not boat and not player:GetAttribute("Party")
+		hint.Visible = not player:GetAttribute("CleaningOpen") and not firstTrip and not inRun and not inGamePlace and not boat and not player:GetAttribute("Party")
 		hint.Text = "Navettes à quai : direction l'hôtel   ·   Comptoir : boutique   ·   Marché : ton stand   ·   Bac : nettoyage"
 
 		-- Jauge d'eau

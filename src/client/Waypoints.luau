@@ -30,11 +30,12 @@ end
 
 function Waypoints.start()
 	local markers = {
+		loot = ScreenMarker.new(Color3.fromRGB(255, 215, 90), "TRÉSOR", 18),
 		heli = ScreenMarker.new(Color3.fromRGB(255, 220, 90), "HÉLICO"),
 		exit = ScreenMarker.new(Color3.fromRGB(110, 255, 160), "SORTIE"),
 		stair = ScreenMarker.new(Color3.fromRGB(120, 235, 255), "ESCALIER ↑"),
 	}
-	local ORDER = { "heli", "exit", "stair" } -- priorité quand il faut choisir
+	local ORDER = { "heli", "exit", "stair", "loot" } -- priorité quand il faut choisir
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
@@ -70,6 +71,11 @@ function Waypoints.start()
 
 		-- Cibles voulues
 		local targets: { [string]: Vector3? } = {}
+		if floor == 1 and player:GetAttribute("Runs") == 0 and player:GetAttribute("BagValue") == 0
+			and not ReplicatedStorage:GetAttribute("StairOpen_1") then
+			local first = CollectionService:GetTagged("IntroTreasure")[1]
+			if first and first:IsA("BasePart") then targets.loot = first.Position end
+		end
 		local roof = ReplicatedStorage:GetAttribute("RoofState")
 		if roof == "Calling" or roof == "Open" then
 			local pad = CollectionService:GetTagged("Helipad")[1] :: BasePart?
@@ -77,7 +83,16 @@ function Waypoints.start()
 				targets.heli = pad.Position + Vector3.new(0, 4, 0)
 			end
 		end
+		local unlocked = not player:GetAttribute("RoofOnly")
 		if floor == 3 then
+			for _, exit in CollectionService:GetTagged("MidExit") do
+				local prompt = exit:FindFirstChild("GamePrompt")
+				if prompt and prompt:IsA("ProximityPrompt") and prompt.Enabled ~= unlocked then
+					prompt.Enabled = unlocked
+				end
+			end
+		end
+		if floor == 3 and unlocked then
 			local best: Vector3? = nil
 			for _, ex in CollectionService:GetTagged("MidExit") do
 				if ex:IsA("BasePart") and ex:GetAttribute("Floor") == 3 then
@@ -113,8 +128,8 @@ function Waypoints.start()
 			local show = false
 			if pos and shown < MAX_SHOWN then
 				local d = (pos - root.Position).Magnitude
-				show = d > NEAR
-				if show and d < SEEN then
+				show = d > (if key == "loot" then 7 else NEAR)
+				if show and key ~= "loot" and d < SEEN then
 					local from = cam.CFrame.Position
 					local hit = workspace:Raycast(from, pos - from, params)
 					if not hit or (hit.Position - pos).Magnitude < 3 then

@@ -36,3 +36,7 @@ Style simulateur Roblox, gros boutons arrondis, caractères gras, bleu lagon, or
 2. Coopération avec pings, butin lourd à deux et fragile, sauvetage par badge et seconde chance solo. Tester avec de vrais joueurs. Ensuite, modificateurs, comportements du Groom et verrous.
 3. Mobile, première minute, mesures, monétisation de base et vignette avant test restreint. Repères du test, 25 % de retour le lendemain, plus de 10 minutes par session et 1 à 2 % d’acheteurs une fois les achats disponibles.
 4. Aucun Robux dans le prototype. Pistes retenues pour plus tard, réanimation limitée à une ou deux par partie y compris pour un ami, passes argent ×2, sac et VIP, cosmétiques, serveurs privés et chance temporaire encadrée. Exclure sauts d’étage payants, caisses aléatoires payantes et vente directe de raretés. Budget, publication même privée et lancement soumis à Cyrille.
+
+## 18 décembre — découverte du jeu
+
+Conserver le port pour faire découvrir les collections. Apprendre en jouant, une action à la fois. Montrer la navette avant le stand, guider vers la première trouvaille, expliquer le secours au troisième et le point de non-retour. Au bac, permettre de frotter directement ou avec un bouton, comparer la vente immédiate au revenu du stand, montrer la série et rappeler que la découverte reste au catalogue. Garder la réserve accessible. Tester le parcours sur mobile.

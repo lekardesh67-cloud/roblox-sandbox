@@ -42,12 +42,12 @@ end
 
 -- Rayons qui tournent derrière l'objet (doré, arc-en-ciel)
 local function rays(parent: Instance, colors: { Color3 }): Frame
-	local holder = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 520), BackgroundTransparency = 1, ZIndex = 55 }, parent)
+	local holder = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(236, 236), BackgroundTransparency = 1, ZIndex = 55 }, parent)
 	for k = 0, 11 do
 		Ui.new("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(26, 520),
+			Size = UDim2.fromOffset(13, 236),
 			Rotation = k * 15,
 			BackgroundColor3 = colors[k % #colors + 1],
 			BackgroundTransparency = 0.55,
@@ -68,6 +68,10 @@ end
 
 local RAINBOW = { Color3.fromRGB(255, 80, 80), Color3.fromRGB(255, 190, 60), Color3.fromRGB(250, 250, 90), Color3.fromRGB(90, 230, 120), Color3.fromRGB(80, 180, 255), Color3.fromRGB(170, 100, 255) }
 
+local function rateText(n: number): string
+	return (string.format("%.2f", n):gsub("%.", ","):gsub(",00$", ""))
+end
+
 local function build(onClosed: (() -> ())?)
 	local c = coll()
 	local queue = {}
@@ -78,22 +82,24 @@ local function build(onClosed: (() -> ())?)
 		return
 	end
 	isOpen = true
+	player:SetAttribute("CleaningOpen", true)
 	Ui.waitTemplates(10)
 	local gui, canvas, scale = Ui.screen("Cleaning", 30)
-	local o = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, ZIndex = 50 }, gui)
+	local o = Ui.new("Frame", { Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, ZIndex = 50 }, gui)
 	Ui.window(gui) -- souris libre, caméra et personnage figés tant que la fenêtre est ouverte
 	TweenService:Create(o, TweenInfo.new(0.3), { BackgroundTransparency = 0.25 }):Play()
 	canvas.Parent = o
 	canvas.ZIndex = 51
-	local panel = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(560, 640), BackgroundColor3 = Ui.PANEL, BackgroundTransparency = 0.05, ZIndex = 52 }, canvas)
+	local panel = Ui.new("Frame", { Name = "WashPanel", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(560, 640), BackgroundColor3 = Ui.PANEL, BackgroundTransparency = 0.05, ZIndex = 52 }, canvas)
 	Ui.corner(panel, 16)
 	Ui.stroke(panel, Ui.LINE, 1, 0.1)
 	Kit.panel(panel) -- style du kit : lagon cerclé de bois
 	Ui.fit(panel) -- entier à l'écran, même sur un téléphone en paysage
 	local header = Kit.label(panel, { Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 34), FontFace = Kit.FONT, TextSize = 32, Text = "", ZIndex = 53 })
 	local sub = Kit.label(panel, { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 0, 20), TextSize = 15, TextColor3 = Kit.SOFT, Text = "Frotte la vase pour découvrir ta trouvaille", ZIndex = 53 })
-	local body = Ui.new("Frame", { Position = UDim2.fromOffset(0, 76), Size = UDim2.new(1, 0, 1, -76), BackgroundTransparency = 1, ZIndex = 53 }, panel)
+	local body = Ui.new("Frame", { Name = "WashBody", Position = UDim2.fromOffset(0, 76), Size = UDim2.new(1, 0, 1, -76), BackgroundTransparency = 1, ZIndex = 53 }, panel)
 	local soldTotal = 0
+	local exhibited = 0
 	local total = #queue
 
 	local function clear()
@@ -104,6 +110,7 @@ local function build(onClosed: (() -> ())?)
 
 	local function close()
 		isOpen = false
+		player:SetAttribute("CleaningOpen", nil)
 		TweenService:Create(o, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
 		gui:Destroy()
 		if onClosed then
@@ -122,6 +129,9 @@ local function build(onClosed: (() -> ())?)
 		local bank = Kit.label(body, { Position = UDim2.fromOffset(0, 240), Size = UDim2.new(1, 0, 0, 22), TextSize = 17, Text = "", ZIndex = 54 })
 		local done = Kit.button(body, "SUPER !", Kit.GREEN, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(240, 62), ZIndex = 54 })
 		done.Activated:Connect(close)
+		if exhibited > 0 then
+			Kit.label(body, { Position = UDim2.fromOffset(20, 310), Size = UDim2.new(1,-40,0,110), TextWrapped = true, TextSize = 21, TextColor3 = Kit.GOLD, Text = "Ton stand rapporte des crédits !\nRécupère-les dans ta caisse.\nHors ligne, tu gagnes la moitié pendant 3 h.", ZIndex = 54 })
+		end
 		task.spawn(function()
 			for k = 1, 30 do
 				if not big.Parent then
@@ -149,8 +159,8 @@ local function build(onClosed: (() -> ())?)
 	local showItem: (number) -> ()
 
 	-- Choix après la révélation : Vendre, Exposer ou Réserve
-	local function choices(index: number, e: any, value: number, duplicate: boolean)
-		local row = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.new(1, -40, 0, 64), BackgroundTransparency = 1, ZIndex = 54 }, body)
+	local function choices(index: number, e: any, value: number, duplicate: boolean, rate: number)
+		local row = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -82), Name = "Choices", Size = UDim2.new(1, -40, 0, 72), BackgroundTransparency = 1, ZIndex = 54 }, body)
 		local function next()
 			if index < #queue then
 				showItem(index + 1)
@@ -163,7 +173,7 @@ local function build(onClosed: (() -> ())?)
 			Kit.button(row, "SUIVANT", Kit.DEEP, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(0, 280, 1, 0), ZIndex = 55 }).Activated:Connect(next)
 			return
 		end
-		Ui.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 10) }, row)
+		Ui.new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 10) }, row)
 		local data = coll()
 		local slots = (player:GetAttribute("StandSlots") :: number?) or Collection.StandBase
 		local free = slots - #(data.stand or {})
@@ -187,21 +197,23 @@ local function build(onClosed: (() -> ())?)
 			if choice == "sell" then
 				soldTotal += value
 				Audio.play("Coins", 0.7)
+			elseif choice == "stand" then
+				exhibited += 1
 			end
 			next()
 		end
-		local sell = Kit.button(row, `VENDRE\n+{Ui.fmt(value)} cr`, Kit.GREEN, { Size = UDim2.fromOffset(156, 64), ZIndex = 55 })
+		local sell = Kit.button(row, `VENDRE\n+{Ui.fmt(value)} cr maintenant`, Kit.GREEN, { Name = "Sell", LayoutOrder = 1, Size = UDim2.fromOffset(249, 72), ZIndex = 55 })
 		sell.Activated:Connect(function()
 			pick("sell")
 		end)
-		local show = Kit.button(row, if free > 0 then `EXPOSER\n{free} libre(s)` else "EXPOSER\nstand plein", if free > 0 then Kit.ORANGE else Kit.GREY, { Size = UDim2.fromOffset(156, 64), ZIndex = 55, AutoButtonColor = free > 0 })
+		local show = Kit.button(row, if free > 0 then `EXPOSER\n+{rateText(rate)} cr/min` else "STAND PLEIN", if free > 0 then Kit.ORANGE else Kit.GREY, { Name = "Exhibit", LayoutOrder = 2, Size = UDim2.fromOffset(249, 72), ZIndex = 55, Active = free > 0, AutoButtonColor = free > 0 })
 		show.Activated:Connect(function()
 			if free > 0 then
 				pick("stand")
 			end
 		end)
 		local full = reserveN >= Collection.ReserveSize
-		local keep = Kit.button(row, `RÉSERVE\n{reserveN}/{Collection.ReserveSize}`, if full then Kit.GREY else Color3.fromRGB(150, 110, 70), { Size = UDim2.fromOffset(156, 64), ZIndex = 55, AutoButtonColor = not full })
+		local keep = Kit.button(body, if full then "RÉSERVE PLEINE" else `Décider plus tard  ·  Réserve {reserveN}/{Collection.ReserveSize}`, if full then Kit.GREY else Kit.DEEP, { Name = "Reserve", AnchorPoint = Vector2.new(0.5,1), Position = UDim2.new(0.5,0,1,-22), Size = UDim2.fromOffset(420, 50), ZIndex = 55, Active = not full, AutoButtonColor = not full })
 		keep.Activated:Connect(function()
 			if not full then
 				pick("reserve")
@@ -260,7 +272,7 @@ local function build(onClosed: (() -> ())?)
 		end
 		local name = if def then def.name else e.id
 		local headline = if v == "gold" then `DORÉE !  ×{variant.value}` elseif v == "rainbow" then `ARC-EN-CIEL !  ×{variant.value}` else "PROPRE !"
-		local big = Kit.label(body, { Position = UDim2.fromOffset(0, 346), Size = UDim2.new(1, 0, 0, 40), FontFace = Kit.FONT, TextSize = if v == "normal" then 28 else 36, TextColor3 = if v == "gold" then Color3.fromRGB(255, 214, 90) elseif v == "rainbow" then Color3.fromRGB(255, 255, 255) else Ui.TEXT, Text = headline, ZIndex = 56 })
+		local big = Kit.label(body, { Position = UDim2.fromOffset(0, 300), Size = UDim2.new(1, 0, 0, 40), FontFace = Kit.FONT, TextSize = if v == "normal" then 28 else 36, TextColor3 = if v == "gold" then Color3.fromRGB(255, 214, 90) elseif v == "rainbow" then Color3.fromRGB(255, 255, 255) else Ui.TEXT, Text = headline, ZIndex = 56 })
 		if v == "rainbow" then
 			task.spawn(function()
 				while big.Parent do
@@ -273,6 +285,23 @@ local function build(onClosed: (() -> ())?)
 		TweenService:Create(bigScale, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 		info.Text = `{name}  ·  {style.label}` .. (if v ~= "normal" then `  ·  {variant.label}` else "")
 		local lines = {}
+		local catalog = coll().catalog or {}
+		local rate = if def then ((Collection.Income :: any)[def.rarity] or 0) * variant.income * Collection.IncomeScale else 0
+		local seriesText = "Objet secret"
+		for _, series in Items.Series do
+			local list = Items.inSeries(series.id)
+			local count = 0
+			for _, entry in list do
+				if entry.id == e.id or (catalog[entry.id] or "") ~= "" then count += 1 end
+			end
+			local bonus = (Collection.SeriesBonus :: any)[series.id]
+			if count == #list and bonus and bonus.incomeMult then rate *= bonus.incomeMult end
+			if def and series.id == def.series then
+				seriesText = `{series.name}   {count}/{#list}`
+			end
+		end
+		sub.Text = seriesText .. "   •   Même vendu, il reste au catalogue"
+		sub.TextSize = 17
 		if res.duplicate then
 			table.insert(lines, `Doublon : déjà dans ta collection, vendu automatiquement +{Ui.fmt(res.value)} cr`)
 		end
@@ -287,33 +316,36 @@ local function build(onClosed: (() -> ())?)
 				end
 			end
 		end
-		Kit.label(body, { Position = UDim2.fromOffset(20, 410), Size = UDim2.new(1, -40, 0, 64), TextWrapped = true, TextSize = 19, TextColor3 = Kit.GOLD, FontFace = Kit.FONT, Text = table.concat(lines, "\n"), ZIndex = 56 })
+		if #lines == 0 then
+			table.insert(lines, if exhibited > 0 then "Vends pour financer ton équipement." else "Sur ton stand, il rapporte et reste à toi.")
+		end
+		Kit.label(body, { Position = UDim2.fromOffset(20, 350), Size = UDim2.new(1, -40, 0, 54), TextWrapped = true, TextSize = 18, TextColor3 = Kit.GOLD, FontFace = Kit.FONT, Text = table.concat(lines, "\n"), ZIndex = 56 })
 		if res.isNew or res.newVariant then
-			local badge = Kit.label(card, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -24, 0, 18), Size = UDim2.fromOffset(170, 40), Rotation = 12, BackgroundTransparency = 0, BackgroundColor3 = Ui.DANGER, FontFace = Kit.FONT, TextSize = if res.isNew then 24 else 16, Text = if res.isNew then "NOUVEAU !" else "NOUVELLE\nVARIANTE !", ZIndex = 60 })
+			local badge = Kit.label(card, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, 22, 0, 48), Size = UDim2.fromOffset(142, 40), Rotation = 12, BackgroundTransparency = 0, BackgroundColor3 = Ui.DANGER, FontFace = Kit.FONT, TextSize = if res.isNew then 24 else 16, Text = if res.isNew then "NOUVEAU !" else "NOUVELLE\nVARIANTE !", ZIndex = 60 })
 			Ui.corner(badge, 8)
 			local bs = Ui.new("UIScale", { Scale = 0 }, badge)
 			task.delay(0.35, function()
 				TweenService:Create(bs, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 				Audio.play("Pickup", 0.8, 1.6)
 			end)
-			Kit.label(body, { Position = UDim2.fromOffset(0, 388), Size = UDim2.new(1, 0, 0, 20), TextSize = 14, TextColor3 = Kit.GOLD, Text = "Ajouté au catalogue, pour toujours", ZIndex = 56 })
+
 		end
-		choices(index, e, res.value, res.duplicate == true)
+		choices(index, e, res.value, res.duplicate == true, rate)
 	end
 
 	showItem = function(index: number)
 		clear()
 		local e = queue[index]
 		header.Text = `NETTOYAGE  ·  {index} / {total}`
-		sub.Text = "Frotte la vase pour découvrir ta trouvaille"
+		sub.Text = "Glisse sur l’objet ou touche FROTTER"
 		local style = Ui.rarity(e.id)
-		local card = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(300, 300), BackgroundColor3 = Color3.fromRGB(18, 42, 62), ZIndex = 54, ClipsDescendants = false }, body)
+		local card = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(270, 248), BackgroundColor3 = Color3.fromRGB(18, 42, 62), ZIndex = 54, ClipsDescendants = false }, body)
 		Ui.corner(card, 22)
 		Ui.stroke(card, style.color, 5, 0)
-		local rarityTag = Kit.label(card, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(150, 26), BackgroundTransparency = 0, BackgroundColor3 = style.color, FontFace = Kit.FONT, TextSize = 17, Text = Ui.upper(style.label), ZIndex = 58 })
+		local rarityTag = Kit.label(card, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = UDim2.fromOffset(142, 26), BackgroundTransparency = 0, BackgroundColor3 = style.color, FontFace = Kit.FONT, TextSize = 17, Text = Ui.upper(style.label), ZIndex = 58 })
 		Ui.corner(rarityTag, 6)
 		local view = Ui.new("Frame", { Position = UDim2.fromOffset(20, 40), Size = UDim2.new(1, -40, 1, -60), BackgroundTransparency = 1, ZIndex = 57 }, card)
-		local info = Kit.label(body, { Position = UDim2.fromOffset(0, 316), Size = UDim2.new(1, 0, 0, 24), TextSize = 18, FontFace = Kit.FONT, Text = "", ZIndex = 56 })
+		local info = Kit.label(body, { Position = UDim2.fromOffset(0, 266), Size = UDim2.new(1, 0, 0, 24), TextSize = 18, FontFace = Kit.FONT, Text = "", ZIndex = 56 })
 		if e.c then
 			-- Déjà nettoyé (partie précédente interrompue) : directement au choix
 			local value = math.floor(e.b * Collection.variant(e.v or "normal").value + 0.5)
@@ -322,7 +354,7 @@ local function build(onClosed: (() -> ())?)
 		end
 		info.Text = `??? · {style.label} · couvert de vase`
 		local _, model = Ui.viewport(view, e.id, { mud = true, spin = true })
-		local scrub = Kit.button(body, "🧽  FROTTER", Kit.ORANGE, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(280, 64), ZIndex = 55 })
+		local scrub = Kit.button(body, "🧽  FROTTER", Kit.ORANGE, { Name = "Scrub", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(280, 64), ZIndex = 55 })
 		local progress = Ui.new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 356), Size = UDim2.fromOffset(280, 12), BackgroundColor3 = Kit.INK, ZIndex = 55 }, body)
 		Ui.corner(progress, 6)
 		local fill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(120, 210, 255), ZIndex = 56 }, progress)
@@ -330,7 +362,7 @@ local function build(onClosed: (() -> ())?)
 		local taps = 0
 		local NEED = 3
 		results[e.u] = nil
-		scrub.Activated:Connect(function()
+		local function rub()
 			if taps >= NEED then
 				return
 			end
@@ -387,11 +419,33 @@ local function build(onClosed: (() -> ())?)
 				TweenService:Create(flash, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
 				sub.Text = ""
 				if not res then
-					sub.Text = "Le port ne répond pas : réessaie au bac de nettoyage."
+					sub.Text = "Connexion interrompue. Retourne au bac."
+					Kit.button(body, "FERMER", Kit.DEEP, { Position = UDim2.fromOffset(150, 450), Size = UDim2.fromOffset(260, 62), ZIndex = 60 }).Activated:Connect(close)
 					return
 				end
 				reveal(index, e, card, view, info, res)
 			end)
+		end
+		scrub.Activated:Connect(rub)
+		local surface = Ui.new("TextButton", { Name = "Rub", Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1,1), ZIndex = 60 }, card)
+		local previous: Vector3? = nil
+		local finger: InputObject? = nil
+		surface.InputBegan:Connect(function(input: InputObject)
+			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+				finger, previous = input, input.Position
+			end
+		end)
+		surface.InputEnded:Connect(function(input: InputObject)
+			if input == finger then finger, previous = nil, nil end
+		end)
+		surface.InputChanged:Connect(function(input: InputObject)
+			local last, active = previous, finger
+			if not last or not active or taps >= NEED then return end
+			if input ~= active and (input.UserInputType ~= Enum.UserInputType.MouseMovement or active.UserInputType ~= Enum.UserInputType.MouseButton1) then return end
+			if (input.Position - last).Magnitude >= surface.AbsoluteSize.X * 0.18 then
+				previous = input.Position
+				rub()
+			end
 		end)
 	end
 

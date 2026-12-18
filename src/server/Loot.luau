@@ -14,7 +14,7 @@ local Tuning = require(Config:WaitForChild("Tuning"))
 local ItemModels = require(script.Parent:WaitForChild("ItemModels"))
 local ItemStyle = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ItemStyle"))
 
-export type LootItem = { id: string, name: string, rarity: string, value: number }
+export type LootItem = { id: string, name: string, rarity: string, value: number, pickupId: number? }
 
 local Loot = {}
 
@@ -74,6 +74,7 @@ local function defOf(id: string)
 end
 
 -- Crée l'objet physique ramassable.
+local nextPickupId = 0
 function Loot.spawnAt(item: LootItem, position: Vector3): BasePart
 	assert(folder, "Loot.setup doit être appelé avant spawnAt")
 	local style = Items.Rarities[item.rarity] or Items.Rarities.Common
@@ -139,6 +140,11 @@ function Loot.spawnAt(item: LootItem, position: Vector3): BasePart
 	part:SetAttribute("ItemName", item.name)
 	part:SetAttribute("Rarity", item.rarity)
 	part:SetAttribute("Value", item.value)
+	if not item.pickupId then
+		nextPickupId += 1
+		item.pickupId = nextPickupId
+	end
+	part:SetAttribute("PickupId", item.pickupId)
 	part:AddTag("Loot")
 
 	local prompt = Instance.new("ProximityPrompt")
@@ -175,6 +181,7 @@ end
 
 function Loot.readItem(part: BasePart): LootItem
 	return {
+		pickupId = part:GetAttribute("PickupId") :: number?,
 		id = part:GetAttribute("ItemId") :: string,
 		name = part:GetAttribute("ItemName") :: string,
 		rarity = part:GetAttribute("Rarity") :: string,
@@ -282,7 +289,8 @@ function Loot.populate(playerCount: number, sealed: { [string]: boolean }?, seal
 				spot = takeSpot(floor, true) or takeSpot(floor, false)
 			end
 			if spot then
-				Loot.spawnAt(it, spot.Position)
+				local spawned = Loot.spawnAt(it, spot.Position)
+				if p == 1 and k == 1 then spawned:AddTag("IntroTreasure") end
 			end
 		end
 	end

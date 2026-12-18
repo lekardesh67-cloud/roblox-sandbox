@@ -57,7 +57,7 @@ type PState = {
 	oxygenMax: number,
 	maxFloor: number,
 	waterSpeed: number,
-	touched: number, -- objets ramassés (XP)
+	seenLoot: { [number]: boolean },
 	startedAt: number, -- entrée dans l'hôtel (XP : temps survécu)
 	endedAt: number?,
 	heldUntil: number, -- tenu par le Groom (secoué) jusqu'à cet instant
@@ -341,6 +341,13 @@ end
 -- Sac
 ---------------------------------------------------------------------------
 
+local function countPickup(player: Player, seen: { [number]: boolean }, item: Loot.LootItem)
+	local id = item.pickupId
+	if not id or seen[id] then return end
+	seen[id] = true
+	player:SetAttribute("RunTouched", ((player:GetAttribute("RunTouched") :: number?) or 0) + 1)
+end
+
 local function onPickup(player: Player, part: BasePart)
 	local s = states[player]
 	if phase ~= "Prep" and phase ~= "Rising" then
@@ -353,7 +360,7 @@ local function onPickup(player: Player, part: BasePart)
 	if #s.bag < s.capacity then
 		part:Destroy()
 		table.insert(s.bag, item)
-		player:SetAttribute("RunTouched", ((player:GetAttribute("RunTouched") :: number?) or 0) + 1)
+		countPickup(player, s.seenLoot, item)
 		syncPlayer(player)
 		Noise.emit(part.Position, Tuning.Noise.Pickup, player, "pickup")
 		Sfx.event(player, { type = "pickup", id = item.id, name = item.name, value = item.value, rarity = item.rarity })
@@ -382,7 +389,7 @@ local function onReplaceChoice(player: Player, index: any)
 	local dropped = table.remove(s.bag, index) :: Loot.LootItem
 	part:Destroy()
 	table.insert(s.bag, newItem)
-	player:SetAttribute("RunTouched", ((player:GetAttribute("RunTouched") :: number?) or 0) + 1)
+	countPickup(player, s.seenLoot, newItem)
 	Loot.spawnAt(dropped, root.Position - Vector3.new(0, 2, 0))
 	syncPlayer(player)
 	say(player, `{dropped.name} déposé, {newItem.name} ramassé`, "info")
@@ -422,6 +429,8 @@ local function activate(player: Player, slot: number)
 	s.waterSpeed = Tuning.Water.SlowWalkSpeed + Profile.level(player, "fins") * (Upgrades.get("fins") :: any).effect
 	s.oxygen = s.oxygenMax
 	s.maxFloor = 1
+	table.clear(s.seenLoot)
+	player:SetAttribute("RoofOnly", false)
 	player:SetAttribute("RunTouched", 0)
 	s.startedAt = os.clock()
 	s.endedAt = nil
@@ -675,6 +684,10 @@ local function step(dt: number)
 		end
 		if floor > s.maxFloor then
 			s.maxFloor = floor
+			local commit = Tuning.Extraction.CommitAfterFloor
+			if commit and floor >= commit then
+				player:SetAttribute("RoofOnly", true)
+			end
 			if floor > (player:GetAttribute("BestFloor") or 1) then
 				player:SetAttribute("BestFloor", floor)
 				Profile.markDirty(player)
@@ -811,7 +824,7 @@ local function addPlayer(player: Player)
 		oxygenMax = Tuning.Oxygen.Base,
 		maxFloor = 1,
 		waterSpeed = Tuning.Water.SlowWalkSpeed,
-		touched = 0,
+		seenLoot = {},
 		startedAt = 0,
 		heldUntil = 0,
 		xpDone = true,

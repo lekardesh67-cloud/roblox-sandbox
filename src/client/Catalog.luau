@@ -54,11 +54,11 @@ end
 
 -- 1.5 -> « 1,5 » ; 3.0 -> « 3 »
 local function num(n: number): string
-	local r = math.floor(n * 10 + 0.5) / 10
+	local r = math.floor(n * 100 + 0.5) / 100
 	if r == math.floor(r) then
 		return Ui.fmt(r)
 	end
-	return (string.gsub(string.format("%.1f", r), "%.", ","))
+	return (string.gsub(string.format("%.2f", r), "%.", ","))
 end
 
 local VARIANT_COLORS = { gold = Color3.fromRGB(255, 205, 70), rainbow = Color3.fromRGB(255, 120, 200) }

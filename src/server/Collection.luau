@@ -140,7 +140,7 @@ local function publish(player: Player)
 	player:SetAttribute("CollJson", HttpService:JSONEncode({ catalog = c.catalog, reserve = c.reserve, stand = c.stand, pending = pending }))
 	player:SetAttribute("PendingCount", #c.pending)
 	player:SetAttribute("StandSlots", Coll.slots(player))
-	player:SetAttribute("StandRate", math.floor(Coll.rate(player) * 10 + 0.5) / 10)
+	player:SetAttribute("StandRate", Coll.rate(player))
 	player:SetAttribute("Till", math.floor(c.till))
 	local done = {}
 	for id, ok in Coll.seriesDone(player) do
