@@ -106,6 +106,11 @@ function Lobby.init(opts: Options)
 	Displays.init(port)
 	Shuttles.init(port, { launch = opts.launch, busy = opts.busy })
 	PortLife.init(port)
+	-- Outils de test de Cyrille (zone et menu F6) : Studio uniquement, rien hors Studio
+	local devTools = script.Parent:FindFirstChild("DevTools")
+	if devTools and game:GetService("RunService"):IsStudio() then
+		(require(devTools) :: any).init()
+	end
 
 	-- Boutique : achats validés côté serveur, jamais pendant une partie
 	local openShop = Net.get(Net.Names.OpenShop)

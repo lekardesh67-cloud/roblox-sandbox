@@ -46,6 +46,8 @@ if role ~= "game" then
 	ShuttleHud.start()
 	PortMood.start()
 	PortGuide.start()
+	require(script:WaitForChild("Property")).start() -- fenêtre d'amélioration, construction animée
+	task.spawn(require(script:WaitForChild("DevMenu")).start) -- outils de test : Studio uniquement
 	-- En dernier : le menu masque les interfaces créées ci-dessus. Dans le lieu « partie »,
 	-- le joueur vient du port : pas de menu d'accueil, la partie commence directement.
 	task.spawn(MainMenu.start)
