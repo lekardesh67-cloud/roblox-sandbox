@@ -367,8 +367,8 @@ function B.build(): Model
 	local eyes = Instance.new("PointLight")
 	eyes.Name = "EyeGlow"
 	eyes.Color = Color3.fromRGB(255, 214, 150)
-	eyes.Range = 3.2
-	eyes.Brightness = 0.9
+	eyes.Range = 6
+	eyes.Brightness = 1.3
 	eyes.Shadows = false
 	local glowAnchor = Instance.new("Attachment")
 	glowAnchor.Name = "EyeGlowAt"
