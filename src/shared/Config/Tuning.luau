@@ -132,6 +132,14 @@ Tuning.Survival = {
 	ConsumablesPerFloor = 3, -- objets de survie posés par étage
 }
 
+-- Guide discret (client Coach) : une aide courte à la fois, sans fenêtre bloquante.
+Tuning.Coach = {
+	NoviceRuns = 3, -- aides de découverte pendant les 3 premières parties
+	HintSeconds = 5.5, -- durée d'une bulle
+	ChoiceSeconds = 7, -- choix du 3e étage et point de non-retour
+	NoReturnDistance = 18, -- studs de l'escalier du 3e : avertissement de non-retour
+}
+
 Tuning.Objectives = {
 	-- Les clés, fusibles et batteries apparaissent au moins à cette distance des escaliers.
 	MinDistanceFromStairs = 28,

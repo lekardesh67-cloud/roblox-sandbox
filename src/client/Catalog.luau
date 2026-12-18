@@ -540,8 +540,11 @@ function Catalog.start()
 	local pulse = Ui.new("UIScale", {}, cleanBtn)
 	local function refresh()
 		-- Masqués pendant une fenêtre (boutique, collection, nettoyage…) : pas de clic par-dessus
-		local atPort = player:GetAttribute("Status") ~= "active" and player:GetAttribute("WindowOpen") ~= true
 		local n = (player:GetAttribute("PendingCount") :: number?) or 0
+		-- Nouveau joueur sans rien à gérer : seule la navette compte (rien ne le détourne
+		-- de son premier départ). Les boutons arrivent au premier retour.
+		local firstTrip = ((player:GetAttribute("Runs") :: number?) or 0) == 0 and n == 0
+		local atPort = player:GetAttribute("Status") ~= "active" and player:GetAttribute("WindowOpen") ~= true and not firstTrip
 		column.Visible = atPort
 		bookBtn.Visible = atPort
 		standBtn.Visible = atPort
@@ -549,7 +552,7 @@ function Catalog.start()
 		cleanBtn.Visible = atPort and n > 0
 		cleanBtn.Label.Text = `🧽 NETTOYER ({n})`
 	end
-	for _, attr in { "Status", "PendingCount", "WindowOpen" } do
+	for _, attr in { "Status", "PendingCount", "WindowOpen", "Runs" } do
 		player:GetAttributeChangedSignal(attr):Connect(refresh)
 	end
 	refresh()

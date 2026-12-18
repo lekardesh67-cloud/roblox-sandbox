@@ -46,10 +46,21 @@ function Waypoints.start()
 	RunService.RenderStepped:Connect(function()
 		local now = os.clock()
 		-- position à chaque image (suit la caméra), décision toutes les 0,25 s
-		for key, m in markers do
+		local onScreen: { Frame } = {}
+		for _, key in ORDER do
+			local m = markers[key]
 			local pl = placed[key]
 			if pl then
 				m:place(pl.pos, pl.text)
+				-- Deux repères au même endroit de l'écran : le second passe en dessous
+				local f = (m :: any).frame :: Frame
+				for _, other in onScreen do
+					local d = f.Position - other.Position
+					if math.abs(d.X.Offset) < 190 and math.abs(d.Y.Offset) < 80 then
+						f.Position = other.Position + UDim2.fromOffset(0, 84)
+					end
+				end
+				table.insert(onScreen, f)
 			else
 				m:hide()
 			end

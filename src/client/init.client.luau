@@ -37,6 +37,7 @@ Pings.start()
 Cleaning.start()
 Catalog.start()
 ToolsClient.start()
+require(script:WaitForChild("Coach")).start()
 if role ~= "game" then
 	ShuttleHud.start()
 	PortMood.start()

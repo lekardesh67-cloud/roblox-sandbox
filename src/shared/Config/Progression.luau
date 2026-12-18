@@ -12,6 +12,7 @@ Progression.Xp = {
 	PerItem = 8, -- par objet ramassé (butin, objets de survie, clé, fusible...)
 	PerMinute = 12, -- temps survécu dans l'hôtel
 	Extracted = 40, -- sorti vivant avec le sac
+	Roof = 60, -- en plus : évasion par le toit (l'accomplissement prestigieux, sprint 02)
 }
 
 -- Courbe : les premiers niveaux tombent en 1 ou 2 parties (une partie rapporte environ
@@ -61,7 +62,7 @@ function Progression.level(xp: number): (number, number, number)
 	return level, rest, Progression.need(level)
 end
 
-export type RunStats = { maxFloor: number, touched: number, seconds: number, extracted: boolean }
+export type RunStats = { maxFloor: number, touched: number, seconds: number, extracted: boolean, roof: boolean? }
 
 -- Détail de l'XP d'une partie : { total, lines = { { label, xp } } }
 function Progression.runXp(s: RunStats): { total: number, lines: { { any } } }
@@ -74,6 +75,9 @@ function Progression.runXp(s: RunStats): { total: number, lines: { { any } } }
 	}
 	if s.extracted then
 		table.insert(lines, { "Extraction réussie", X.Extracted })
+		if s.roof then
+			table.insert(lines, { "Évasion par le toit", X.Roof })
+		end
 	end
 	local total = 0
 	for _, l in lines do

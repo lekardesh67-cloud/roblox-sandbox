@@ -933,25 +933,49 @@ function Hud.start()
 		o.Destroying:Connect(function()
 			player:SetAttribute("SummaryOpen", nil)
 		end)
-		local p = panel(o, 480, if xp then 470 else 330, 31)
+		local p = panel(o, 500, if xp then 500 else 360, 31)
+		-- Style du kit : réussite sur fond lagon, échec sur fond lie-de-vin
+		local success = s.result == "extracted"
+		local roof = success and s.where == "toit"
+		Kit.panel(p, if success then nil else Color3.fromRGB(92, 46, 60))
 		local t = TITLES[s.result] or { "FIN", TEXT }
-		text(p, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 40), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 34, Text = t[1], TextColor3 = t[2], ZIndex = 32 })
-		local big = text(p, { Position = UDim2.fromOffset(0, 78), Size = UDim2.new(1, 0, 0, 50), TextXAlignment = Enum.TextXAlignment.Center, FontFace = HEAVY, TextSize = 44, ZIndex = 32 })
+		if roof then
+			-- Évasion par le toit : l'accomplissement prestigieux, rayons dorés qui tournent
+			t = { "ÉVASION PAR LE TOIT !", Kit.GOLD }
+			local rays = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(900, 900), BackgroundTransparency = 1, ZIndex = 30 }, o)
+			new("UIScale", { Scale = scale.Scale }, rays)
+			for k = 0, 11 do
+				local r = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(44, 900), Rotation = k * 15, BackgroundColor3 = if k % 2 == 0 then Kit.GOLD else Kit.ORANGE, BackgroundTransparency = 0.72, BorderSizePixel = 0, ZIndex = 30 }, rays)
+				new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }) }, r)
+			end
+			task.spawn(function()
+				while rays.Parent do
+					rays.Rotation += 0.25
+					task.wait()
+				end
+			end)
+			Audio.play("Coins", 1, 0.8)
+		elseif success then
+			t = { "SORTI VIVANT !", GOOD }
+		end
+		Kit.label(p, { Position = UDim2.fromOffset(0, 20), Size = UDim2.new(1, 0, 0, 44), TextSize = if roof then 38 else 36, Text = t[1], TextColor3 = t[2], ZIndex = 32 })
+		local big = text(p, { Position = UDim2.fromOffset(0, 78), Size = UDim2.new(1, 0, 0, 50), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Kit.FONT, TextSize = 44, ZIndex = 32 })
 		local lines = {}
 		if s.result == "extracted" then
-			table.insert(lines, `Sortie : {s.where}`)
+			-- Valeur estimée du sac, à ne pas confondre avec l'argent encaissé (après le nettoyage)
+			table.insert(lines, if (s.gained or 0) > 0 then `Valeur estimée : {s.gained} cr · encaissée au port` else `Sortie : {s.where}`)
 		else
-			table.insert(lines, "Le sac est resté dans l'hôtel… pas ton expérience")
+			table.insert(lines, if (s.lost or 0) > 0 then `Perdu dans l'hôtel : {s.lost} cr… pas ton expérience` else "Le sac est resté dans l'hôtel… pas ton expérience")
 		end
 		table.insert(lines, `Étage atteint : {s.maxFloor}   ·   Record : {s.bestFloor}`)
 		if s.result == "extracted" and s.items then
-			table.insert(lines, if s.items > 0 then "Au port : nettoie la vase pour découvrir leur variante" else "Rien rapporté cette fois")
+			table.insert(lines, if s.items > 0 then "Nettoie la vase au port : que cachent-ils ?" else "Rien rapporté cette fois")
 		else
 			table.insert(lines, `Banque : {s.credits} cr`)
 		end
 		local labels = {}
 		for i, line in lines do
-			local l = text(p, { Position = UDim2.fromOffset(0, 138 + (i - 1) * 28), Size = UDim2.new(1, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = DIM, Text = line, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 32 })
+			local l = text(p, { Position = UDim2.fromOffset(0, 138 + (i - 1) * 28), Size = UDim2.new(1, 0, 0, 22), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Kit.SOFT, FontFace = Kit.FONT, TextSize = 18, Text = line, TextTransparency = 1, TextStrokeTransparency = 1, ZIndex = 32 })
 			table.insert(labels, l)
 		end
 
@@ -981,10 +1005,10 @@ function Hud.start()
 			xpLevel = text(blk, { Position = UDim2.fromOffset(0, 126), Size = UDim2.new(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Center, FontFace = BOLD, TextSize = 17, Text = `{Progression.title(xp.levelBefore)} · niv. {xp.levelBefore}`, ZIndex = 33 })
 		end
 
-		local cont = button(p, "Continuer", Color3.fromRGB(55, 58, 70), {
+		local cont = Kit.button(p, "CONTINUER", if success then Kit.ORANGE else Kit.DEEP, {
 			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -18),
-			Size = UDim2.fromOffset(200, 42),
+			Position = UDim2.new(0.5, 0, 1, -22),
+			Size = UDim2.fromOffset(240, 58),
 			ZIndex = 32,
 		})
 		cont.Activated:Connect(function()
@@ -1011,7 +1035,7 @@ function Hud.start()
 				Audio.play("Coins")
 			end
 			for _, l in labels do
-				TweenService:Create(l, TweenInfo.new(0.3), { TextTransparency = 0, TextStrokeTransparency = 0.75 }):Play()
+				TweenService:Create(l, TweenInfo.new(0.3), { TextTransparency = 0, TextStrokeTransparency = 0.4 }):Play()
 				task.wait(0.2)
 			end
 			if xp and xpBlock and xpTitle and xpFill and xpLevel then

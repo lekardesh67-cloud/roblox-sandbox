@@ -207,7 +207,7 @@ end
 
 -- XP de récupérateur : gagnée à chaque partie, même en mourant (on perd le sac, jamais
 -- la progression). Renvoie le détail pour le bilan.
-local function grantXp(player: Player, extracted: boolean): { [string]: any }?
+local function grantXp(player: Player, extracted: boolean, roof: boolean?): { [string]: any }?
 	local s = states[player]
 	if not s or s.xpDone then
 		return nil
@@ -218,6 +218,7 @@ local function grantXp(player: Player, extracted: boolean): { [string]: any }?
 		touched = (player:GetAttribute("RunTouched") :: number?) or 0,
 		seconds = os.clock() - s.startedAt,
 		extracted = extracted,
+		roof = roof,
 	})
 	local before, after = Profile.addRun(player, run.total, not extracted)
 	Collection.setLastXp(player, run.total)
@@ -229,7 +230,7 @@ end
 local function sendSummary(player: Player, result: string, gained: number, lost: number, where: string?, items: number?)
 	local s = states[player]
 	local runIndex = ((player:GetAttribute("Runs") :: number?) or 0) + 1
-	local xp = grantXp(player, result == "extracted")
+	local xp = grantXp(player, result == "extracted", result == "extracted" and where == "toit")
 	if xp then -- une seule fois par partie
 		Telemetry.runEnded(player, runIndex, result, gained, if s then s.maxFloor else 1, gained + lost, where)
 	end
