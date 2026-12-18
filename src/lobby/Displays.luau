@@ -34,6 +34,10 @@ type Stand = {
 	shown: Folder?,
 	units: { Model }, -- meubles Display1..5 (4 emplacements chacun)
 	hidden: Folder, -- meubles pas encore débloqués, hors du monde
+	decorOwner: Player?, -- propriétaire et niveau du décor posé (animation de construction)
+	decorTier: number?,
+	decorLoaded: boolean?, -- décor posé profil chargé : une hausse ensuite est un achat
+	board: BasePart?, -- panneau d'amélioration devant la propriété
 }
 
 local stands: { Stand } = {}
@@ -75,6 +79,68 @@ local function signParts(s: Stand): (TextLabel?, TextLabel?, TextLabel?, TextLab
 	return sign and sign:FindFirstChild("Title") :: TextLabel?, sign and sign:FindFirstChild("Info") :: TextLabel?, sign and sign:FindFirstChild("Rate") :: TextLabel?, boardText, board
 end
 
+-- Panneau des travaux (sprint 03A.1) : niveau de la propriété et prochaine construction,
+-- lisible par tous ; seul le propriétaire peut l'utiliser (invite → fenêtre d'amélioration).
+local function boardGui(board: BasePart): (TextLabel, TextLabel, TextLabel)
+	local gui = board:FindFirstChild("UpgradeGui") :: SurfaceGui?
+	if not gui then
+		local g = Instance.new("SurfaceGui")
+		g.Name = "UpgradeGui"
+		g.Face = Enum.NormalId.Front
+		g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		g.PixelsPerStud = 60
+		g.LightInfluence = 0.3
+		g.MaxDistance = 60
+		local function line(name: string, y: number, h: number, color: Color3)
+			local t = Instance.new("TextLabel")
+			t.Name = name
+			t.BackgroundTransparency = 1
+			t.Position = UDim2.fromScale(0.05, y)
+			t.Size = UDim2.fromScale(0.9, h)
+			t.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+			t.TextScaled = true
+			t.TextColor3 = color
+			t.Text = ""
+			t.Parent = g
+		end
+		line("Head", 0.06, 0.3, Color3.fromRGB(255, 226, 120))
+		line("Level", 0.38, 0.24, Color3.fromRGB(255, 244, 220))
+		line("Next", 0.66, 0.26, Color3.fromRGB(150, 255, 200))
+		g.Parent = board
+		gui = g
+	end
+	local g = gui :: SurfaceGui
+	return g:FindFirstChild("Head") :: TextLabel, g:FindFirstChild("Level") :: TextLabel, g:FindFirstChild("Next") :: TextLabel
+end
+
+local function refreshBoard(s: Stand)
+	local board = s.board
+	if not board or board.Name == "SignBoard" then
+		return
+	end
+	local head, level, nextLine = boardGui(board)
+	local owner = s.owner
+	if not owner then
+		head.Text = "🔨 TRAVAUX"
+		level.Text = `Propriété n° {s.index} · libre`
+		nextLine.Text = ""
+		return
+	end
+	local lvl = Collection.level(owner)
+	local def = CollectionCfg.property(lvl)
+	local nextDef = CollectionCfg.Property[lvl + 1]
+	head.Text = if nextDef then "🔨 AMÉLIORER" else "★ PROPRIÉTÉ COMPLÈTE"
+	level.Text = `{string.rep("★", lvl)} {def.name} · {def.slots} places`
+	if nextDef then
+		local score = (owner:GetAttribute("StandScore") :: number?) or 0
+		nextLine.Text = if score >= nextDef.prestige then `→ {nextDef.name} : prête !` else `→ {nextDef.name} · prestige {score}/{nextDef.prestige}`
+		nextLine.TextColor3 = if score >= nextDef.prestige then Color3.fromRGB(150, 255, 200) else Color3.fromRGB(255, 214, 120)
+	else
+		nextLine.Text = "Musée des trésors"
+		nextLine.TextColor3 = Color3.fromRGB(255, 214, 120)
+	end
+end
+
 -- Enseigne, panneau, caisse
 local function refreshSign(s: Stand)
 	local title, info, rate, boardText, board = signParts(s)
@@ -94,8 +160,8 @@ local function refreshSign(s: Stand)
 		if rate then
 			local r = (owner:GetAttribute("StandRate") :: number?) or 0
 			local shown = if r >= 10 then tostring(math.floor(r + 0.5)) else tostring(r)
-			local tierIdx = (owner:GetAttribute("StandTier") :: number?) or 1
-			local tierName = string.rep("★", tierIdx) .. " " .. CollectionCfg.StandTiers[tierIdx].name
+			local tierIdx = Collection.level(owner)
+			local tierName = string.rep("★", tierIdx) .. " " .. CollectionCfg.property(tierIdx).name
 			rate.Text = (if r > 0 then `+{shown} cr/min` else "Pas encore d'objet exposé") .. `  ·  {tierName}`
 		end
 		if boardText then
@@ -140,6 +206,7 @@ local function refreshSign(s: Stand)
 	if collect and owner then
 		collect.ObjectText = `Caisse : {(owner:GetAttribute("Till") :: number?) or 0} cr`
 	end
+	refreshBoard(s)
 end
 
 -- Le stand le plus aimé du serveur brille (au moins un 👍)
@@ -283,12 +350,42 @@ end
 local CREAM = Color3.fromRGB(255, 244, 220)
 local tierTemplates: Folder? = nil
 
+-- Un calque n'est utilisable que s'il a son repère Origin. La synchronisation Rojo (rojo
+-- serve) perd les références comme PrimaryPart : on ne s'y fie jamais, on remet Origin en
+-- PrimaryPart à chaque pose (sprint 03A.1, décalages de 4,5 à 10,8 studs sinon).
+local function validLayer(t: Instance?): boolean
+	if not t or not t:IsA("Model") then
+		return false
+	end
+	local origin = t:FindFirstChild("Origin")
+	return origin ~= nil and origin:IsA("BasePart")
+end
+
 local function templates(): Folder?
 	if not tierTemplates then
 		local assets = ServerStorage:FindFirstChild("StudioAssets")
 		tierTemplates = assets and assets:FindFirstChild("StandTiers") :: Folder?
+		if tierTemplates then
+			for n = 2, #CollectionCfg.Property do
+				if not validLayer(tierTemplates:FindFirstChild(`Tier{n}`)) then
+					warn(`[Displays] Calque Tier{n} absent ou sans pièce Origin : ce niveau n'aura pas de décor.`)
+				end
+			end
+			-- Copie pour l'aperçu des clients (panneau d'amélioration), une seule fois
+			if not ReplicatedStorage:FindFirstChild("StandTierPreview") then
+				local copy = tierTemplates:Clone()
+				copy.Name = "StandTierPreview"
+				copy.Parent = ReplicatedStorage
+			end
+		end
 	end
 	return tierTemplates
+end
+
+-- Pose un calque cloné sur le repère de la propriété, Origin sur TierOrigin
+local function placeLayer(layer: Model, origin: BasePart)
+	layer.PrimaryPart = layer:FindFirstChild("Origin") :: BasePart
+	layer:PivotTo(origin.CFrame)
 end
 
 local function paint(root: Instance, accent: Color3)
@@ -307,17 +404,25 @@ local function paint(root: Instance, accent: Color3)
 	end
 end
 
+local portEvent = Net.get(Net.Names.PortEvent)
+
 local function refreshDecor(s: Stand, forced: number?)
 	local old = s.model:FindFirstChild("TierDecor")
 	local owner = s.owner
-	local tier = forced or (if owner then (owner:GetAttribute("StandTier") :: number?) or 1 else 1)
-	if old and old:GetAttribute("Tier") == tier then
+	local tier = forced or (if owner then Collection.level(owner) else 1)
+	local oldTier = if old then (old:GetAttribute("Tier") :: number?) or 1 else 1
+	if old and oldTier == tier then
 		return
 	end
+	-- Construction en direct : même propriétaire, niveau supérieur (achat au panneau)
+	local built = not forced and owner ~= nil and s.decorOwner == owner and s.decorLoaded == true and tier > (s.decorTier or 1)
+	s.decorOwner = owner
+	s.decorTier = tier
+	s.decorLoaded = owner ~= nil and Profile.isLoaded(owner)
 	if old then
 		old:Destroy()
 	end
-	-- Enseigne flottante plus haute quand le portique Art déco apparaît (palier 4 et plus)
+	-- Enseigne flottante plus haute quand le portique Art déco apparaît (niveau 4 et plus)
 	local anchor = s.model:FindFirstChild("SignAnchor")
 	local signGui = anchor and anchor:FindFirstChild("Sign") :: BillboardGui?
 	if signGui then
@@ -325,6 +430,11 @@ local function refreshDecor(s: Stand, forced: number?)
 	end
 	local origin = s.model:FindFirstChild("TierOrigin") :: BasePart?
 	local source = templates()
+	if built then
+		-- Annoncé avant la pose : les clients masquent les nouvelles pièces dès leur arrivée
+		-- et les font apparaître de bas en haut (PortMood)
+		portEvent:FireAllClients({ type = "built", index = s.index, tier = tier, from = oldTier })
+	end
 	if tier < 2 or not origin or not source then
 		return
 	end
@@ -333,11 +443,12 @@ local function refreshDecor(s: Stand, forced: number?)
 	folder.Name = "TierDecor"
 	folder:SetAttribute("Tier", tier)
 	for n = 2, tier do
-		local t = source:FindFirstChild(`Tier{n}`) :: Model?
-		if t then
-			local layer = t:Clone()
-			layer:PivotTo(origin.CFrame)
+		local t = source:FindFirstChild(`Tier{n}`)
+		if validLayer(t) then
+			local layer = (t :: Model):Clone()
+			placeLayer(layer, origin)
 			paint(layer, accent)
+			layer:SetAttribute("Tier", n)
 			layer.Parent = folder
 		end
 	end
@@ -443,6 +554,17 @@ function Displays.init(port: Model)
 				end
 			end)
 		end
+		-- Panneau des travaux (sprint 03A.1) : sans panneau dans l'export, l'enseigne de la
+		-- façade porte l'invite (ancien port)
+		local board = (s.model:FindFirstChild("UpgradeBoard", true) or s.model:FindFirstChild("SignBoard")) :: BasePart?
+		s.board = board
+		if board then
+			prompt(board, "UpgradePrompt", "Améliorer ma propriété", "Panneau des travaux", "OwnerPrompt", function(player)
+				if s.owner == player then
+					collEvent:FireClient(player, { type = "open", screen = "upgrade" })
+				end
+			end)
+		end
 		-- Lutrin des collections (village v6) : le propriétaire consulte son catalogue sur place
 		local book = s.model:FindFirstChild("LecternDesk", true) :: BasePart?
 		if book then
@@ -485,7 +607,7 @@ function Displays.init(port: Model)
 		end
 	end)
 	local function watch(player: Player)
-		for _, attr in { "AccountLevel", "Till", "StandRate", "SpecialTitle", "StandTier" } do
+		for _, attr in { "AccountLevel", "Till", "StandRate", "SpecialTitle", "StandTier", "StandScore" } do
 			player:GetAttributeChangedSignal(attr):Connect(function()
 				local s = standOf(player)
 				if s then

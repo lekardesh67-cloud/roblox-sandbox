@@ -138,7 +138,7 @@ local function backUnit(m: Model, cf: CFrame, side: number, first: number)
 	local u = Kit.model(m, if side < 0 then "Display4" else "Display5")
 	local xc = side * 3.9
 	Kit.part(u, "Cabinet", Vector3.new(4.2, 1.6, 1.6), cf * CFrame.new(xc, 0.8, 5.1), { Color = WOOD, Material = Enum.Material.Wood })
-	Kit.part(u, "Shelf", Vector3.new(4.2, 0.2, 1.3), cf * CFrame.new(xc, 3.3, 5.3), { Color = WOOD_LIGHT, Material = Enum.Material.Wood })
+	Kit.part(u, "Shelf", Vector3.new(3.8, 0.2, 1.3), cf * CFrame.new(xc, 3.3, 5.3), { Color = WOOD_LIGHT, Material = Enum.Material.Wood })
 	for _, sx in { -2, 2 } do
 		Kit.part(u, "Upright", Vector3.new(0.2, 3.4, 1.3), cf * CFrame.new(xc + sx, 1.7 + 1.6, 5.3), { Color = WOOD_DARK, Material = Enum.Material.Wood })
 	end
@@ -162,30 +162,32 @@ function Property.build(parent: Instance, plot: L.Plot, accent: Color3): Model
 	Kit.marker(m, "TierOrigin", cf)
 
 	-- Plancher de la parcelle, liseré d'accent sur la façade
+	-- Sprint 03A.1 : aucune face de deux pièces dans le même plan (bordures, plancher de
+	-- l'atelier, étagères, toits voisins), sinon les textures scintillent en bougeant la caméra
 	Kit.part(m, "Floor", Vector3.new(15.6, 0.3, 17.6), cf * CFrame.new(0, 0.15, -3), { Color = WOOD_LIGHT, Material = Enum.Material.WoodPlanks })
-	Kit.part(m, "FloorEdge", Vector3.new(15.6, 0.32, 0.5), cf * CFrame.new(0, 0.16, -11.75), { Color = accent, Tags = { "Accent" } })
+	Kit.part(m, "FloorEdge", Vector3.new(15.5, 0.4, 0.5), cf * CFrame.new(0, 0.2, -11.75), { Color = accent, Tags = { "Accent" } })
 	-- Bordures basses entre voisins (palier 1 : on voit la parcelle, pas encore de murs)
 	for _, side in { -1, 1 } do
-		Kit.part(m, "Curb", Vector3.new(0.5, 0.9, 17.6), cf * CFrame.new(side * 7.65, 0.45, -3), { Color = CREAM, Material = Enum.Material.Concrete })
+		Kit.part(m, "Curb", Vector3.new(0.5, 0.9, 17.4), cf * CFrame.new(side * 7.65, 0.45, -3), { Color = CREAM, Material = Enum.Material.Concrete })
 	end
 
 	-- Atelier réservé : petite remise fermée au fond, toujours là (la propriété a un fond)
 	local w = Kit.model(m, "Workshop")
 	local wallH = 8
-	Kit.part(w, "WorkshopFloor", Vector3.new(15.6, 0.3, 6), cf * CFrame.new(0, 0.15, 9), { Color = WOOD_DARK, Material = Enum.Material.WoodPlanks })
+	Kit.part(w, "WorkshopFloor", Vector3.new(15.2, 0.3, 5.7), cf * CFrame.new(0, 0.15, 8.95), { Color = WOOD_DARK, Material = Enum.Material.WoodPlanks })
 	Kit.part(w, "WallBack", Vector3.new(15.6, wallH, 0.5), cf * CFrame.new(0, wallH / 2, 11.75), { Color = Color3.fromRGB(232, 220, 196), Material = Enum.Material.WoodPlanks })
 	for _, side in { -1, 1 } do
-		Kit.part(w, "WallSide", Vector3.new(0.5, wallH, 6), cf * CFrame.new(side * 7.55, wallH / 2, 9), { Color = Color3.fromRGB(232, 220, 196), Material = Enum.Material.WoodPlanks })
+		Kit.part(w, "WallSide", Vector3.new(0.5, wallH, 5), cf * CFrame.new(side * 7.55, wallH / 2, 9), { Color = Color3.fromRGB(232, 220, 196), Material = Enum.Material.WoodPlanks })
 		-- Mur de façade de l'atelier, de part et d'autre de la porte
-		Kit.part(w, "WallFront", Vector3.new(6.2, wallH, 0.5), cf * CFrame.new(side * 4.6, wallH / 2, 6.25), { Color = Color3.fromRGB(232, 220, 196), Material = Enum.Material.WoodPlanks })
+		Kit.part(w, "WallFront", Vector3.new(6.3, wallH, 0.5), cf * CFrame.new(side * 4.65, wallH / 2, 6.25), { Color = Color3.fromRGB(232, 220, 196), Material = Enum.Material.WoodPlanks })
 	end
 	Kit.part(w, "WallLintel", Vector3.new(3, wallH - 5.6, 0.5), cf * CFrame.new(0, 5.6 + (wallH - 5.6) / 2, 6.25), { Color = Color3.fromRGB(232, 220, 196), Material = Enum.Material.WoodPlanks })
 	local door = Kit.part(w, "WorkshopDoor", Vector3.new(3, 5.6, 0.3), cf * CFrame.new(0, 2.8, 6.3), { Color = WOOD, Material = Enum.Material.WoodPlanks })
 	Kit.part(w, "DoorBrace", Vector3.new(0.25, 6, 0.1), cf * CFrame.new(0, 2.8, 6.13) * CFrame.Angles(0, 0, math.rad(28)), { Color = WOOD_DARK, Material = Enum.Material.Wood, CanCollide = false })
 	local plate = Kit.part(w, "WorkshopPlate", Vector3.new(2.6, 0.7, 0.08), cf * CFrame.new(0, 4.8, 6.1), { Color = CREAM, CanCollide = false })
 	Kit.text(plate, "ATELIER · BIENTÔT", INK, { PixelsPerStud = 60 })
-	Kit.part(w, "Roof", Vector3.new(16.4, 0.5, 7), cf * CFrame.new(0, wallH + 0.25, 9), { Color = WOOD_DARK, Material = Enum.Material.WoodPlanks })
-	Kit.part(w, "RoofEdge", Vector3.new(16.6, 0.35, 0.4), cf * CFrame.new(0, wallH + 0.2, 5.6), { Color = accent, Tags = { "Accent" } })
+	Kit.part(w, "Roof", Vector3.new(16, 0.5, 7), cf * CFrame.new(0, wallH + 0.25, 9), { Color = WOOD_DARK, Material = Enum.Material.WoodPlanks })
+	Kit.part(w, "RoofEdge", Vector3.new(15.9, 0.35, 0.4), cf * CFrame.new(0, wallH + 0.2, 5.6), { Color = accent, Tags = { "Accent" } })
 	-- Place réservée à la future mécanique (coffres temporisés) : volume repéré, rien d'actif
 	Kit.marker(w, "WorkshopSlot", cf * CFrame.new(0, 3, 9), { Tags = { "WorkshopSlot" }, Attrs = { Index = plot.index } })
 	_ = door
@@ -218,6 +220,19 @@ function Property.build(parent: Instance, plot: L.Plot, accent: Color3): Model
 	Kit.part(m, "SignBoardBack", Vector3.new(3.4, 1.9, 0.15), boardCf * CFrame.new(0, 0, 0.75) * CFrame.Angles(math.rad(12), 0, 0), { Color = WOOD_DARK, Material = Enum.Material.Wood })
 	Kit.part(m, "SignBoardTrim", Vector3.new(3.5, 0.18, 0.2), boardCf * CFrame.new(0, 0.95, 0.3), { Color = accent, Tags = { "Accent" }, CanCollide = false })
 	Kit.text(board, `N° {plot.index} · LIBRE`, Color3.fromRGB(255, 244, 220), { Name = "BoardGui", PixelsPerStud = 50 })
+
+	-- Panneau des travaux (sprint 03A.1) : chevalet de chantier devant à gauche, face à la rue.
+	-- Displays y écrit le niveau et la prochaine construction ; le propriétaire y améliore sa
+	-- propriété (invite « Améliorer ma propriété »).
+	local works = Kit.model(m, "Works")
+	local worksCf = cf * CFrame.new(-4.7, 0, -10.8)
+	for _, side in { -1, 1 } do
+		Kit.part(works, "WorksLeg", Vector3.new(0.22, 3.4, 0.22), worksCf * CFrame.new(side * 1.45, 1.6, 0.35) * CFrame.Angles(math.rad(-8), 0, 0), { Color = WOOD_DARK, Material = Enum.Material.Wood })
+	end
+	local upgrade = Kit.part(works, "UpgradeBoard", Vector3.new(3.2, 2.1, 0.14), worksCf * CFrame.new(0, 2.25, 0.1) * CFrame.Angles(math.rad(-8), 0, 0), { Color = Color3.fromRGB(28, 72, 84), Material = Enum.Material.SmoothPlastic })
+	Kit.part(works, "UpgradeFrame", Vector3.new(3.4, 0.22, 0.2), upgrade.CFrame * CFrame.new(0, 1.12, -0.03), { Color = Color3.fromRGB(255, 196, 61), CanCollide = false })
+	Kit.part(works, "UpgradeFrameLow", Vector3.new(3.4, 0.16, 0.2), upgrade.CFrame * CFrame.new(0, -1.1, -0.03), { Color = WOOD_DARK, Material = Enum.Material.Wood, CanCollide = false })
+	Kit.part(works, "UpgradeSill", Vector3.new(3.4, 0.12, 0.5), upgrade.CFrame * CFrame.new(0, -1.2, -0.2), { Color = WOOD, Material = Enum.Material.Wood, CanCollide = false })
 
 	-- Enseigne flottante (nom, titre, revenu, palier) au-dessus de l'entrée
 	local anchor = Kit.marker(m, "SignAnchor", cf * CFrame.new(0, 10.2, -9.5))

@@ -17,6 +17,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = Shared:WaitForChild("Config")
 local Tuning = require(Config:WaitForChild("Tuning"))
 local Upgrades = require(Config:WaitForChild("Upgrades"))
+local PropertyCfg = require(Config:WaitForChild("Collection"))
 local Progression = require(Config:WaitForChild("Progression"))
 local Net = require(Shared:WaitForChild("Net"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
@@ -289,8 +290,14 @@ function Coach.start()
 				lockName, lockLevel = label, need
 			end
 		end
+		-- Propriété (sprint 03A.1) : le niveau suivant compte dès que le prestige le débloque
+		local where = "Disponible au Comptoir !"
+		local nextDef = PropertyCfg.Property[((player:GetAttribute("PropertyLevel") :: number?) or 1) + 1]
+		if nextDef and ((player:GetAttribute("StandScore") :: number?) or 0) >= nextDef.prestige and nextDef.cost < bestCost then
+			bestCost, bestName, bestId, where = nextDef.cost, `Propriété : {nextDef.name}`, "property", "Au panneau des travaux !"
+		end
 		if bestName and bestId then
-			return bestName, math.min(credits, bestCost), bestCost, if credits >= bestCost then "Disponible au Comptoir !" else `{fmt(credits)} / {fmt(bestCost)} cr`
+			return bestName, math.min(credits, bestCost), bestCost, if credits >= bestCost then where else `{fmt(credits)} / {fmt(bestCost)} cr`
 		end
 		if lockName then
 			local _, into, need = Progression.level((player:GetAttribute("Xp") :: number?) or 0)
@@ -321,7 +328,7 @@ function Coach.start()
 			goalKicker.Text = if have >= need then "OBJECTIF ATTEINT" else "PROCHAIN OBJECTIF"
 		end
 	end
-	for _, attr in { "Credits", "AccountLevel", "Xp", "Runs", "Status", "WindowOpen", "CleaningOpen", "Party", "Boat", "MenuLift" } do
+	for _, attr in { "Credits", "AccountLevel", "Xp", "Runs", "Status", "WindowOpen", "CleaningOpen", "Party", "Boat", "MenuLift", "PropertyLevel", "StandScore" } do
 		player:GetAttributeChangedSignal(attr):Connect(refreshGoal)
 	end
 	for _, def in Upgrades.List do

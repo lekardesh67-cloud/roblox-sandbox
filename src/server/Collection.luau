@@ -16,7 +16,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = Shared:WaitForChild("Config")
 local Items = require(Config:WaitForChild("Items"))
 local Collection = require(Config:WaitForChild("Collection"))
-local Upgrades = require(Config:WaitForChild("Upgrades"))
 local Net = require(Shared:WaitForChild("Net"))
 local Profile = require(script.Parent:WaitForChild("Profile"))
 local Telemetry = require(script.Parent:WaitForChild("Telemetry"))
@@ -78,11 +77,13 @@ function Coll.bagBonus(player: Player): number
 	return bonusSum(player, "bagSlots")
 end
 
+-- Capacité du stand : celle du niveau de propriété acheté (sprint 03A.1)
+function Coll.level(player: Player): number
+	return math.clamp(math.floor((player:GetAttribute("PropertyLevel") :: number?) or 1), 1, #Collection.Property)
+end
+
 function Coll.slots(player: Player): number
-	local def = Upgrades.get("stand")
-	local lvl = Profile.level(player, "stand")
-	local base = if def and def.steps and lvl > 0 then def.steps[math.min(lvl, #def.steps)] else Collection.StandBase
-	return math.min(base + bonusSum(player, "standSlots"), Collection.StandMax)
+	return math.min(Collection.property(Coll.level(player)).slots, Collection.StandMax)
 end
 
 function Coll.itemRate(e: Entry): number
@@ -113,6 +114,33 @@ function Coll.rate(player: Player): number
 		end
 	end
 	return total * mult
+end
+
+-- Prestige du collectionneur (+ bonus des outils de test Studio, jamais sauvegardé)
+function Coll.prestige(player: Player): number
+	local c = Profile.coll(player)
+	if not c then
+		return 0
+	end
+	local count = 0
+	for _, ok in Coll.seriesDone(player) do
+		if ok then
+			count += 1
+		end
+	end
+	return Collection.prestige(c.catalog, count, c.likes or 0) + ((c :: any).devPrestige or 0)
+end
+
+-- Durée de revenu hors connexion (bonus de la série « suite »)
+local function offlineHours(player: Player): number
+	local hours = Collection.OfflineCapHours
+	for id, ok in Coll.seriesDone(player) do
+		local b = (Collection.SeriesBonus :: any)[id]
+		if ok and b and b.offlineHours then
+			hours = math.max(hours, b.offlineHours)
+		end
+	end
+	return hours
 end
 
 function Coll.specialTitle(player: Player): string?
@@ -152,17 +180,18 @@ local function publish(player: Player)
 	table.sort(done)
 	player:SetAttribute("SeriesDone", table.concat(done, ","))
 	player:SetAttribute("SpecialTitle", Coll.specialTitle(player))
-	-- Prestige et palier du stand (décor visible de tous au port)
-	local score = Collection.prestige(c.catalog, #done, c.likes or 0)
-	local tierIdx, _, nextTier = Collection.tier(score)
-	local before = player:GetAttribute("StandTier") :: number?
+	-- Prestige et niveau de propriété (sprint 03A.1). Le décor suit le niveau ACHETÉ : le
+	-- prestige ne fait que débloquer le niveau suivant, que le joueur construit lui-même.
+	local score = Coll.prestige(player)
+	local level = Coll.level(player)
+	local nextDef = Collection.Property[level + 1]
+	local beforeScore = player:GetAttribute("StandScore") :: number?
 	player:SetAttribute("StandScore", score)
-	player:SetAttribute("StandNext", if nextTier then nextTier.score else nil)
-	player:SetAttribute("StandTier", tierIdx)
-	if before and tierIdx > before then
-		local t = Collection.StandTiers[tierIdx]
-		Net.get(Net.Names.Notify):FireClient(player, { text = `🏪 Ton stand évolue : {t.name} ! Tout le port le voit.`, kind = "good" })
-		Telemetry.event(player, "Stand_Palier", tierIdx, t.name)
+	player:SetAttribute("StandNext", if nextDef then nextDef.prestige else nil)
+	player:SetAttribute("StandTier", level)
+	if nextDef and beforeScore and beforeScore < nextDef.prestige and score >= nextDef.prestige then
+		say(player, `🔓 Prestige {score} : « {nextDef.name} » est débloqué. Construis-le au panneau devant ta propriété !`, "good")
+		Telemetry.event(player, "Propriete_Debloquee", level + 1, nextDef.name)
 	end
 	player:SetAttribute("LastRunXp", c.lastXp)
 	for _, cb in changedCallbacks do
@@ -189,6 +218,40 @@ end
 
 function Coll.onChanged(callback: (Player) -> ())
 	table.insert(changedCallbacks, callback)
+end
+
+-- Amélioration de la propriété, déclenchée par le joueur au panneau devant sa propriété.
+-- target = niveau demandé : il doit être exactement le suivant, ce qui rend un double envoi
+-- (double clic, réseau) inoffensif. Toutes les conditions sont vérifiées ici.
+-- Renvoie (succès, message, nouveau niveau).
+function Coll.upgradeProperty(player: Player, target: any): (boolean, string, number?)
+	if not Profile.isLoaded(player) then
+		return false, "Ton profil se charge encore, réessaie dans un instant."
+	end
+	if player:GetAttribute("Status") == "active" then
+		return false, "Les travaux se font au port."
+	end
+	local level = Coll.level(player)
+	local nextDef = Collection.Property[level + 1]
+	if not nextDef then
+		return false, "Ta propriété est déjà au niveau maximum."
+	end
+	if typeof(target) ~= "number" or target ~= level + 1 then
+		return false, "Cette amélioration est déjà faite."
+	end
+	local score = Coll.prestige(player)
+	if score < nextDef.prestige then
+		return false, `Il te manque {nextDef.prestige - score} de prestige (découvre et complète des séries).`
+	end
+	local credits = (player:GetAttribute("Credits") :: number?) or 0
+	if credits < nextDef.cost then
+		return false, `Il te manque {nextDef.cost - credits} crédits.`
+	end
+	player:SetAttribute("Credits", credits - nextDef.cost)
+	player:SetAttribute("PropertyLevel", level + 1)
+	Telemetry.event(player, "Propriete_Amelioree", level + 1, nextDef.name)
+	changed(player, true)
+	return true, `🏗️ {nextDef.name} construit ! {nextDef.slots} emplacements.`, level + 1
 end
 
 ---------------------------------------------------------------------------
@@ -250,6 +313,49 @@ function Coll.debugAdd(player: Player, list: { any }, catalog: { [string]: strin
 		c.till = till
 	end
 	changed(player, false)
+end
+
+-- Outils de test Studio (DevTools.luau, profil de test seulement) ----------------------
+function Coll.debugPrestige(player: Player, delta: number)
+	local c = Profile.coll(player) :: any
+	if c then
+		c.devPrestige = math.max(0, (c.devPrestige or 0) + delta)
+		changed(player, false)
+	end
+end
+
+function Coll.debugSetLevel(player: Player, level: number)
+	player:SetAttribute("PropertyLevel", math.clamp(math.floor(level), 1, #Collection.Property))
+	changed(player, false)
+end
+
+-- Remplit chaque emplacement libre du stand avec un objet nettoyé (raretés et variantes variées)
+function Coll.debugFill(player: Player): number
+	local c = Profile.coll(player)
+	if not c then
+		return 0
+	end
+	local used = {}
+	for _, e in c.stand do
+		used[e.s or 0] = true
+	end
+	local pool = Items.List
+	local n = 0
+	for slot = 1, Coll.slots(player) do
+		if not used[slot] then
+			local def = pool[rng:NextInteger(1, #pool)]
+			local r = rng:NextNumber()
+			local v = if r < 0.08 then "rainbow" elseif r < 0.25 then "gold" else "normal"
+			table.insert(c.stand, { id = def.id, v = v, b = def.minValue, s = slot })
+			n += 1
+		end
+	end
+	changed(player, false)
+	return n
+end
+
+function Coll.debugRefresh(player: Player)
+	publish(player)
 end
 
 function Coll.setLastXp(player: Player, xp: number)
@@ -361,7 +467,7 @@ local function decide(player: Player, c: Profile.Coll, u: any, choice: any)
 	elseif choice == "stand" then
 		local slot = freeSlot(player, c)
 		if not slot then
-			say(player, "Ton stand est plein : agrandis-le au Comptoir, ou garde l'objet en réserve.", "bad")
+			say(player, "Ton stand est plein : agrandis ta propriété au panneau devant elle, ou garde l'objet en réserve.", "bad")
 			return
 		end
 		table.remove(c.pending, i)
@@ -564,7 +670,7 @@ function Coll.init(opts: { actions: boolean }?)
 		if not c then
 			return
 		end
-		local minutes = math.min(gap, Collection.OfflineCapHours * 3600) / 60
+		local minutes = math.min(gap, offlineHours(player) * 3600) / 60
 		local earned = Coll.rate(player) * Collection.OfflineShare * minutes
 		if earned >= 1 then
 			c.till += earned
@@ -605,14 +711,14 @@ function Coll.init(opts: { actions: boolean }?)
 		end
 	end)
 
-	-- Les bonus dépendent aussi des améliorations achetées (taille du stand)
+	-- Le niveau de propriété change la capacité du stand et le décor
 	Players.PlayerAdded:Connect(function(player)
-		player:GetAttributeChangedSignal("Upg_stand"):Connect(function()
+		player:GetAttributeChangedSignal("PropertyLevel"):Connect(function()
 			publish(player)
 		end)
 	end)
 	for _, player in Players:GetPlayers() do
-		player:GetAttributeChangedSignal("Upg_stand"):Connect(function()
+		player:GetAttributeChangedSignal("PropertyLevel"):Connect(function()
 			publish(player)
 		end)
 	end
@@ -634,6 +740,10 @@ function Coll.init(opts: { actions: boolean }?)
 				manage(player, c, data.op, data.where, data.index)
 			elseif data.op == "best" then
 				exposeBest(player, c)
+			elseif data.op == "upgrade" then
+				local ok, message, level = Coll.upgradeProperty(player, data.level)
+				say(player, message, if ok then "good" else "bad")
+				event:FireClient(player, { type = "upgraded", ok = ok, level = level, message = message })
 			end
 		end)
 	end

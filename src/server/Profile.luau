@@ -32,6 +32,7 @@ type Data = {
 	runs: number,
 	deathStreak: number,
 	brightness: number,
+	property: number, -- niveau de propriété (1 à 5, sprint 03A.1)
 }
 
 -- Objet de la collection : id, variante (normal, gold, rainbow), valeur de base,
@@ -63,6 +64,9 @@ local offlineGap: { [Player]: number } = {}
 -- Étapes déjà franchies par le joueur (télémétrie « première fois », aides vues) :
 -- sauvegardées pour ne jamais compter deux fois la même étape.
 local firsts: { [Player]: { [string]: boolean } } = {}
+-- Profils de test (outils Studio, DevTools.luau) : plus aucune écriture des données, seul le
+-- verrou de session est entretenu. La vraie sauvegarde reste telle quelle.
+local sandbox: { [Player]: boolean } = {}
 local loadedCallbacks: { (Player, number) -> () } = {}
 
 local function getStore(): DataStore?
@@ -130,6 +134,26 @@ local function readList(raw: any, limit: number): { Entry }
 	return out
 end
 
+-- Séries complètes d'un catalogue (ids) et leur nombre
+local function seriesDone(catalog: { [string]: string }): ({ [string]: boolean }, number)
+	local done, count = {}, 0
+	for _, s in Items.Series do
+		local all = true
+		for _, def in Items.inSeries(s.id) do
+			local found = catalog[def.id]
+			if not found or found == "" then
+				all = false
+				break
+			end
+		end
+		if all then
+			done[s.id] = true
+			count += 1
+		end
+	end
+	return done, count
+end
+
 local function readColl(raw: any): Coll
 	local c = emptyColl()
 	if type(raw) ~= "table" then
@@ -163,6 +187,7 @@ local function apply(player: Player, data: Data)
 	player:SetAttribute("Runs", data.runs)
 	player:SetAttribute("DeathStreak", data.deathStreak)
 	player:SetAttribute("OptBrightness", data.brightness)
+	player:SetAttribute("PropertyLevel", data.property)
 end
 
 local function snapshot(player: Player): { [string]: any }
@@ -179,6 +204,7 @@ local function snapshot(player: Player): { [string]: any }
 		runs = player:GetAttribute("Runs") or 0,
 		deathStreak = player:GetAttribute("DeathStreak") or 0,
 		brightness = player:GetAttribute("OptBrightness") or 0,
+		property = player:GetAttribute("PropertyLevel") or 1,
 		firsts = firsts[player] or {},
 		coll = {
 			catalog = c.catalog,
@@ -227,7 +253,7 @@ local function readLocked(ds: DataStore, player: Player): (any, boolean, any)
 end
 
 function Profile.load(player: Player)
-	local data: Data = { credits = 0, bestFloor = 1, upgrades = {}, xp = 0, runs = 0, deathStreak = 0, brightness = 0 }
+	local data: Data = { credits = 0, bestFloor = 1, upgrades = {}, xp = 0, runs = 0, deathStreak = 0, brightness = 0, property = 1 }
 	local c = emptyColl()
 	local gap = 0
 	local loadedFirsts: { [string]: boolean } = {}
@@ -256,6 +282,19 @@ function Profile.load(player: Player)
 			if result.coll then
 				c = readColl(result.coll)
 				gap = math.max(0, os.time() - c.lastSeen)
+			end
+			-- Niveau de propriété (sprint 03A.1). Profil d'avant : converti une seule fois depuis
+			-- l'ancien agrandissement « stand » et le décor gagné au prestige (rien ne se perd).
+			local savedProperty = tonumber(result.property)
+			if savedProperty then
+				data.property = math.clamp(math.floor(savedProperty), 1, #Collection.Property)
+			else
+				local done, count = seriesDone(c.catalog)
+				local legacy = tonumber(type(result.upgrades) == "table" and result.upgrades.stand) or 0
+				data.property = Collection.migratedLevel(legacy, done.suite == true, Collection.prestige(c.catalog, count, c.likes))
+				if legacy > 0 or data.property > 1 then
+					print(`[Profile] {player.Name} : ancien stand (agrandissement {legacy}) → propriété niveau {data.property}`)
+				end
 			end
 		elseif not ok then
 			available = false
@@ -308,6 +347,23 @@ local function write(player: Player, release: boolean)
 		return
 	end
 	dirty[player] = nil
+	if sandbox[player] then
+		-- Profil de test : on n'entretient que le verrou, les données sauvegardées restent intactes
+		pcall(function()
+			ds:UpdateAsync(keyOf(player), function(old: any)
+				if type(old) ~= "table" then
+					return nil
+				end
+				local lock = old.lock
+				if type(lock) == "table" and lock.job ~= jobId() and os.time() - (tonumber(lock.t) or 0) < LOCK_STALE then
+					return nil
+				end
+				old.lock = if release then { job = jobId(), t = 0 } else { job = jobId(), t = os.time() }
+				return old
+			end)
+		end)
+		return
+	end
 	local data = snapshot(player)
 	local stolen = false
 	local ok, err = pcall(function()
@@ -341,6 +397,32 @@ function Profile.flush(player: Player)
 		dirty[player] = true
 		write(player, true)
 	end
+end
+
+-- Outils de test Studio : à partir de maintenant, ce profil n'écrit plus rien (dernière vraie
+-- sauvegarde faite juste avant). Les tests modifient une copie en mémoire, jetée au départ.
+function Profile.enterSandbox(player: Player)
+	if sandbox[player] or not loaded[player] then
+		return
+	end
+	dirty[player] = true
+	write(player, false)
+	sandbox[player] = true
+	player:SetAttribute("TestProfile", true)
+end
+
+function Profile.isSandbox(player: Player): boolean
+	return sandbox[player] == true
+end
+
+-- Profil de test remis à zéro (nouveau joueur), en mémoire seulement
+function Profile.resetSandbox(player: Player)
+	if not sandbox[player] then
+		return
+	end
+	colls[player] = emptyColl()
+	firsts[player] = {}
+	apply(player, { credits = 0, bestFloor = 1, upgrades = {}, xp = 0, runs = 0, deathStreak = 0, brightness = (player:GetAttribute("OptBrightness") :: number?) or 0, property = 1 })
 end
 
 function Profile.isLoaded(player: Player): boolean
@@ -438,6 +520,7 @@ function Profile.init()
 			colls[player] = nil
 			offlineGap[player] = nil
 			firsts[player] = nil
+			sandbox[player] = nil
 		end)
 	end)
 	game:BindToClose(function()

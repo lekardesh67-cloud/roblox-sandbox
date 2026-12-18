@@ -296,6 +296,7 @@ function Hud.start()
 			end
 		end)
 	end
+	(Hud :: any).toast = toast -- messages locaux (port : objets à nettoyer, outils de test)
 
 	---------------------------------------------------------------------------
 	-- Carte de titre (entrée dans l'hôtel, nouvel étage)

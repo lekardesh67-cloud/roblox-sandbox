@@ -63,16 +63,9 @@ Upgrades.List = {
 		costs = { 150, 400 },
 		unlock = { 1, 3 },
 	},
-	{
-		id = "stand",
-		name = "Agrandir le stand",
-		description = "Plus d'emplacements pour exposer tes trouvailles sur les quais.",
-		unit = "emplacements",
-		effect = 3,
-		steps = { 6, 9, 12, 16, 20 },
-		costs = { 500, 1500, 4000, 10000, 25000 },
-		unlock = { 2, 4, 7, 10, 14 },
-	},
+	-- Sprint 03A.1 : l'ancien « Agrandir le stand » (id stand) n'est plus vendu ici. La
+	-- capacité vient du niveau de propriété, acheté au panneau devant la propriété
+	-- (Config.Collection.Property). Les anciens achats sont convertis par Profile.luau.
 	-- Outils d'expédition (partie 3) : un achat, débloqué par le niveau de récupérateur.
 	{
 		id = "glowsticks",
