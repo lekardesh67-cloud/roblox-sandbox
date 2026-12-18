@@ -79,6 +79,8 @@ type Directed = {
 	speed: number?,
 	after: (() -> ())?, -- suite de la mise en scène
 	fail: (() -> ())?,
+	to: Vector3?, -- destination d'une marche (Pass)
+	relays: number?, -- étapes intermédiaires déjà suivies (long trajet découpé)
 }
 local directed: Directed? = nil
 local harmless = false -- mise en scène du 1er étage : ni poursuite ni capture
@@ -890,7 +892,7 @@ end
 -- Marche calme vers un point (traversée d'un champ de vision, présence qui s'approche).
 function Monster.pass(to: Vector3, opts: { speed: number?, timeout: number?, after: (() -> ())?, fail: (() -> ())? }?)
 	local o = opts or {}
-	directed = { untilT = os.clock() + (o.timeout or 20), speed = o.speed, after = o.after, fail = o.fail }
+	directed = { untilT = os.clock() + (o.timeout or 20), speed = o.speed, after = o.after, fail = o.fail, to = to, relays = 0 }
 	setWatch(nil)
 	setState("Pass")
 	-- il était immobile : le détecteur de blocage ne doit pas croire qu'il est coincé
@@ -1016,7 +1018,13 @@ function Monster.step(dt: number, currentWaterFloor: number)
 	elseif state == "Pass" then
 		-- Marche mise en scène : lente et calme
 		local d = directed
-		if (arrived() and now - lastPathAt > 0.4) or (d and d.untilT and now > d.untilT) then
+		if d and d.to and arrived() and now - lastPathAt > 0.4 and (here - d.to).Magnitude > 4 and (d.relays or 0) < 6
+			and not (d.untilT and now > d.untilT)
+		then
+			-- arrivé à un relais (long trajet) : on repart vers la vraie destination
+			d.relays = (d.relays or 0) + 1
+			moveTo(d.to, true)
+		elseif (arrived() and now - lastPathAt > 0.4) or (d and d.untilT and now > d.untilT) then
 			directed = nil
 			if d and d.after then
 				d.after()

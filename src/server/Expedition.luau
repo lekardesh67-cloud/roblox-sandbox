@@ -1166,6 +1166,14 @@ function Expedition.debugSight(player: Player)
 	return GroomDirector.debugSight(player)
 end
 
+function Expedition.debugSound(player: Player)
+	return GroomDirector.debugSound(player)
+end
+
+function Expedition.debugOverdue(player: Player)
+	return GroomDirector.debugOverdue(player)
+end
+
 function Expedition.debugGroom(): { [string]: any }
 	return { director = GroomDirector.debugState(), monster = Monster.debugState() }
 end

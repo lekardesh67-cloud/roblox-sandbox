@@ -8,6 +8,14 @@
 --   sonnette. Le client dit s'il l'a vraiment remarqué (GroomSight « noticed »). Remarqué : il le
 --   fixe encore un peu, puis s'éloigne et disparaît hors de vue. Raté : il s'en va et on
 --   réessaie (Tuning.Groom.IntroTriesF1 fois), puis version douce (sans coupure) au 2e étage.
+--
+-- Lot E, présence dynamique :
+--   pour chaque joueur, on suit la dernière fois qu'il l'a vu (client), entendu (pas, souffle,
+--   sonnette) ou fui. Chaque étage tolère un silence maximal (Tuning.Groom.Floors). Le joueur le
+--   plus en retard reçoit une apparition (il entre dans son champ de vision, s'arrête, le fixe ou
+--   lui tourne le dos, repart) ou une présence sonore (il approche derrière les murs, écoute,
+--   sonne). Le Groom n'est déplacé que hors de la vue de tous, à plus de 25 studs de chacun, et
+--   jamais quand il est au contact de quelqu'un. Un vrai bruit passe toujours avant la scène.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,6 +40,15 @@ type PState = {
 	onScreen: boolean,
 	msgAt: number,
 	msgCount: number,
+	-- Présence (lot E) : dernières manifestations, silence maximal toléré à cet étage
+	joinedAt: number,
+	lastSeen: number,
+	lastHeard: number,
+	lastChase: number,
+	hearing: boolean, -- il l'entend en ce moment (pas, souffle)
+	quietMax: number,
+	quietFloor: number,
+	softFails: number,
 }
 
 type Scene = {
@@ -83,7 +100,47 @@ local function active(player: Player): boolean
 end
 
 local function newState(): PState
-	return { introDone = false, introTries = 0, introNextAt = 0, softPending = false, onScreen = false, msgAt = 0, msgCount = 0 }
+	local now = os.clock()
+	return {
+		introDone = false,
+		introTries = 0,
+		introNextAt = 0,
+		softPending = false,
+		onScreen = false,
+		msgAt = 0,
+		msgCount = 0,
+		joinedAt = now,
+		lastSeen = 0,
+		lastHeard = 0,
+		lastChase = 0,
+		hearing = false,
+		quietMax = 60,
+		quietFloor = 0,
+		softFails = 0,
+	}
+end
+
+-- Silence maximal toléré pour ce joueur à son étage (tiré dans la plage de l'étage).
+local function rollQuiet(s: PState, floor: number)
+	local def = G.Floors[floor]
+	s.quietFloor = floor
+	s.quietMax = if def then rng:NextNumber(def.quiet[1], def.quiet[2]) else math.huge
+end
+
+local function manifested(s: PState, kind: string)
+	local now = os.clock()
+	if kind == "seen" then
+		s.lastSeen = now
+	elseif kind == "heard" then
+		s.lastHeard = now
+	else
+		s.lastChase = now
+	end
+	rollQuiet(s, s.quietFloor)
+end
+
+local function lastManifest(s: PState): number
+	return math.max(s.lastSeen, s.lastHeard, s.lastChase, s.joinedAt)
 end
 
 local function lookOf(player: Player, s: PState): Vector3
@@ -237,11 +294,14 @@ local function show(sc: Scene, duration: number, faceAway: boolean)
 end
 
 local function onNoticed(player: Player)
+	local s = states[player]
+	if s then
+		manifested(s, "seen")
+	end
 	local sc = scene
 	if not sc then
 		return
 	end
-	local s = states[player]
 	if sc.kind == "intro" and s and not s.introDone then
 		-- tout joueur du 1er étage qui l'a vu pendant l'apparition a eu son introduction
 		s.introDone = true
@@ -318,7 +378,7 @@ local function startSight(player: Player, s: PState, kind: string): (boolean, st
 	for i = 0, #spots - 1 do
 		local g = spots[(start + i - 1) % #spots + 1]
 		local dv = (g - v).Magnitude
-		if dv >= 6 and dv <= 24 and math.abs(g.Y - v.Y) < 3 and farFromAll(g, 22) and not Monster.seenByAnyone(g) then
+		if dv >= 6 and dv <= 24 and math.abs(g.Y - v.Y) < 3 and farFromAll(g, G.RepositionMin - 1) and not Monster.seenByAnyone(g) then
 			entry = g
 			break
 		end
@@ -348,6 +408,165 @@ local function startSight(player: Player, s: PState, kind: string): (boolean, st
 		end,
 	})
 	return true
+end
+
+-- Présence sonore : il arrive d'un endroit caché et s'approche du joueur sans se montrer
+-- (on entend ses pas mouillés), s'arrête derrière le mur, écoute, sonne parfois, puis repart.
+local function startSound(player: Player, s: PState): (boolean, string?)
+	if Monster.isActive() and Monster.seenByAnyone() then
+		return false, "Groom visible"
+	end
+	local r = rootOf(player)
+	if not r then
+		return false, "joueur absent"
+	end
+	local floor = floorOf(player)
+	local from = Monster.hiddenSpot(floor, G.RepositionMin, G.RepositionMax)
+	if not from or not farFromAll(from, G.RepositionMin - 1) then
+		return false, "aucune cachette"
+	end
+	-- Arrivée : 13 à 24 studs du joueur, de préférence hors de sa vue, pas trop loin du départ
+	local target, best = nil, math.huge
+	for _, g in Monster.groundSpots(floor) do
+		local d = (g - r.Position).Magnitude
+		if d >= 13 and d <= 24 and math.abs(g.Y - (r.Position.Y - 3)) < 6 then
+			local score = (g - from).Magnitude + rng:NextNumber(0, 8)
+			if score < best then
+				if Monster.seenBy(player, g) then
+					score += 25
+				end
+				if score < best then
+					target, best = g, score
+				end
+			end
+		end
+	end
+	if not target then
+		return false, "aucun point d'approche"
+	end
+	local sc: Scene = { kind = "sound", player = player, phase = "approach", startedAt = os.clock(), noticed = false }
+	scene = sc
+	emit("soundStart", player)
+	Monster.placeAt(from, yawFacing(from, target))
+	Monster.pass(target, {
+		speed = T.WanderSpeed * 0.8,
+		timeout = 18,
+		after = function()
+			if scene ~= sc then
+				return
+			end
+			sc.phase = "show"
+			Monster.hold("Listen", rng:NextNumber(3, 4.5), {
+				watch = player,
+				after = function()
+					leave(sc, true)
+				end,
+			})
+			if rng:NextNumber() < 0.5 then
+				task.delay(1.2, function()
+					if scene == sc and sc.phase == "show" then
+						Monster.ring("single")
+					end
+				end)
+			end
+		end,
+		fail = function()
+			if scene == sc then
+				scene = nil
+				Monster.vanish()
+				Monster.release()
+				nextActionAt = os.clock() + 3
+			end
+		end,
+	})
+	return true
+end
+
+-- Ce que chaque joueur perçoit du Groom, mesuré côté serveur à chaque tick :
+-- présent (même étage), visible en théorie (ligne de vue), entendu (pas ou souffle).
+local function senseTick(now: number)
+	local feet = Monster.feetPosition()
+	local moving = Monster.getState() ~= "Stare" and Monster.getState() ~= "Listen" and Monster.getState() ~= "Guard"
+	for p, s in states do
+		local r = rootOf(p)
+		if not r or p:GetAttribute("Status") ~= "active" then
+			s.hearing = false
+			continue
+		end
+		local f = floorOf(p)
+		if f ~= s.quietFloor then
+			rollQuiet(s, f)
+		end
+		local present = feet ~= nil and math.abs((feet :: Vector3).Y - (r.Position.Y - 3)) < 8
+		local dist = if feet then (r.Position - feet).Magnitude else math.huge
+		if present then
+			emit("present", p, G.DirectorTick)
+			if Monster.seenBy(p, feet :: Vector3) then
+				emit("potential", p, G.DirectorTick)
+			end
+		end
+		local hearing = present and (dist <= 18 or (moving and dist <= G.SoundHeard))
+		if hearing then
+			manifested(s, "heard")
+			if not s.hearing then
+				emit("heard", p, "pas")
+			end
+		end
+		s.hearing = hearing
+	end
+end
+
+-- Le Groom est-il au contact d'un joueur (on ne l'enlève pas à quelqu'un qui le sent tout près) ?
+local function inContact(): boolean
+	local feet = Monster.feetPosition()
+	if not feet then
+		return false
+	end
+	for p in states do
+		local r = rootOf(p)
+		if r and p:GetAttribute("Status") == "active" and (r.Position - feet).Magnitude < 22 then
+			return true
+		end
+	end
+	return false
+end
+
+-- Lot E : le joueur resté le plus longtemps sans manifestation (par rapport à ce que son étage
+-- tolère) reçoit une apparition ou une présence sonore. Un seul Groom : chacun son tour.
+local function presence(now: number)
+	if now < nextActionAt or not Monster.isCalm() then
+		return
+	end
+	local best, bestRatio = nil, 1
+	for p, s in states do
+		local f = floorOf(p)
+		if G.Floors[f] and active(p) and s.introDone and not s.softPending then
+			local ratio = (now - lastManifest(s)) / s.quietMax
+			if ratio >= bestRatio then
+				best, bestRatio = p, ratio
+			end
+		end
+	end
+	if not best then
+		return
+	end
+	if Monster.isActive() and inContact() then
+		nextActionAt = now + 4
+		return
+	end
+	local s = states[best]
+	local def = G.Floors[floorOf(best)]
+	local ok, why = false, nil
+	if rng:NextNumber() < def.sight then
+		ok, why = startSight(best, s, "sight")
+	end
+	if not ok then
+		ok, why = startSound(best, s)
+	end
+	if not ok then
+		nextActionAt = now + 5
+		emit("directorSkip", best, why)
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -400,6 +619,38 @@ function Director.init()
 			emit("lost", player, tonumber(data.seconds))
 		end
 	end)
+	-- Signaux du Groom (poursuites, captures, sonnette) : manifestations et statistiques
+	Monster.setHooks({
+		chaseStart = function(player: Player)
+			local s = states[player]
+			if s then
+				manifested(s, "chase")
+			end
+			emit("chaseStart", player, floorOf(player))
+		end,
+		chaseEnd = function(player: Player, duration: number, minDist: number, caught: boolean)
+			local s = states[player]
+			if s then
+				manifested(s, "chase")
+			end
+			emit("chaseEnd", player, { duration = duration, minDist = minDist, caught = caught, floor = floorOf(player) })
+		end,
+		grab = function(player: Player)
+			emit("grab", player, floorOf(player))
+		end,
+		sniff = function(player: Player)
+			emit("sniff", player, floorOf(player))
+		end,
+		ring = function(pos: Vector3, kind: string)
+			for p, s in states do
+				local r = rootOf(p)
+				if r and p:GetAttribute("Status") == "active" and math.abs(r.Position.Y - 3 - pos.Y) < 20 and (r.Position - pos).Magnitude <= G.BellHeard then
+					manifested(s, "heard")
+					emit("heard", p, "sonnette")
+				end
+			end
+		end,
+	})
 	Players.PlayerRemoving:Connect(function(player)
 		states[player] = nil
 		local sc = scene
@@ -449,6 +700,7 @@ function Director.step(_dt: number)
 			states[p] = newState()
 		end
 	end
+	senseTick(now)
 
 	-- Scène en cours : la surveiller
 	local sc = scene
@@ -490,9 +742,16 @@ function Director.step(_dt: number)
 				if startSight(p, s, "soft") then
 					return
 				end
+				-- pas de point de vue ici : au bout de 15 s, la présence ordinaire prend le relais
+				s.softFails += 1
+				if s.softFails > 30 then
+					s.softPending = false
+				end
 			end
 		end
 	end
+
+	presence(now)
 end
 
 -- Débogage : rejouer la première apparition pour ce joueur
@@ -519,6 +778,29 @@ function Director.debugSight(player: Player)
 	return startSight(player, s, "sight")
 end
 
+-- Débogage : ce joueur est « en retard » de manifestation, le directeur agit au prochain tick
+function Director.debugOverdue(player: Player)
+	local s = states[player]
+	if not s then
+		return false
+	end
+	s.introDone = true
+	s.softPending = false
+	s.joinedAt, s.lastSeen, s.lastHeard, s.lastChase = 0, 0, 0, 0
+	nextActionAt = 0
+	return true
+end
+
+function Director.debugSound(player: Player)
+	local s = states[player] or newState()
+	states[player] = s
+	running = true
+	if scene then
+		endScene(scene :: Scene)
+	end
+	return startSound(player, s)
+end
+
 function Director.debugState(): { [string]: any }
 	local out: { [string]: any } = { running = running, scene = nil, players = {} }
 	local sc = scene
@@ -526,7 +808,14 @@ function Director.debugState(): { [string]: any }
 		out.scene = { kind = sc.kind, player = sc.player.Name, phase = sc.phase, noticed = sc.noticed, age = os.clock() - sc.startedAt }
 	end
 	for p, s in states do
-		out.players[p.Name] = { introDone = s.introDone, tries = s.introTries, soft = s.softPending, onScreen = s.onScreen }
+		out.players[p.Name] = {
+			introDone = s.introDone,
+			tries = s.introTries,
+			soft = s.softPending,
+			onScreen = s.onScreen,
+			quiet = math.floor(os.clock() - lastManifest(s)),
+			quietMax = math.floor(s.quietMax),
+		}
 	end
 	return out
 end

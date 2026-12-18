@@ -76,6 +76,10 @@ if RunService:IsStudio() then
 			return Expedition.debugSight(player)
 		elseif command == "groom" then
 			return Expedition.debugGroom()
+		elseif command == "sound" then
+			return Expedition.debugSound(player)
+		elseif command == "overdue" then
+			return Expedition.debugOverdue(player)
 		elseif command == "wakeMonster" then
 			Expedition.debugWakeMonster()
 		elseif command == "monsterTo" then
