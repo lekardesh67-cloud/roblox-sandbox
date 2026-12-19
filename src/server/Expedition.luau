@@ -568,7 +568,7 @@ function Expedition.start(participants: { Player }): boolean
 
 	setPhase("Prep", Tuning.Water.PrepTime)
 	waterFloor = 1
-	Sfx.event(nil, { type = "intro", prep = Tuning.Water.PrepTime, players = #list })
+	Sfx.event(nil, { type = "intro", prep = Tuning.Water.PrepTime, players = #list, look = arrival.look })
 	local myRun = runId
 	task.delay(Tuning.Water.PrepTime, function()
 		if runId == myRun and phase == "Prep" then
@@ -1091,6 +1091,13 @@ function Expedition.init()
 	Monster.init(layout :: any, onGrab)
 	GroomDirector.init()
 	GroomStats.init(GroomDirector.listen)
+	-- Première apparition ratée (le joueur ne l'a pas remarqué) : le client rappelle la cloche
+	-- par la radio (sprint 05) ; le metteur en scène, lui, réessaie comme avant.
+	GroomDirector.listen(function(signal, player, value)
+		if signal == "introMissed" and player.Parent then
+			Sfx.event(player, { type = "groomMissed", tries = value })
+		end
+	end)
 	Objectives.init(say)
 	Shortcuts.init(say)
 	Pings.init()

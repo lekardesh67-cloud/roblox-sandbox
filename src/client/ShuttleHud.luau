@@ -10,6 +10,8 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
+local Deco = require(script.Parent:WaitForChild("Deco"))
+local Narration = require(script.Parent:WaitForChild("Narration"))
 
 local ShuttleHud = {}
 
@@ -54,30 +56,38 @@ function ShuttleHud.start()
 
 	-- Fondu de départ
 	local fade = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Visible = false, ZIndex = 50 }, gui)
+	-- Textes ombrés d'encre : ils restent lisibles quand le noir se lève sur l'hôtel
 	local title = new("TextLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.46),
-		Size = UDim2.fromOffset(800, 50),
+		Size = UDim2.new(0.92, 0, 0, 46),
 		BackgroundTransparency = 1,
-		TextColor3 = Color3.fromRGB(255, 214, 140),
-		FontFace = HEAVY,
-		TextSize = 34,
+		TextColor3 = Deco.GOLD,
+		FontFace = Deco.TITLE,
+		TextScaled = true,
 		Text = "EN ROUTE VERS L'HÔTEL…",
 		TextTransparency = 1,
+		TextStrokeColor3 = Deco.INK,
+		TextStrokeTransparency = 1,
 		ZIndex = 51,
 	}, fade)
+	new("UITextSizeConstraint", { MaxTextSize = 40 }, title)
 	local sub = new("TextLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.53),
-		Size = UDim2.fromOffset(800, 30),
+		Size = UDim2.new(0.92, 0, 0, 28),
 		BackgroundTransparency = 1,
-		TextColor3 = Color3.fromRGB(170, 176, 190),
-		FontFace = BOLD,
-		TextSize = 18,
+		TextColor3 = Deco.IVORY,
+		FontFace = Deco.BODY,
+		TextScaled = true,
 		Text = "",
 		TextTransparency = 1,
+		TextStrokeColor3 = Deco.INK,
+		TextStrokeTransparency = 1,
 		ZIndex = 51,
 	}, fade)
+	new("UITextSizeConstraint", { MaxTextSize = 22 }, sub)
+	local first = false -- première entrée : phrase d'ambiance (sprint 05)
 	local fadeToken = 0
 	local function showFade(on: boolean)
 		fadeToken += 1
@@ -86,8 +96,8 @@ function ShuttleHud.start()
 			fade.Visible = true
 		end
 		TweenService:Create(fade, info, { BackgroundTransparency = if on then 0 else 1 }):Play()
-		TweenService:Create(title, info, { TextTransparency = if on then 0 else 1 }):Play()
-		TweenService:Create(sub, info, { TextTransparency = if on then 0 else 1 }):Play()
+		TweenService:Create(title, info, { TextTransparency = if on then 0 else 1, TextStrokeTransparency = if on then 0.35 else 1 }):Play()
+		TweenService:Create(sub, info, { TextTransparency = if on then 0 else 1, TextStrokeTransparency = if on then 0.35 else 1 }):Play()
 		if not on then
 			local token = fadeToken
 			task.delay(0.65, function()
@@ -103,7 +113,16 @@ function ShuttleHud.start()
 			return
 		end
 		if data.type == "boatDepart" then
-			sub.Text = if data.size == 1 then "Seul contre l'hôtel. Bon courage." else `Équipe de {data.size} · navette {data.boat}`
+			-- Première entrée (sprint 05) : la phrase d'ambiance, dans le temps du fondu (rien
+			-- n'est ajouté à l'attente). Ensuite, la version courte habituelle.
+			first = Narration.firstRun()
+			if first then
+				title.Text = Deco.upper(Narration.TRANSITION_TITLE)
+				sub.Text = Narration.TRANSITION_SUB
+			else
+				title.Text = "EN ROUTE VERS L'HÔTEL…"
+				sub.Text = if data.size == 1 then "Seul contre l'hôtel. Bon courage." else `Équipe de {data.size} · navette {data.boat}`
+			end
 			showFade(true)
 			-- Sécurité : si rien ne se passe (téléportation lente ou refusée), on rend la vue
 			local token = fadeToken
@@ -116,10 +135,25 @@ function ShuttleHud.start()
 			showFade(false)
 		end
 	end)
-	-- Place de test : la partie démarre sur le même serveur, on lève le rideau dans l'hôtel
+	-- Place de test : la partie démarre sur le même serveur, on lève le rideau dans l'hôtel.
+	-- Première entrée : le noir se lève mais la phrase reste ~2,5 s sur la scène (le joueur
+	-- bouge déjà), puis s'efface.
 	player:GetAttributeChangedSignal("Status"):Connect(function()
 		if player:GetAttribute("Status") == "active" and fade.Visible then
-			task.delay(0.4, showFade, false)
+			if first then
+				fadeToken += 1
+				local token = fadeToken
+				task.delay(0.4, function()
+					TweenService:Create(fade, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
+				end)
+				task.delay(2.9, function()
+					if token == fadeToken then
+						showFade(false)
+					end
+				end)
+			else
+				task.delay(0.4, showFade, false)
+			end
 		end
 	end)
 

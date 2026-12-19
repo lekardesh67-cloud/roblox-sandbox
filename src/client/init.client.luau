@@ -40,6 +40,7 @@ Catalog.start()
 ToolsClient.start()
 require(script:WaitForChild("Coach")).start()
 require(script:WaitForChild("Interact")).start() -- réticule, cible, bouton contextuel (sprint 05)
+require(script:WaitForChild("Narration")).start() -- transition, radio, rappel de la cloche (sprint 05)
 if role ~= "lobby" then
 	task.spawn(require(script:WaitForChild("LivingHud")).start) -- butin vivant (expédition seulement)
 	task.spawn(require(script:WaitForChild("Team")).start) -- équipe : états, étages, repères
