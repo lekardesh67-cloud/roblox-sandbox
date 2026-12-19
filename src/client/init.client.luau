@@ -26,6 +26,7 @@ local role = Places.role()
 
 Audio.start()
 Controls.start()
+require(script:WaitForChild("ViewMode")).start() -- 1re personne en expédition, 3e au port (sprint 05)
 Flashlight.start()
 Hud.start()
 Ambience.start()

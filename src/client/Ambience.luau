@@ -64,7 +64,9 @@ local function startShake()
 			return
 		end
 		local k = 1 - (now - shakeStart) / (shakeUntil - shakeStart)
-		local m = shakeMag * k * k
+		-- Première personne (sprint 05) : secousses réduites, pour ne pas donner le mal de mer
+		local fp = Players.LocalPlayer.CameraMode == Enum.CameraMode.LockFirstPerson
+		local m = shakeMag * k * k * (if fp then 0.4 else 1)
 		local t = now * 28
 		camera.CFrame *= CFrame.Angles(math.noise(t, 1.3) * m * 0.05, math.noise(t, 7.1) * m * 0.05, math.noise(t, 4.7) * m * 0.03)
 	end)
@@ -580,24 +582,10 @@ function Ambience.start()
 			end
 		end
 	end)
-	local function applyCamera()
-		-- Caméra rapprochée dans l'hôtel (on voit moins, on entend plus), libre au camp.
-		if inRun() then
-			player.CameraMinZoomDistance = 0.5
-			player.CameraMaxZoomDistance = 9
-		else
-			-- Au port on circule et on clique : pas de première personne
-			player.CameraMaxZoomDistance = 22
-			player.CameraMinZoomDistance = 6
-		end
-	end
+	-- Caméra : première personne en expédition, troisième au port (module ViewMode, sprint 05)
 	player:GetAttributeChangedSignal("Floor"):Connect(applyGrade)
-	player:GetAttributeChangedSignal("Status"):Connect(function()
-		applyGrade()
-		applyCamera()
-	end)
+	player:GetAttributeChangedSignal("Status"):Connect(applyGrade)
 	applyGrade()
-	applyCamera()
 
 	-- Nappes sonores, mixées en continu selon la situation
 	local mix: { [string]: Mix } = {}
