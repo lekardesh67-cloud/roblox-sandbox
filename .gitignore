@@ -6,6 +6,10 @@
 *.rbxl.lock
 *.rbxlx.lock
 
+# Sauf les modèles construits dans Studio et exportés (voir README, « Construit dans Studio »)
+!assets/**/*.rbxm
+!assets/**/*.rbxmx
+
 # Généré par Rojo pour l'autocomplétion (luau-lsp)
 sourcemap.json
 

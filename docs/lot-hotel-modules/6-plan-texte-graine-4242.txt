@@ -1,0 +1,47 @@
+PLAN DE L'HÔTEL · graine 4242 · tirage n°1 · vérification : OK
+Légende : H hall d'entrée · A arrivée · E escalier · P palier · F foyer · L repère · C couloir du chemin principal
+          c couloir de branche · r pièce · B chambre barricadée · T trémie · X sortie balcon
+          | et --- mur · espace = passage ouvert · d porte · D porte du repère · > < ^ v raccourci (sens où il s'ouvre)
+          chiffre = n° de branche · orienté comme la vue de dessus : façade d'entrée (Sud, z = 0) en haut, x vers la droite
+
+ÉTAGE 2 · Chambres · repère mezzanine (entrée S, sortie N) · 4 branches · 9 culs-de-sac (dont 8 éloignés, profondeur max 6)
+      0   1   2   3   4   5   6   7
+    +---+---+---+---+---+---+---+---+
+  0 | r2| r1d c1  c1  c1  C*  C*  P*|
+    +-d-+ ^ +-d-+---+---+   +---+   +
+  1 | c2d r2| r1| F*  F*  C*d r4| A*|
+    +   +---+---+--D+D--+---+---+   +
+  2 | c2| E*| L   L   L   L | r3| A*|
+    +   +   +   +   +   +   +-d-+---+
+  3 | c2| E*| L   L   L   L | c3d r3|
+    +   +   +---+--D+D--+---+   +---+
+  4 | c2  P*  T*  F*  F*| c3  c3d r3|
+    +   +   +---+---+   +   +   +---+
+  5 | c2  c2d B2| r3d c3  c3  c3d r3|
+    +---+---+---+---+---+---+---+---+
+  Chemin principal : Arrival(7,1) → Palier(7,0) → Corridor(6,0) → Corridor(5,0) → Corridor(5,1) → foyer S → REPÈRE (mezzanine) → foyer N → Shaft(2,4) → Palier(1,4) → Stair(1,2)
+  Raccourci : porte (1,1) → (1,0), ne s'ouvre que depuis la zone de l'escalier
+  Trémie : (2,4), vue sur l'étage 1
+  Pièces : 201 Buanderie (3,5) prof.2 · 202 Local technique (7,5) prof.6 · 203 Chambre (7,4) prof.5 · 204 Lingerie (1,1) prof.5 · 205 Chambre barricadée (2,5) prof.4 · 206 Cuisine (2,1) prof.4 · 207 Chambre (6,1) prof.1 · 208 Buanderie (6,2) prof.6 · 209 Lingerie (7,3) prof.6 · 210 Cuisine (0,0) prof.5 · 211 Suite (1,0) prof.4
+
+ÉTAGE 1 · Réception · repère hall (entrée S, sortie W) · 4 branches · 8 culs-de-sac (dont 8 éloignés, profondeur max 7)
+      0   1   2   3   4   5   6   7
+    +---+---+---+---+---+---+---+---+
+  0 | B2| r2| r2| H*  H*  c4| C*  P*|
+    +-d-+-d-+-d-+   +   +-d-+   +   +
+  1 | c2  c2  c2  H*  H*| r4| C*| E*|
+    +-d-+ ^ +---+--D+D--+---+   +   +
+  2 | r2| F*D L   L   L   L | C*| E*|
+    +---+   +   +   +   +   +   +---+
+  3 | r3| F*| L   L   L   L | C*| r1|
+    +-d-+   +---+---+---+---+   +-d-+
+  4 | c3| C*  C*  C*  T*  C*  C*  c1|
+    +   +   +   +---+---+---+---+---+
+  5 | c3  c3  c3  c3  c3  c3  c3d r3|
+    +---+---+---+---+---+---+---+---+
+  Chemin principal : Entrance(3,0) → REPÈRE (hall) → foyer W → Corridor(1,4) → Corridor(2,4) → Corridor(3,4) → Shaft(4,4) → Corridor(5,4) → Corridor(6,4) → Corridor(6,3) → Corridor(6,2) → Corridor(6,1) → Corridor(6,0) → Palier(7,0) → Stair(7,1)
+  Raccourci : porte (1,2) → (1,1), ne s'ouvre que depuis la zone de l'escalier
+  Trémie : (4,4), vue sur l'étage inondé du sous-sol
+  Pièces : 101 Cuisine (2,0) prof.2 · 102 Lingerie (0,2) prof.4 · 103 Buanderie (0,3) prof.4 · 104 Buanderie (1,0) prof.3 · 105 Chambre (5,1) prof.2 · 106 Chambre (7,5) prof.7 · 107 Chambre (7,3) prof.2 · 108 Chambre barricadée (0,0) prof.4
+
+(Étages 3 à 6 : voir la valeur PlanText du modèle Hotel, générée à chaque partie.)

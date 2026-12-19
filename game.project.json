@@ -1,0 +1,38 @@
+{
+  "name": "ewtl-game",
+  "servePort": 34874,
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedStorage": {
+      "$ignoreUnknownInstances": true,
+      "Shared": {
+        "$path": "src/shared",
+        "PlaceRole": { "$path": "src/places/game.luau" }
+      },
+      "StudioAssets": { "$path": "assets/replicated" }
+    },
+
+    "ServerStorage": {
+      "$ignoreUnknownInstances": true,
+      "StudioAssets": { "$path": "assets/server" }
+    },
+
+    "ServerScriptService": {
+      "$ignoreUnknownInstances": true,
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+
+    "StarterPlayer": {
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$ignoreUnknownInstances": true,
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    }
+  }
+}

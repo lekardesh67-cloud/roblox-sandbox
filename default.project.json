@@ -7,14 +7,29 @@
     "ReplicatedStorage": {
       "$ignoreUnknownInstances": true,
       "Shared": {
-        "$path": "src/shared"
-      }
+        "$path": "src/shared",
+        "PlaceRole": { "$path": "src/places/dev.luau" }
+      },
+      "StudioAssets": { "$path": "assets/replicated" }
+    },
+
+    "ServerStorage": {
+      "$ignoreUnknownInstances": true,
+      "StudioAssets": { "$path": "assets/server" },
+      "HubTools": { "$path": "tools/hub" },
+      "GroomTools": { "$path": "tools/groom" }
     },
 
     "ServerScriptService": {
       "$ignoreUnknownInstances": true,
       "Server": {
-        "$path": "src/server"
+        "$path": "src/server",
+        "Lobby": { "$path": "src/lobby/Lobby.luau" },
+        "Port": { "$path": "src/lobby/Port.luau" },
+        "PortLife": { "$path": "src/lobby/PortLife.luau" },
+        "Shuttles": { "$path": "src/lobby/Shuttles.luau" },
+        "Displays": { "$path": "src/lobby/Displays.luau" },
+        "HotelFacade": { "$path": "src/lobby/HotelFacade.luau" }
       }
     },
 

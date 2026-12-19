@@ -1,0 +1,19 @@
+-- Archive (sprint 03A.1) : prototype de Codex, LocalScript HubTestUI (enfant de HubLootTest,
+-- cloné dans PlayerGui). Affichait les boutons de CollectionHud au port en les reconnaissant à
+-- leur taille (196 × 62). Remplacé par la règle d'affichage de src/client/Catalog.luau.
+if not game:GetService("RunService"):IsStudio() then return end
+local p=game.Players.LocalPlayer
+local hud=p.PlayerGui:WaitForChild("CollectionHud",40)
+if not hud then return end
+local function refresh()
+ local show=p:GetAttribute("Status")=="lobby" and not p:GetAttribute("WindowOpen") and not p:GetAttribute("CleaningOpen") and not p:GetAttribute("MenuLift") and not p:GetAttribute("SummaryOpen")
+ for _,o in hud:GetDescendants() do
+ if o:IsA("ImageButton") and o.Size.X.Offset==196 and o.Size.Y.Offset==62 then
+ o.Parent.Visible=show
+ o.Visible=show and o.LayoutOrder<=3
+ end
+ end
+end
+for _,attr in {"Status","PendingCount","WindowOpen","CleaningOpen","MenuLift","SummaryOpen","Runs"} do p:GetAttributeChangedSignal(attr):Connect(function() task.defer(refresh) end) end
+hud.DescendantAdded:Connect(function() task.defer(refresh) end)
+refresh()
