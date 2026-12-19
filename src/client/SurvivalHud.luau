@@ -19,6 +19,8 @@ local Ambience = require(script.Parent:WaitForChild("Ambience"))
 local Controls = require(script.Parent:WaitForChild("Controls"))
 local ToolsClient = require(script.Parent:WaitForChild("Tools"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
+local Deco = require(script.Parent:WaitForChild("Deco"))
+local Thumb = require(script.Parent:WaitForChild("Thumb"))
 
 local SurvivalHud = {}
 
@@ -94,6 +96,7 @@ function SurvivalHud.start()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	ToolsClient.InsetChanged:Connect(rescale)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(rescale)
+	player:GetAttributeChangedSignal("DevTouch"):Connect(rescale) -- Studio : tactile simulé
 	rescale()
 
 	---------------------------------------------------------------------------
@@ -151,7 +154,7 @@ function SurvivalHud.start()
 	end
 	local function refreshBelt()
 		local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
-		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local touch = Kit.touch()
 		for id, s in beltSlots do
 			local n = (player:GetAttribute(`Item_{id}`) :: number?) or 0
 			s.count.Text = if n > 0 then `x{n}` else ""
@@ -186,8 +189,14 @@ function SurvivalHud.start()
 		Visible = false,
 	}, canvas)
 	corner(sprintButton, 35)
-	stroke(sprintButton, LINE, 1.5, 0.2)
+	stroke(sprintButton, Deco.GOLD, 1.5, 0.35)
+	sprintButton:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+	sprintButton.FontFace = Deco.TITLE
 	Controls.bindButton("Sprint", sprintButton)
+	-- Emplacement fixe de la grappe du pouce droit (sprint 05) : à gauche du saut
+	Thumb.follow(sprintButton, "sprint", canvas, function()
+		return scale.Scale
+	end)
 
 	---------------------------------------------------------------------------
 	-- Bruit et blessures (à gauche du sac)
@@ -357,7 +366,7 @@ function SurvivalHud.start()
 		left.Visible = inRun
 		belt.Position = UDim2.new(0.5, barWidth / 2 + 14, 1, -18)
 		left.Position = UDim2.new(0.5, -barWidth / 2 - 14, 1, -18)
-		sprintButton.Visible = inRun and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		sprintButton.Visible = inRun and Kit.touch()
 
 		-- Endurance
 		local st = (player:GetAttribute("Stamina") :: number?) or 1
@@ -381,7 +390,7 @@ function SurvivalHud.start()
 		wound.Visible = inRun and wounds > 0
 		local pulse = (math.sin(os.clock() * 4) + 1) / 2
 		woundStroke.Transparency = 0.1 + pulse * 0.5
-		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local touch = Kit.touch()
 		local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 		woundHint.Text = if touch then "touche le bandage" elseif pad then "▶ : bandage" else "H : bandage"
 		local edge = if inRun and wounds > 0 then 0.45 + pulse * 0.2 else 1

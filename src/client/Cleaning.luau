@@ -377,9 +377,14 @@ local function build(onClosed: (() -> ())?)
 			end
 		end
 		if #lines == 0 then
-			table.insert(lines, if tier >= 3 then "Une pièce rare : sur ton stand, elle rapporte longtemps." elseif exhibited > 0 then "Vends pour financer ton équipement." else "Sur ton stand, il rapporte et reste à toi.")
+			if ((player:GetAttribute("Runs") :: number?) or 0) <= 3 then
+				-- Premières parties (sprint 05) : la différence entre vendre et exposer
+				table.insert(lines, "<b>Vendre</b> : des crédits tout de suite.\n<b>Exposer</b> : ton stand rapporte, même hors ligne.")
+			else
+				table.insert(lines, if tier >= 3 then "Une pièce rare : sur ton stand, elle rapporte longtemps." elseif exhibited > 0 then "Vends pour financer ton équipement." else "Sur ton stand, il rapporte et reste à toi.")
+			end
 		end
-		Kit.label(body, { Position = UDim2.fromOffset(20, 350), Size = UDim2.new(1, -40, 0, 54), TextWrapped = true, TextSize = 18, TextColor3 = Kit.GOLD, FontFace = Kit.FONT, Text = table.concat(lines, "\n"), ZIndex = 56 })
+		Kit.label(body, { Name = "Advice", Position = UDim2.fromOffset(20, 350), Size = UDim2.new(1, -40, 0, 54), TextWrapped = true, RichText = true, TextSize = 18, TextColor3 = Kit.GOLD, FontFace = Kit.FONT, Text = table.concat(lines, "\n"), ZIndex = 56 })
 		if res.isNew or res.newVariant then
 			local badge = Kit.label(card, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, 22, 0, 48), Size = UDim2.fromOffset(142, 40), Rotation = 12, BackgroundTransparency = 0, BackgroundColor3 = Ui.DANGER, FontFace = Kit.FONT, TextSize = if res.isNew then 24 else 16, Text = if res.isNew then "NOUVEAU !" else "NOUVELLE\nVARIANTE !", ZIndex = 60 })
 			Ui.corner(badge, 8)

@@ -30,6 +30,9 @@ local Controls = require(script.Parent:WaitForChild("Controls"))
 local ToolsClient = require(script.Parent:WaitForChild("Tools"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
+local Deco = require(script.Parent:WaitForChild("Deco"))
+local Thumb = require(script.Parent:WaitForChild("Thumb"))
+local ViewMode = require(script.Parent:WaitForChild("ViewMode"))
 
 local player = Players.LocalPlayer
 local inGamePlace = Places.role() == "game" -- lieu « partie » : pas de port ni de boutique ici
@@ -180,6 +183,7 @@ function Hud.start()
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(rescale)
+	player:GetAttributeChangedSignal("DevTouch"):Connect(rescale) -- Studio : tactile simulé
 	rescale()
 	-- La barre d'objets native (outils d'expédition) occupe le bas : on lui laisse la place
 	local function resizeCanvas()
@@ -195,6 +199,23 @@ function Hud.start()
 	local info = new("Frame", { Position = UDim2.fromOffset(18, 14), Size = UDim2.fromOffset(520, 60), BackgroundTransparency = 1 }, canvas)
 	local floorTitle = text(info, { Size = UDim2.fromOffset(520, 28), FontFace = HEAVY, TextSize = 26 })
 	local objectiveLine = text(info, { Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(620, 22), TextSize = 18, TextColor3 = ACCENT })
+	-- Losange d'étage, Art déco (expédition) : remplace le gros titre par un repère discret
+	local floorGem = Deco.diamond(info, 9, { Position = UDim2.fromOffset(5, 14), Visible = false })
+
+	-- Objectif bref, en haut au centre (sprint 05) : une seule ligne courte dans une plaque
+	-- Art déco ; à l'hôtel comme au port. La largeur suit le texte.
+	local goalPlate = Deco.plate(canvas, { Name = "ObjectivePlate", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(300, 34), Visible = false })
+	local goalPlateText = Deco.text(goalPlate, { Size = UDim2.fromScale(1, 1), FontFace = Deco.TITLE, TextSize = 19, Text = "" })
+	local function setGoal(message: string?)
+		goalPlate.Visible = message ~= nil
+		if message and goalPlateText.Text ~= message then
+			goalPlateText.Text = message
+		end
+		if message then
+			local k = math.max(scale.Scale, 0.01)
+			goalPlate.Size = UDim2.fromOffset(math.ceil(goalPlateText.TextBounds.X / k) + 52, 34)
+		end
+	end
 	-- Niveau de récupérateur, au port : titre, niveau et barre d'expérience
 	local rankCard = new("Frame", { Position = UDim2.fromOffset(0, 62), Size = UDim2.fromOffset(430, 44), BackgroundColor3 = PANEL, BackgroundTransparency = 0.35, Visible = false }, info)
 	corner(rankCard, 10)
@@ -386,12 +407,16 @@ function Hud.start()
 		Visible = false,
 	}, canvas)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, GAP), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, bar)
+	-- Sac discret (sprint 05) : cases réduites, vers le bas de l'écran
+	local BAG_SCALE = 0.82
+	new("UIScale", { Scale = BAG_SCALE }, bar)
 	local barInfo = text(canvas, {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -18 - SLOT - 8),
-		Size = UDim2.fromOffset(500, 20),
+		Position = UDim2.new(0.5, 0, 1, -18 - math.floor(SLOT * BAG_SCALE) - 4),
+		Size = UDim2.fromOffset(500, 18),
 		TextXAlignment = Enum.TextXAlignment.Center,
-		TextSize = 15,
+		FontFace = Deco.BODY,
+		TextSize = 14,
 		RichText = true,
 		Visible = false,
 	})
@@ -469,7 +494,7 @@ function Hud.start()
 		lastCount = #items
 		local value = (player:GetAttribute("BagValue") :: number?) or 0
 		local full = #items >= capacity
-		barInfo.Text = `<font color="#{(if full then DANGER else DIM):ToHex()}">SAC {#items}/{capacity}</font>   <font color="#{ACCENT:ToHex()}">{value} cr en jeu</font>`
+		barInfo.Text = `<font color="#{(if full then DANGER else Deco.DIM):ToHex()}">SAC {#items}/{capacity}</font>  ·  <font color="#{Deco.GOLD:ToHex()}">{value} cr</font>`
 	end
 	player:GetAttributeChangedSignal("BagJson"):Connect(refreshBag)
 	player:GetAttributeChangedSignal("BagCapacity"):Connect(refreshBag)
@@ -533,8 +558,14 @@ function Hud.start()
 		Visible = false,
 	}, canvas)
 	corner(lampButton, 35)
-	stroke(lampButton, LINE, 1.5, 0.2)
+	stroke(lampButton, Deco.GOLD, 1.5, 0.35)
+	lampButton:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+	lampButton.FontFace = Deco.TITLE
 	Controls.bindButton("Flashlight", lampButton)
+	-- Tactile : emplacement fixe de la grappe du pouce droit (sprint 05), sans chevaucher le saut
+	Thumb.follow(lampButton, "lamp", canvas, function()
+		return scale.Scale
+	end)
 	local keyHint = text(canvas, {
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 18, 1, -18),
@@ -623,7 +654,7 @@ function Hud.start()
 			local style = Items.Rarities[it.rarity] or Items.Rarities.Common
 			return `<font color="#{style.color:ToHex()}"><b>{it.name}</b></font> ({it.value} cr)`
 		end
-		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local touch = Kit.touch()
 		local width = if touch then 700 else 620
 		local textWidth = if touch then -214 else -24
 		local b = new("Frame", {
@@ -1095,13 +1126,22 @@ function Hud.start()
 			if (player:GetAttribute("Runs") or 0) > 0 then
 				titleCard("Expédition", B.HotelName, "Monte avant l’eau", 1.6)
 			end
-			-- Caméra replacée derrière le joueur, tournée vers l'intérieur de l'hôtel
+			-- Regard tourné vers l'intérieur de l'hôtel (première personne : à hauteur des yeux,
+			-- droit devant, sans à-coup de caméra). La direction vient du serveur : en première
+			-- personne, le personnage a déjà pivoté vers l'ancien regard de la caméra au port.
+			local arrivalLook = if typeof(data.look) == "Vector3" then data.look :: Vector3 else nil
 			task.delay(0.15, function()
 				local char = player.Character
 				local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local head = char and char:FindFirstChild("Head") :: BasePart?
 				if root then
 					local cam = workspace.CurrentCamera
-					cam.CFrame = CFrame.lookAt(root.Position - root.CFrame.LookVector * 10 + Vector3.new(0, 4, 0), root.Position + root.CFrame.LookVector * 6)
+					local look = arrivalLook or root.CFrame.LookVector
+					if ViewMode.firstPerson() and head then
+						cam.CFrame = CFrame.lookAt(head.Position, head.Position + Vector3.new(look.X, 0, look.Z))
+					else
+						cam.CFrame = CFrame.lookAt(root.Position - look * 10 + Vector3.new(0, 4, 0), root.Position + look * 6)
+					end
 				end
 			end)
 		end
@@ -1129,12 +1169,12 @@ function Hud.start()
 			return
 		end
 		nextMarkers = now + 0.4
-		local help = now - floorSince > HELP_AFTER
+		-- Sprint 05 : l'aide passe par le repère de ZONE (Waypoints), plus par ce repère exact
+		-- au-dessus de l'objet, visible à travers les murs. Il reste coupé.
 		for _, item in CollectionService:GetTagged("ObjectiveItem") do
 			local bb = item:FindFirstChild("Marker") :: BillboardGui?
-			if bb then
-				bb.Enabled = inRun and help and item:GetAttribute("Floor") == floor
-				bb.MaxDistance = 1000
+			if bb and bb.Enabled then
+				bb.Enabled = false
 			end
 		end
 		-- Butin noyé : une lueur douce de sa couleur de rareté traverse l'eau trouble,
@@ -1170,15 +1210,50 @@ function Hud.start()
 		local roof = ReplicatedStorage:GetAttribute("RoofState")
 		local roofEnds = (ReplicatedStorage:GetAttribute("RoofEndsAt") :: number?) or 0
 
-		-- Haut gauche
+		-- Haut gauche : étage, discret ; haut centre : objectif bref (sprint 05)
+		local goalMessage: string? = nil
+		floorGem.Visible = inRun
+		floorTitle.Position = UDim2.fromOffset(if inRun then 18 else 0, 0)
+		floorTitle.FontFace = if inRun then Deco.TITLE else HEAVY
+		floorTitle.TextSize = if inRun then 18 else 26
+		floorTitle.TextColor3 = if inRun then Deco.IVORY else TEXT
 		if inRun then
 			local def = Floors[floor]
 			floorTitle.Text = `ÉTAGE {floor}  ·  {upper(def and def.name or "")}`
 			local obj = ReplicatedStorage:GetAttribute(`Objective_{floor}`) :: string?
-			if floor == 1 and player:GetAttribute("Runs") == 0 and player:GetAttribute("BagValue") == 0
-				and phase == "Prep" and not ReplicatedStorage:GetAttribute("StairOpen_1")
-				and CollectionService:GetTagged("IntroTreasure")[1] then
-				obj = "Ramasse le trésor du hall pour remplir ton sac"
+			-- Version courte de l'objectif publié par le serveur (le détail reste dans la carte
+			-- d'étage et les messages)
+			if obj then
+				local low = string.lower(obj)
+				if ReplicatedStorage:GetAttribute(`StairOpen_{floor}`) and floor < #Floors - 1 then
+					obj = `Monte à l'étage {floor + 1}`
+				elseif string.find(low, "batterie installée", 1, true) then
+					obj = "Appelle les secours à la radio"
+				elseif string.find(low, "batterie", 1, true) then
+					obj = "Trouve la batterie de la radio"
+				elseif string.find(low, "effondré", 1, true) then
+					obj = "Trouve l'autre escalier"
+				elseif string.find(low, "fusible", 1, true) then
+					obj = "Trouve un fusible"
+				elseif string.find(low, "clé", 1, true) then
+					obj = "Trouve la clé de l'étage"
+				end
+			end
+			local firstRun = player:GetAttribute("Runs") == 0
+			local introLoot = CollectionService:GetTagged("IntroTreasure")[1]
+			if floor == 1 and firstRun and not ReplicatedStorage:GetAttribute("StairOpen_1") then
+				-- Première partie : un pas à la fois, selon l'état réel (trésor du hall encore là ?)
+				if player:GetAttribute("BagValue") == 0 and introLoot and introLoot:IsDescendantOf(workspace) then
+					obj = "Trouve un premier trésor"
+				else
+					local zone: string? = nil
+					for _, item in CollectionService:GetTagged("ObjectiveItem") do
+						if item:GetAttribute("Floor") == 1 and item:IsDescendantOf(workspace) then
+							zone = item:GetAttribute("Zone") :: string?
+						end
+					end
+					obj = if zone then `Trouve la clé · {Deco.capitalize(zone)}` else "Trouve la clé de l'étage"
+				end
 			elseif floor == #Floors and (roof == "Calling" or roof == "Open") then
 				local pad = CollectionService:GetTagged("Helipad")[1]
 				local root = player.Character and player.Character.PrimaryPart
@@ -1187,15 +1262,16 @@ function Hud.start()
 				obj = if ready then "Reste sur le H pour embarquer" else "Rejoins le H sur le toit"
 			elseif floor == 3 then
 				if player:GetAttribute("RoofOnly") then
-					obj = "Sortie fermée · remonte vers le toit"
+					obj = "Sortie fermée · monte vers le toit"
 				elseif ReplicatedStorage:GetAttribute("StairOpen_3") then
-					obj = "Sors ici ou monte au 4e · prochaine sortie sur le toit"
+					obj = "Sors ici, ou monte au 4e (sans retour)"
 				else
-					obj = if obj and obj:find("fusible") then "Sors ici ou rétablis le courant pour monter" else "Sors ici ou trouve la clé pour monter"
+					local raw = (ReplicatedStorage:GetAttribute("Objective_3") :: string?) or ""
+					obj = if raw:find("fusible") then "Sors ici, ou trouve un fusible pour monter" else "Sors ici, ou trouve la clé pour monter"
 				end
 			end
-			objectiveLine.Text = if obj then `◆  {obj}` else ""
-			objectiveLine.TextColor3 = ACCENT
+			goalMessage = obj
+			objectiveLine.Text = ""
 		else
 			floorTitle.Text = if player:GetAttribute("Runs") == 0 and not inGamePlace then "" elseif inGamePlace then "BATEAU DE RÉCUP" else "PORT DE RÉCUP & FILS"
 			objectiveLine.Text = if player:GetAttribute("Runs") == 0 and not inGamePlace then "" else `Banque {player:GetAttribute("Credits") or 0} cr   ·   Record étage {player:GetAttribute("BestFloor") or 1}`
@@ -1205,12 +1281,25 @@ function Hud.start()
 		goalCard.Visible = firstTrip and (workspace.CurrentCamera.ViewportSize.X > 520 or player:GetAttribute("Boat") ~= nil) and not inRun and not inGamePlace and not player:GetAttribute("Party")
 		if goalCard.Visible then
 			local aboard = player:GetAttribute("Boat") ~= nil
-			goalTitle.Text = if aboard then "MISSION  /  GRAND HÔTEL" else "REJOINS UNE NAVETTE"
+			goalTitle.Text = if aboard then "MISSION  /  GRAND HÔTEL" else "TA MISSION" -- l'étape (navette) est déjà dans le bandeau du haut
 			goalBody.Text = if aboard then "Fouille l’hôtel et monte avant l’eau.\nSors au 3e ou risque tout pour le toit."
 				else "Rapporte des trésors de l’hôtel.\nLave-les pour les vendre ou les exposer."
 		end
 		rankCard.Visible = not inRun and not firstTrip
 		gear.Visible = not inRun -- en expédition, aucune fenêtre ne bloque le joueur
+
+		-- Au port : l'étape en cours, en une ligne (repères précis du PortGuide)
+		if not inRun and not inGamePlace and not player:GetAttribute("Boat") and not player:GetAttribute("WindowOpen")
+			and not player:GetAttribute("CleaningOpen") and not player:GetAttribute("MenuLift") and not player:GetAttribute("SummaryOpen")
+			and not player:GetAttribute("Party") then
+			local pending = (player:GetAttribute("PendingCount") :: number?) or 0
+			if pending > 0 then
+				goalMessage = `Nettoie {if pending > 1 then `tes {pending} trouvailles` else "ta trouvaille"} au bac`
+			elseif player:GetAttribute("Runs") == 0 then
+				goalMessage = "Embarque dans une navette pour l'hôtel"
+			end
+		end
+		setGoal(goalMessage)
 
 		-- Minuteur ponctuel
 		local pillMessage: string? = nil
@@ -1245,7 +1334,13 @@ function Hud.start()
 			pillText.TextColor3 = if urgent then DANGER else TEXT
 			pillStroke.Color = if urgent then DANGER else LINE
 		end
-		hint.Visible = not player:GetAttribute("CleaningOpen") and not firstTrip and not inRun and not inGamePlace and not boat and not player:GetAttribute("Party")
+		-- Haut centre empilé : objectif, puis minuteur, puis messages
+		local top = if goalPlate.Visible then 54 else 12
+		pill.Position = UDim2.new(0.5, 0, 0, top)
+		pill.Size = UDim2.fromOffset(if inRun then 260 else 300, if inRun then 30 else 36)
+		pillText.TextSize = if inRun then 16 else 18
+		toasts.Position = UDim2.new(0.5, 0, 0, top + (if pill.Visible then 46 else 4))
+		hint.Visible = not goalPlate.Visible and not player:GetAttribute("CleaningOpen") and not firstTrip and not inRun and not inGamePlace and not boat and not player:GetAttribute("Party")
 		hint.Text = "Navettes à quai : direction l'hôtel   ·   Comptoir : boutique   ·   Marché : ton stand   ·   Bac : nettoyage"
 
 		-- Jauge d'eau
@@ -1272,7 +1367,7 @@ function Hud.start()
 		-- Sac et commandes
 		bar.Visible = inRun
 		barInfo.Visible = inRun
-		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local touch = Kit.touch()
 		lampButton.Visible = inRun and touch
 		keyHint.Visible = inRun and not touch
 		keyHint.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "Y  lampe   ·   L3  sprint   ·   ↓  signaler" else "F  lampe   ·   Maj  sprint   ·   Q  signaler"

@@ -34,9 +34,22 @@ function Waypoints.start()
 		heli = ScreenMarker.new(Color3.fromRGB(255, 220, 90), "HÉLICO"),
 		exit = ScreenMarker.new(Color3.fromRGB(110, 255, 160), "SORTIE"),
 		stair = ScreenMarker.new(Color3.fromRGB(120, 235, 255), "ESCALIER ↑"),
+		zone = ScreenMarker.new(Color3.fromRGB(217, 170, 82), "CLÉ", 18),
 	}
-	local ORDER = { "heli", "exit", "stair", "loot" } -- priorité quand il faut choisir
-	local AIR_ORDER = { "stair", "heli", "exit", "loot" } -- sous l'eau : l'air d'abord
+	local ORDER = { "heli", "exit", "stair", "zone", "loot" } -- priorité quand il faut choisir
+	local AIR_ORDER = { "stair", "heli", "exit", "zone", "loot" } -- sous l'eau : l'air d'abord
+	-- Repère de zone (sprint 05) : l'objet d'objectif de l'étage (clé, fusible, batterie) est
+	-- signalé par sa ZONE (nom de la pièce, point arrondi à une case de 16 studs), pas par sa
+	-- position exacte : on sait où chercher, il faut encore fouiller. Première partie : dès la
+	-- première trouvaille (ou tout de suite s'il n'y a pas de trésor à ramasser) ; ensuite,
+	-- après le même délai qu'avant le sprint 05 (HELP_AFTER).
+	local HELP_AFTER = 45
+	local ZONE_NEAR = 12
+	local OBJECT_LABEL = { Objective_key = "CLÉ", Objective_fuse = "FUSIBLE", Objective_battery = "BATTERIE" }
+	local floorSince = os.clock()
+	player:GetAttributeChangedSignal("Floor"):Connect(function()
+		floorSince = os.clock()
+	end)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
@@ -87,10 +100,31 @@ function Waypoints.start()
 
 		-- Cibles voulues
 		local targets: { [string]: Vector3? } = {}
-		if floor == 1 and player:GetAttribute("Runs") == 0 and player:GetAttribute("BagValue") == 0
+		local firstRun = player:GetAttribute("Runs") == 0
+		local introLoot = false
+		if floor == 1 and firstRun and player:GetAttribute("BagValue") == 0
 			and not ReplicatedStorage:GetAttribute("StairOpen_1") then
 			local first = CollectionService:GetTagged("IntroTreasure")[1]
-			if first and first:IsA("BasePart") then targets.loot = first.Position end
+			if first and first:IsA("BasePart") and first:IsDescendantOf(workspace) then
+				targets.loot = first.Position
+				introLoot = true
+			end
+		end
+		local zoneText: string? = nil
+		if not introLoot and not ReplicatedStorage:GetAttribute(`StairOpen_{floor}`)
+			and (firstRun or os.clock() - floorSince > HELP_AFTER) then
+			for _, item in CollectionService:GetTagged("ObjectiveItem") do
+				if item:IsA("BasePart") and item:GetAttribute("Floor") == floor and item:IsDescendantOf(workspace) then
+					local p = item.Position
+					targets.zone = Vector3.new((math.floor(p.X / 16) + 0.5) * 16, p.Y + 3, (math.floor(p.Z / 16) + 0.5) * 16)
+					local zone = item:GetAttribute("Zone") :: string?
+					zoneText = `{OBJECT_LABEL[item.Name] or "OBJECTIF"}{if zone then " · " .. zone else ""}`
+					break
+				end
+			end
+		end
+		if zoneText then
+			markers.zone.title.Text = zoneText
 		end
 		local roof = ReplicatedStorage:GetAttribute("RoofState")
 		if roof == "Calling" or roof == "Open" then
@@ -145,8 +179,8 @@ function Waypoints.start()
 			if pos and shown < MAX_SHOWN then
 				local d = (pos - root.Position).Magnitude
 				local air = submerged and key == "stair"
-				show = d > (if key == "loot" then 7 elseif air then 4 else NEAR)
-				if show and key ~= "loot" and not air and d < SEEN then
+				show = d > (if key == "loot" then 7 elseif air then 4 elseif key == "zone" then ZONE_NEAR else NEAR)
+				if show and key ~= "loot" and key ~= "zone" and not air and d < SEEN then
 					local from = cam.CFrame.Position
 					local hit = workspace:Raycast(from, pos - from, params)
 					if not hit or (hit.Position - pos).Magnitude < 3 then
@@ -154,7 +188,10 @@ function Waypoints.start()
 					end
 				end
 				if show then
-					placed[key] = { pos = pos, text = `{if air then "AIR · " else ""}{math.floor(d * STUD_M + 0.5)} m` }
+					local meters = if key == "zone"
+						then `≈ {math.max(5, math.floor(d * STUD_M / 5 + 0.5) * 5)} m` -- zone : distance arrondie
+						else `{math.floor(d * STUD_M + 0.5)} m`
+					placed[key] = { pos = pos, text = `{if air then "AIR · " else ""}{meters}` }
 					shown += 1
 				end
 			end

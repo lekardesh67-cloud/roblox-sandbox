@@ -34,8 +34,12 @@ end
 
 -- Écran tactile : interface plus grosse (base 560 px de haut au lieu de 860) pour des
 -- boutons faciles à toucher.
+-- Studio seulement : l'attribut DevTouch du joueur simule un écran tactile (tests du sprint 05,
+-- quand l'émulateur d'appareil n'est pas disponible). Sans effet en production.
+local studio = game:GetService("RunService"):IsStudio()
 function Kit.touch(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		or (studio and Players.LocalPlayer:GetAttribute("DevTouch") == true)
 end
 
 -- ScreenGui avec un cadre à l'échelle de l'écran
@@ -62,6 +66,8 @@ function Kit.screen(name: string, order: number): (ScreenGui, Frame, UIScale)
 		canvas.Size = UDim2.fromScale(1 / scale.Scale, 1 / scale.Scale)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
+	-- Simulation tactile de Studio (DevTouch) : même échelle que sur un vrai téléphone
+	Players.LocalPlayer:GetAttributeChangedSignal("DevTouch"):Connect(rescale)
 	rescale()
 	return gui, canvas, scale
 end

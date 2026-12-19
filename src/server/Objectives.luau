@@ -277,6 +277,22 @@ local CENTER_LABEL = {
 	ballroom = "dans la salle de bal",
 }
 
+-- Mêmes pièces, en nom de zone court (repère de zone du client)
+local ZONE = {
+	Suite = "SUITES",
+	Standard = "CHAMBRES",
+	Small = "CHAMBRES",
+	Core = "SERVICE",
+	Center = "GRANDE SALLE",
+	Hall = "HALL",
+	Service = "SERVICE",
+	Barricaded = "CHAMBRE BARRICADÉE",
+	Corridor = "COULOIR",
+	Reception = "RÉCEPTION",
+	Vault = "COFFRES",
+}
+local CENTER_ZONE = { pool = "PISCINE", restaurant = "RESTAURANT", ballroom = "SALLE DE BAL" }
+
 local function spotsFor(floor: number, minDistFrom: { Vector3 }, roomKinds: { [string]: boolean }?, easy: boolean?): { BasePart }
 	local list = {}
 	for _, spot in CollectionService:GetTagged("LootSpawn") do
@@ -332,9 +348,12 @@ local function placeObject(floor: number, kind: string, avoid: { Vector3 }, room
 		onTaken(player)
 	end)
 	local kind = (spot:GetAttribute("RoomKind") :: string?) or ""
+	local def = Floors[(spot:GetAttribute("Floor") :: number?) or 0]
+	-- Nom court de la zone, pour le repère de zone du client (sprint 05) : il dit où chercher,
+	-- pas l'emplacement exact
+	obj:SetAttribute("Zone", if kind == "Center" then (CENTER_ZONE[def and def.center or ""] or ZONE.Center) else (ZONE[kind] or "ÉTAGE"))
 	if kind == "Center" then
 		-- grand espace de l'étage : on le nomme (piscine, restaurant, salle de bal)
-		local def = Floors[(spot:GetAttribute("Floor") :: number?) or 0]
 		return CENTER_LABEL[def and def.center or ""] or ROOM_LABEL.Center
 	end
 	return ROOM_LABEL[kind]

@@ -21,6 +21,7 @@ local PropertyCfg = require(Config:WaitForChild("Collection"))
 local Progression = require(Config:WaitForChild("Progression"))
 local Net = require(Shared:WaitForChild("Net"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
+local Deco = require(script.Parent:WaitForChild("Deco"))
 local Audio = require(script.Parent:WaitForChild("Audio"))
 
 local Coach = {}
@@ -28,7 +29,8 @@ local Coach = {}
 local player = Players.LocalPlayer
 local C = Tuning.Coach
 
-type Hint = { key: string, title: string?, text: string, seconds: number?, color: Color3? }
+-- radio : réplique de la radio de Récup & Fils (sprint 05) : texte qui s'écrit, grésillement
+type Hint = { key: string, title: string?, text: string, seconds: number?, color: Color3?, radio: boolean? }
 
 local function runs(): number
 	return (player:GetAttribute("Runs") :: number?) or 0
@@ -51,36 +53,45 @@ end
 function Coach.start()
 	local _, canvas = Kit.screen("Coach", 12)
 
-	-- Bulle : bandeau sombre (on reste dans l'ambiance de l'hôtel), liseré orange bouée
+	-- Bulle : bandeau encre au filet doré, style Art déco de l'hôtel (sprint 05) ; la couleur
+	-- du filet et du titre dit le ton (or : info, rouge : danger, lagon : radio)
 	local bubble = Instance.new("Frame")
 	bubble.Name = "Bubble"
 	bubble.AnchorPoint = Vector2.new(0.5, 1)
 	bubble.Position = UDim2.new(0.5, 0, 1, -196)
 	bubble.Size = UDim2.fromOffset(560, 0)
 	bubble.AutomaticSize = Enum.AutomaticSize.Y
-	bubble.BackgroundColor3 = Color3.fromRGB(14, 22, 34)
-	bubble.BackgroundTransparency = 0.12
+	bubble.BackgroundColor3 = Deco.INK
+	bubble.BackgroundTransparency = 0.18
 	bubble.Visible = false
 	bubble.Parent = canvas
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 16)
+	corner.CornerRadius = UDim.new(0, 4)
 	corner.Parent = bubble
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Kit.ORANGE
-	stroke.Thickness = 3
+	stroke.Color = Deco.GOLD
+	stroke.Thickness = 1.5
 	stroke.Parent = bubble
+	-- Losanges aux deux bords (hors de la liste : ils sont dans la bulle, le texte dans « Content »)
+	local gems = { Deco.diamond(bubble, 9, { Position = UDim2.fromScale(0, 0.5) }), Deco.diamond(bubble, 9, { Position = UDim2.fromScale(1, 0.5) }) }
+	local content = Instance.new("Frame")
+	content.Name = "Content"
+	content.BackgroundTransparency = 1
+	content.Size = UDim2.new(1, 0, 0, 0)
+	content.AutomaticSize = Enum.AutomaticSize.Y
+	content.Parent = bubble
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop = UDim.new(0, 10)
 	pad.PaddingBottom = UDim.new(0, 12)
-	pad.PaddingLeft = UDim.new(0, 18)
-	pad.PaddingRight = UDim.new(0, 18)
-	pad.Parent = bubble
+	pad.PaddingLeft = UDim.new(0, 20)
+	pad.PaddingRight = UDim.new(0, 20)
+	pad.Parent = content
 	local list = Instance.new("UIListLayout")
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Padding = UDim.new(0, 4)
-	list.Parent = bubble
-	local title = Kit.label(bubble, { Name = "Title", LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 30), TextSize = 26, TextColor3 = Kit.ORANGE, Text = "" })
-	local body = Kit.label(bubble, {
+	list.Parent = content
+	local title = Deco.text(content, { Name = "Title", LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 26), FontFace = Deco.TITLE, TextSize = 22, TextColor3 = Deco.GOLD, Text = "" })
+	local body = Deco.text(content, {
 		Name = "Body",
 		LayoutOrder = 2,
 		Size = UDim2.new(1, 0, 0, 0),
@@ -102,15 +113,37 @@ function Coach.start()
 		current = h
 		token += 1
 		local my = token
+		local color = h.color or Deco.GOLD
 		title.Text = h.title or ""
 		title.Visible = h.title ~= nil
-		title.TextColor3 = h.color or Kit.ORANGE
-		stroke.Color = h.color or Kit.ORANGE
+		title.TextColor3 = color
+		stroke.Color = color
+		for _, g in gems do
+			g.BackgroundColor3 = color
+		end
 		body.Text = h.text
+		body.MaxVisibleGraphemes = -1
 		bubble.Visible = true
 		pop.Scale = 0.85
 		TweenService:Create(pop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-		Audio.play("UIClick", 0.4)
+		if h.radio then
+			-- Réplique de radio : grésillement, puis le texte s'écrit (sous-titre de la voix)
+			Audio.play("RadioStatic", 0.35)
+			task.spawn(function()
+				local total = utf8.len(h.text) or #h.text
+				local shownCount = 0
+				while token == my and shownCount < total do
+					shownCount = math.min(total, shownCount + 2)
+					body.MaxVisibleGraphemes = shownCount
+					task.wait(0.03)
+				end
+				if token == my then
+					body.MaxVisibleGraphemes = -1
+				end
+			end)
+		else
+			Audio.play("UIClick", 0.4)
+		end
 		task.delay(h.seconds or C.HintSeconds, function()
 			if token ~= my then
 				return
@@ -178,7 +211,8 @@ function Coach.start()
 			show({ key = "bag", title = "TON SAC", text = `Il vaut <b>{fmt(v)} cr</b>. Ramène-le <b>vivant</b> au bateau pour le garder !` })
 		elseif data.type == "rising" and novice() then
 			show({ key = "water", title = "L'EAU MONTE", text = "Aux étages 1 et 2, elle te ralentit.\nPlus haut, <b>elle noie</b> : garde un œil sur ton air.", color = Color3.fromRGB(110, 200, 255) }, true)
-		elseif (data.type == "cameo" or data.type == "monster" or data.type == "chased") and novice() then
+		-- (Première apparition « cameo » : déjà annoncée par le présage de SurvivalHud, sans doublon)
+		elseif (data.type == "monster" or data.type == "chased") and novice() then
 			show({ key = "groom", title = "LE GROOM !", text = `Éloigne-toi sans bruit, ou fonce avec <b>{sprintHint()}</b>.\nIl entend tes pas dans l'eau.`, color = Kit.RED }, true)
 		elseif data.type == "grabbed" and novice() then
 			show({ key = "grabbed", title = "BLESSÉ", text = "Il t'a lâché, mais garde un trésor.\nSoigne-toi : <b>plus haut, une 2e prise peut être fatale</b>.", color = Kit.RED }, true)

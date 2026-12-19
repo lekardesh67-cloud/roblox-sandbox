@@ -11,6 +11,7 @@ local player = Players.LocalPlayer
 local HEAVY = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
 local BOLD = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
 local MARGIN = 56
+local TOP_BAND = 118 -- bas du bandeau d'objectif et de la pastille, en pixels d'écran
 
 local gui: ScreenGui? = nil
 local function layer(): ScreenGui
@@ -121,8 +122,26 @@ function ScreenMarker.new(color: Color3, title: string, titleSize: number?): Mar
 		self.arrow.Visible = not inside
 		local dot = self.frame:FindFirstChild("Dot") :: Frame
 		dot.Visible = inside
-		self.frame.Position = UDim2.fromOffset(x, y + 10)
 		self.sub.Text = subText or ""
+		-- Le texte reste entier à l'écran : le cadre est ramené vers l'intérieur, la flèche (ou
+		-- le losange) garde le point exact collé au bord.
+		local half = math.max(self.title.TextBounds.X, self.sub.TextBounds.X) / 2 + 8
+		local fx = if vp.X > half * 2 then math.clamp(x, half, vp.X - half) else x
+		-- Près du haut de l'écran, le texte passe sous le losange pour ne pas toucher le bandeau
+		-- d'objectif (pixels d'écran : ce calque ignore la barre du haut)
+		if y - 68 < TOP_BAND then
+			self.arrow.Position = UDim2.new(0.5, x - fx, 0, 10)
+			dot.Position = UDim2.new(0.5, x - fx, 0, 10)
+			self.title.Position = UDim2.fromOffset(0, 24)
+			self.sub.Position = UDim2.fromOffset(0, 54)
+			self.frame.Position = UDim2.fromOffset(fx, y + 68)
+		else
+			self.arrow.Position = UDim2.new(0.5, x - fx, 1, -10)
+			dot.Position = UDim2.new(0.5, x - fx, 1, -10)
+			self.title.Position = UDim2.fromOffset(0, 0)
+			self.sub.Position = UDim2.fromOffset(0, 30)
+			self.frame.Position = UDim2.fromOffset(fx, y + 10)
+		end
 		self.frame.Visible = true
 	end
 	function m.hide(self: Marker)
