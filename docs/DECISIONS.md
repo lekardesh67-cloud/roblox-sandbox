@@ -139,3 +139,28 @@ Proposé par Claude, appliqué mais **à valider** (détails : `docs/sprint04/RE
 - Toit refuge : le Groom n'y poursuit personne.
 - Mesures par joueur (présent, visible en théorie, à l'écran, remarqué ; vues, sons, plus long silence, poursuites,
   captures, quasi-captures) envoyées en télémétrie en fin de partie (`Groom_Bilan`, `Groom_Premiere_Vue`).
+
+## 19 décembre — sprint 05, prototype jouable
+
+Validé par Cyrille (brief du sprint 05) :
+- Première personne stable imposée uniquement en expédition ; troisième personne au port, y compris après une mort ou
+  une réapparition ; souris libre dans les menus ; pas de secousses gênantes.
+- HUD Art déco épuré, PC et mobile : petit réticule, cible à portée surlignée, bouton contextuel au pouce droit à
+  emplacement fixe (icône, maintien), caché hors cible ; clavier et validations serveur conservés, sans doublon ni
+  conflit avec la caméra ou le saut. Sac et valeur discrets, un objectif bref en haut, repère de zone dans l'hôtel,
+  repères précis vers la navette et le nettoyage au retour, vendre / exposer expliqués.
+- Première entrée sans attente ajoutée : texte de transition, radio sous-titrée, première trouvaille puis clé selon
+  l'état réel, apparition du Groom du sprint 04 réutilisée avec rappel de la cloche si elle est manquée, sans rien
+  bloquer ; textes raccourcis aux runs suivantes. Économie, difficulté et matchmaking inchangés.
+- Pas de push, de publication, de dépense ; un commit local par lot.
+
+Proposé par Claude, appliqué mais **à valider** (détails : `docs/sprint05/README.md`) :
+- Première personne sans bouton pour revenir en troisième personne dans l'hôtel.
+- Style Art déco (Josefin Sans, or, ivoire, encre) dans l'hôtel seulement ; le port garde le style simulateur.
+- ProximityPrompt toujours seule source d'interaction ; dessinées par notre interface (style Custom) dans l'hôtel,
+  dessin natif de Roblox au port.
+- Repère de zone de l'objet d'objectif (« CLÉ · RÉCEPTION », centre de la zone) à la place du repère précis qui
+  apparaissait après 45 s ; dès le début à la 1re run, après 45 s sur l'étage ensuite.
+- Radio affichée dans la bulle du coach (lagon, texte qui s'écrit, grésillement), sans voix enregistrée.
+- Vendre / exposer expliqués pendant les 3 premières parties.
+- Attribut `DevTouch` (Studio seulement) pour simuler la disposition tactile.
